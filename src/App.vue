@@ -1,92 +1,49 @@
 <script setup lang="ts">
+import { AnimatePresence, motion, MotionConfig } from 'motion-v'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CloudBackground from './components/CloudBackground.vue'
 import Icon from './components/Icon.vue'
-import { managerById, notices, orders, stock } from './data/mock'
-import { crm } from './data/store'
+import { attentionItems, managerById, type Notice } from './data/mock'
+import { crm, markAllRead, markRead, noticeVisible } from './data/store'
+import { accent, accents, applyTheme, mode, modes } from './theme'
 
 const route = useRoute()
 const router = useRouter()
-
-const nav = [
-  {
-    label: 'Обзор',
-    items: [
-      { to: '/dashboard', name: 'Дашборд', icon: 'dash' as const },
-      { to: '/funnel', name: 'Воронка', icon: 'funnel' as const },
-    ],
-  },
-  {
-    label: 'Продажи',
-    items: [
-      { to: '/leads', name: 'Лиды', icon: 'leads' as const },
-      { to: '/calls', name: 'Анализ звонков', icon: 'calls' as const },
-      { to: '/orders', name: 'Заказы', icon: 'orders' as const },
-    ],
-  },
-  {
-    label: 'Офис',
-    items: [
-      { to: '/warehouse', name: 'Склад', icon: 'stock' as const },
-      { to: '/tasks', name: 'Задачи', icon: 'tasks' as const },
-      { to: '/chat', name: 'Чат', icon: 'chat' as const },
-    ],
-  },
-]
-
 const me = managerById('kol')
-const title = computed(() => route.meta.title ?? 'CRM')
 const query = ref('')
 const searchOpen = ref(false)
 const notesOpen = ref(false)
+const themeOpen = ref(false)
 const searchRef = ref<HTMLElement | null>(null)
 const bellRef = ref<HTMLElement | null>(null)
+const themeRef = ref<HTMLElement | null>(null)
 
-interface Hit {
-  kind: string
-  title: string
-  meta: string
-  to: string
-}
+const nav = [
+  { to: '/', name: 'Главная', icon: 'home' as const },
+  { to: '/tasks', name: 'Задачи', icon: 'tasks' as const },
+  { to: '/calendar', name: 'Календарь', icon: 'cal' as const },
+  { to: '/analysis', name: 'Анализ', icon: 'chart' as const },
+  { to: '/account', name: 'Кабинет', icon: 'user' as const },
+]
 
-const hits = computed<Hit[]>(() => {
+const openDeals = computed(() => crm.deals.filter((deal) => deal.stage !== 'ship').length)
+const visibleNotes = computed(() => crm.notices.filter(noticeVisible))
+const unread = computed(() => visibleNotes.value.filter((item) => !item.read).length)
+const todayNotes = computed(() => visibleNotes.value.filter((item) => item.group === 'today'))
+const earlierNotes = computed(() => visibleNotes.value.filter((item) => item.group === 'earlier'))
+
+const attention = computed(() => {
+  const base = attentionItems(crm.deals.filter((deal) => deal.stage === 'call').map((deal) => ({ id: deal.id, company: deal.company })))
   const q = query.value.trim().toLowerCase()
-  if (q.length < 2) return []
-  const found: Hit[] = []
-  for (const lead of crm.leads) {
-    if (lead.company.toLowerCase().includes(q) || lead.id.toLowerCase().includes(q)) {
-      found.push({ kind: 'Лид', title: lead.company, meta: lead.id, to: `/leads?lead=${lead.id}` })
-    }
-  }
-  for (const order of orders) {
-    if (order.company.toLowerCase().includes(q) || order.id.toLowerCase().includes(q)) {
-      found.push({ kind: 'Заказ', title: `${order.id} · ${order.company}`, meta: 'заказ', to: `/orders?id=${order.id}` })
-    }
-  }
-  for (const item of stock) {
-    if (item.sku.toLowerCase().includes(q) || item.name.toLowerCase().includes(q)) {
-      found.push({ kind: 'Склад', title: item.name, meta: item.sku, to: `/warehouse?q=${encodeURIComponent(item.sku)}` })
-    }
-  }
-  return found.slice(0, 8)
-})
-
-watch(query, (value) => {
-  searchOpen.value = value.trim().length >= 2
+  if (!q) return base.slice(0, 6)
+  return base.filter((item) => item.title.toLowerCase().includes(q)).slice(0, 8)
 })
 
 watch(
-  () => route.fullPath,
-  () => {
-    notesOpen.value = false
-  },
-)
-
-watch(
-  title,
-  (value) => {
-    document.title = `${value} — Компонент Сервис`
+  () => route.meta.title,
+  (title) => {
+    document.title = `${title ?? 'CRM'} — Компонент Сервис`
   },
   { immediate: true },
 )
@@ -96,438 +53,289 @@ function onDocClick(event: MouseEvent) {
   if (!(target instanceof Node)) return
   if (searchRef.value && !searchRef.value.contains(target)) searchOpen.value = false
   if (bellRef.value && !bellRef.value.contains(target)) notesOpen.value = false
+  if (themeRef.value && !themeRef.value.contains(target)) themeOpen.value = false
 }
 
 function onKey(event: KeyboardEvent) {
   if (event.key !== 'Escape') return
   searchOpen.value = false
   notesOpen.value = false
+  themeOpen.value = false
 }
 
 onMounted(() => {
   document.addEventListener('click', onDocClick)
   window.addEventListener('keydown', onKey)
 })
-
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocClick)
   window.removeEventListener('keydown', onKey)
 })
 
-async function openHit(hit: Hit) {
+async function go(to: string) {
   searchOpen.value = false
-  query.value = ''
-  await router.push(hit.to)
-}
-
-async function openNote(to: string) {
   notesOpen.value = false
+  query.value = ''
   await router.push(to)
 }
 
-function onSearchKey(event: KeyboardEvent) {
-  if (event.key === 'Enter' && hits.value[0]) {
-    void openHit(hits.value[0])
-  }
+async function openNote(notice: Notice) {
+  markRead(notice.id)
+  notesOpen.value = false
+  await router.push(notice.to)
 }
 </script>
 
 <template>
-  <div class="app">
-    <a class="skip" href="#content">К содержанию</a>
-    <CloudBackground />
-    <div class="shell">
-      <aside class="side glass">
-        <div class="brand">
-          <span class="mark prism">КС</span>
+  <MotionConfig reduced-motion="user">
+    <div class="app">
+      <CloudBackground />
+      <header class="top glass">
+        <RouterLink to="/" class="brand">
+          <span class="mark">КС</span>
           <span>
             <strong>Компонент Сервис</strong>
             <small>внутренняя CRM</small>
           </span>
-        </div>
-        <nav aria-label="Разделы">
-          <div v-for="group in nav" :key="group.label">
-            <p class="group">{{ group.label }}</p>
-            <ul class="menu">
-              <li v-for="item in group.items" :key="item.to">
-                <RouterLink :to="item.to" class="nav" active-class="active">
-                  <Icon :name="item.icon" />
-                  <span>{{ item.name }}</span>
-                </RouterLink>
-              </li>
-            </ul>
-          </div>
-        </nav>
-        <p class="side-foot">Черновик интерфейса. Компании, звонки и суммы вымышлены и не относятся к реальным клиентам.</p>
-      </aside>
-
-      <div class="main">
-        <header class="top glass">
-          <h1>{{ title }}</h1>
-          <div ref="searchRef" class="search">
-            <Icon name="search" />
-            <input
-              v-model="query"
-              type="search"
-              placeholder="Поиск по лидам, заказам, складу"
-              aria-label="Поиск по демо-данным"
-              autocomplete="off"
-              @focus="searchOpen = query.trim().length >= 2"
-              @keydown="onSearchKey"
-            />
-            <div v-if="searchOpen" class="results glass">
-              <p v-if="hits.length === 0" class="empty">Ничего не нашлось в демо-данных.</p>
-              <button v-for="hit in hits" :key="hit.to + hit.title" type="button" class="hit" @click="openHit(hit)">
-                <b>{{ hit.title }}</b>
-                <small>{{ hit.kind }} · {{ hit.meta }}</small>
+        </RouterLink>
+        <div ref="searchRef" class="search">
+          <Icon name="search" />
+          <input
+            v-model="query"
+            type="search"
+            placeholder="Покажи, что требует внимания"
+            aria-label="Что требует внимания"
+            @focus="searchOpen = true"
+            @keydown.enter.prevent="attention[0] && go(attention[0].to)"
+          />
+          <AnimatePresence>
+            <motion.div
+              v-if="searchOpen"
+              class="pop glass"
+              :initial="{ opacity: 0, y: -8, scale: 0.98 }"
+              :animate="{ opacity: 1, y: 0, scale: 1 }"
+              :exit="{ opacity: 0, y: -6, scale: 0.98 }"
+              :transition="{ duration: 0.2 }"
+            >
+              <p v-if="attention.length === 0" class="empty">По этому запросу внимание не требуется.</p>
+              <button v-for="item in attention" :key="item.to + item.title" type="button" class="hit" @click="go(item.to)">
+                <b>{{ item.title }}</b>
+                <small>{{ item.meta }}</small>
               </button>
-            </div>
+            </motion.div>
+          </AnimatePresence>
+        </div>
+        <div class="tools">
+          <div ref="themeRef" class="menu">
+            <button type="button" class="icon-btn" aria-label="Тема" @click="themeOpen = !themeOpen">
+              <i class="theme-dot" :style="{ background: accents.find((item) => item.id === accent)?.swatch }"></i>
+            </button>
+            <AnimatePresence>
+              <motion.div
+                v-if="themeOpen"
+                class="pop glass theme-pop"
+                :initial="{ opacity: 0, y: -8 }"
+                :animate="{ opacity: 1, y: 0 }"
+                :exit="{ opacity: 0, y: -6 }"
+              >
+                <p class="label">Свет</p>
+                <button v-for="item in modes" :key="item.id" type="button" class="hit" :class="{ on: mode === item.id }" @click="applyTheme(item.id, accent)">
+                  <b>{{ item.name }}</b>
+                </button>
+                <p class="label">Акцент</p>
+                <button v-for="item in accents" :key="item.id" type="button" class="hit" :class="{ on: accent === item.id }" @click="applyTheme(mode, item.id)">
+                  <i :style="{ background: item.swatch }"></i>
+                  <b>{{ item.name }}</b>
+                </button>
+              </motion.div>
+            </AnimatePresence>
           </div>
-          <div ref="bellRef" class="bell">
+          <div ref="bellRef" class="menu">
             <button type="button" class="icon-btn" aria-label="Уведомления" @click="notesOpen = !notesOpen">
               <Icon name="bell" />
-              <span class="badge">{{ notices.length }}</span>
+              <i v-if="unread" class="dot"></i>
             </button>
-            <div v-if="notesOpen" class="notes glass">
-              <p class="notes-title">Уведомления</p>
-              <button v-for="note in notices" :key="note.id" type="button" class="hit" @click="openNote(note.to)">
-                <b>{{ note.title }}</b>
-                <small>{{ note.text }}</small>
-                <small>{{ note.time }}</small>
-              </button>
-            </div>
+            <AnimatePresence>
+              <motion.div
+                v-if="notesOpen"
+                class="pop glass notes"
+                :initial="{ opacity: 0, y: -8, scale: 0.98 }"
+                :animate="{ opacity: 1, y: 0, scale: 1 }"
+                :exit="{ opacity: 0, y: -6 }"
+              >
+                <header>
+                  <b>Уведомления</b>
+                  <button type="button" class="link" @click="markAllRead">Прочитать все</button>
+                </header>
+                <p v-if="visibleNotes.length === 0" class="empty">Категории выключены в кабинете.</p>
+                <template v-if="todayNotes.length">
+                  <p class="label">Сегодня</p>
+                  <button v-for="item in todayNotes" :key="item.id" type="button" class="hit" :class="{ read: item.read }" @click="openNote(item)">
+                    <b>{{ item.title }}</b>
+                    <small>{{ item.text }}</small>
+                    <small>{{ item.time }}</small>
+                  </button>
+                </template>
+                <template v-if="earlierNotes.length">
+                  <p class="label">Раньше</p>
+                  <button v-for="item in earlierNotes" :key="item.id" type="button" class="hit" :class="{ read: item.read }" @click="openNote(item)">
+                    <b>{{ item.title }}</b>
+                    <small>{{ item.text }}</small>
+                    <small>{{ item.time }}</small>
+                  </button>
+                </template>
+              </motion.div>
+            </AnimatePresence>
           </div>
-          <div class="user">
-            <span class="ava" aria-hidden="true">{{ me.initials }}</span>
-            <span class="who">
+          <RouterLink to="/account" class="user">
+            <span class="ava">{{ me.initials }}</span>
+            <span>
               <strong>{{ me.name }}</strong>
               <small>{{ me.role }}</small>
             </span>
-          </div>
-        </header>
-        <main id="content" class="page">
-          <RouterView v-slot="{ Component }">
-            <Transition name="fade">
-              <component :is="Component" :key="route.path" />
-            </Transition>
-          </RouterView>
-        </main>
-      </div>
+          </RouterLink>
+        </div>
+      </header>
+
+      <nav class="rail glass" aria-label="Разделы">
+        <RouterLink v-for="item in nav" :key="item.to" :to="item.to" class="rail-btn" exact-active-class="on" :aria-label="item.name">
+          <Icon :name="item.icon" />
+          <span v-if="item.to === '/tasks'" class="badge">{{ openDeals }}</span>
+        </RouterLink>
+      </nav>
+
+      <main class="stage">
+        <router-view v-slot="{ Component }">
+          <AnimatePresence mode="wait">
+            <component :is="Component" v-if="Component" :key="route.path" />
+          </AnimatePresence>
+        </router-view>
+      </main>
+
+      <nav class="dock glass" aria-label="Переключение видов">
+        <RouterLink v-for="item in nav" :key="item.to" :to="item.to" class="dock-btn" exact-active-class="on">
+          <Icon :name="item.icon" />
+          <span>{{ item.name }}</span>
+          <i v-if="item.to === '/tasks'">{{ openDeals }}</i>
+        </RouterLink>
+      </nav>
     </div>
-    <div v-if="crm.toast" class="toast glass" role="status">{{ crm.toast }}</div>
-  </div>
+  </MotionConfig>
 </template>
 
 <style scoped>
-.app {
-  min-height: 100vh;
-}
-
-.shell {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: 252px minmax(0, 1fr);
-  gap: 16px;
-  padding: 16px;
-  min-height: 100vh;
-}
-
-.side {
-  position: sticky;
-  top: 16px;
-  height: calc(100vh - 32px);
-  display: flex;
-  flex-direction: column;
-  padding: 16px 12px 14px;
-  overflow: auto;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 8px 8px;
-}
-
-.brand strong,
-.brand small {
-  display: block;
-}
-
-.brand strong {
-  font-weight: 500;
-  font-size: 14.5px;
-}
-
-.brand small,
-.side-foot,
-.group {
-  color: var(--muted);
-}
-
-.brand small {
-  font-size: 12px;
-}
-
-.mark {
-  width: 42px;
-  height: 42px;
-  border-radius: 14px;
-  display: grid;
-  place-items: center;
-  font-weight: 600;
-  background: rgba(255, 255, 255, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-}
-
-.group {
-  margin: 16px 10px 6px;
-  font-size: 12px;
-}
-
-.menu {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.nav {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 10px;
-  border-radius: 12px;
-  color: var(--ink-soft);
-  text-decoration: none;
-}
-
-.nav svg {
-  width: 18px;
-  height: 18px;
-}
-
-.nav:hover {
-  background: rgba(255, 255, 255, 0.4);
-}
-
-.nav.active {
-  background: rgba(255, 255, 255, 0.7);
-  color: var(--ink);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    0 8px 18px rgba(120, 150, 170, 0.1);
-}
-
-.side-foot {
-  margin-top: auto;
-  padding: 12px 8px 2px;
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.main {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
-}
-
+.app { min-height: 100vh; }
 .top {
-  position: sticky;
-  top: 16px;
-  z-index: 5;
+  position: fixed;
+  z-index: 8;
+  top: 14px;
+  left: 16px;
+  right: 16px;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 14px;
-  overflow: visible;
+  padding: 8px 12px;
+  border-radius: 999px;
 }
-
-h1 {
-  font-size: 22px;
-  font-weight: 500;
-  white-space: nowrap;
+.brand, .user { display: flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; }
+.brand strong, .brand small, .user strong, .user small { display: block; }
+.brand small, .user small { color: var(--muted); font-size: 12px; }
+.brand strong, .user strong { font-weight: 700; font-size: 14px; }
+.mark, .ava {
+  width: 36px; height: 36px; border-radius: 50%;
+  display: grid; place-items: center; font-weight: 800; font-size: 13px;
+  background: var(--field);
 }
-
-.search {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-}
-
-.search svg {
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  width: 16px;
-  height: 16px;
-  transform: translateY(-50%);
-  color: var(--muted);
-}
-
+.search { position: relative; flex: 1; min-width: 0; }
+.search svg { position: absolute; left: 14px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--muted); }
 .search input {
   width: 100%;
+  border: 0;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.78);
-  background: rgba(255, 255, 255, 0.38);
-  padding: 9px 14px 9px 36px;
+  background: var(--field);
+  padding: 10px 14px 10px 38px;
 }
-
-.results,
-.notes {
-  position: absolute;
-  top: calc(100% + 8px);
-  z-index: 6;
-  padding: 8px;
+.tools { display: flex; align-items: center; gap: 8px; }
+.menu { position: relative; }
+.icon-btn {
+  width: 40px; height: 40px; border-radius: 50%;
+  border: 1px solid var(--line); background: var(--field);
+  display: grid; place-items: center; position: relative;
 }
-
-.results {
-  left: 0;
-  right: 0;
-}
-
-.bell {
-  position: relative;
-}
-
-.notes {
-  right: 0;
-  width: 320px;
-}
-
-.notes-title {
-  padding: 6px 10px 4px;
-  font-size: 13px;
-  color: var(--muted);
-}
-
+.icon-btn svg, .rail-btn svg, .dock-btn svg { width: 18px; height: 18px; }
+.theme-dot { width: 14px; height: 14px; border-radius: 50%; display: block; }
+.dot { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: #ff4829; }
+.pop { position: absolute; top: calc(100% + 8px); z-index: 9; padding: 8px; min-width: 280px; border-radius: 20px; }
+.search .pop { left: 0; right: 0; }
+.notes, .theme-pop { right: 0; width: 340px; }
+.notes header, .hit { display: flex; gap: 8px; }
+.notes header { justify-content: space-between; align-items: center; padding: 6px 8px; }
+.link { border: 0; background: transparent; color: var(--accent); font-weight: 700; }
+.label { padding: 8px 8px 2px; color: var(--muted); font-size: 12px; }
 .hit {
   width: 100%;
   text-align: left;
   border: 0;
   background: transparent;
   border-radius: 12px;
-  padding: 8px 10px;
+  padding: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.hit.on, .hit:hover { background: var(--field); }
+.hit.read { opacity: 0.55; }
+.hit small { color: var(--muted); }
+.hit i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.rail {
+  position: fixed;
+  z-index: 7;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+  padding: 8px;
+  border-radius: 999px;
 }
-
-.hit:hover {
-  background: rgba(255, 255, 255, 0.55);
-}
-
-.hit b {
-  font-weight: 500;
-}
-
-.hit small {
-  color: var(--muted);
-  font-size: 12.5px;
-}
-
-.icon-btn {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.78);
-  background: rgba(255, 255, 255, 0.4);
+.rail-btn, .dock-btn {
+  position: relative;
   display: grid;
   place-items: center;
-  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  color: var(--muted);
+  text-decoration: none;
 }
-
-.icon-btn svg {
-  width: 18px;
-  height: 18px;
-}
-
-.badge {
+.rail-btn.on, .dock-btn.on { background: var(--dock-on); color: var(--ink); }
+.badge, .dock-btn i {
   position: absolute;
-  top: -3px;
-  right: -3px;
+  top: 2px;
+  right: 0;
   min-width: 16px;
   height: 16px;
-  padding: 0 4px;
   border-radius: 999px;
   background: var(--accent);
-  color: white;
+  color: var(--accent-ink);
   font-size: 10px;
-  line-height: 16px;
-  font-weight: 600;
-}
-
-.user {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding-right: 4px;
-}
-
-.ava {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
+  font-style: normal;
+  font-weight: 800;
   display: grid;
   place-items: center;
-  font-size: 12.5px;
-  font-weight: 600;
-  background: #d9e7f8;
-  color: #1a4e86;
 }
-
-.who {
+.stage { position: relative; z-index: 1; padding: 96px 28px 112px 92px; }
+.dock {
+  position: fixed;
+  z-index: 7;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
   display: flex;
-  flex-direction: column;
-  line-height: 1.15;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 999px;
 }
-
-.who strong {
-  font-weight: 500;
-  font-size: 14px;
-}
-
-.who small {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.18s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-
-@media (max-width: 1360px) {
-  .shell {
-    grid-template-columns: 220px minmax(0, 1fr);
-    gap: 12px;
-    padding: 12px;
-  }
-
-  .side {
-    top: 12px;
-    height: calc(100vh - 24px);
-  }
-
-  .top {
-    top: 12px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fade-enter-active,
-  .fade-leave-active {
-    transition: none;
-  }
-}
+.dock-btn { width: auto; height: auto; grid-auto-flow: column; gap: 6px; padding: 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 650; }
+.dock-btn i { position: static; }
 </style>

@@ -1,47 +1,90 @@
 import { reactive } from 'vue'
-import { activeStageIds, leads, messages, newStageIds, tasks, type Stage } from './mock'
+import { deals, notices, type Notice, type NoticeKind, type StageId } from './mock'
+
+export interface Settings {
+  lead: boolean
+  missed: boolean
+  task: boolean
+  analysis: boolean
+}
+
+const SETTINGS_KEY = 'ks-settings'
+
+const defaultSettings: Settings = {
+  lead: true,
+  missed: true,
+  task: true,
+  analysis: true,
+}
+
+function loadSettings(): Settings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY)
+    if (!raw) return { ...defaultSettings }
+    return { ...defaultSettings, ...(JSON.parse(raw) as Partial<Settings>) }
+  } catch {
+    return { ...defaultSettings }
+  }
+}
 
 export const crm = reactive({
-  leads: structuredClone(leads),
-  tasks: structuredClone(tasks),
-  messages: structuredClone(messages),
-  toast: '',
+  deals: structuredClone(deals),
+  notices: structuredClone(notices),
+  settings: loadSettings(),
+  trackerRunning: false,
+  trackerSeconds: 1 * 3600 + 24 * 60 + 8,
 })
 
-let toastTimer = 0
-
-export function showToast(text: string) {
-  crm.toast = text
-  window.clearTimeout(toastTimer)
-  toastTimer = window.setTimeout(() => {
-    crm.toast = ''
-  }, 2800)
+const settingKey: Record<NoticeKind, keyof Settings> = {
+  lead: 'lead',
+  missed: 'missed',
+  task: 'task',
+  analysis: 'analysis',
 }
 
-export function setStage(id: string, stage: Stage) {
-  const lead = crm.leads.find((item) => item.id === id)
-  if (!lead) return
-  const allowed = lead.board === 'new' ? newStageIds : activeStageIds
-  if (!allowed.includes(stage)) return
-  lead.stage = stage
+export function noticeVisible(notice: Notice): boolean {
+  return crm.settings[settingKey[notice.kind]]
 }
 
-export function toggleTask(id: string) {
-  const task = crm.tasks.find((item) => item.id === id)
-  if (!task) return
-  task.done = !task.done
+export function setSetting(key: keyof Settings, value: boolean): void {
+  crm.settings[key] = value
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(crm.settings))
 }
 
-export function sendMessage(text: string) {
-  const clean = text.trim()
-  if (!clean) return
-  const now = new Date()
-  const hh = String(now.getHours()).padStart(2, '0')
-  const mm = String(now.getMinutes()).padStart(2, '0')
-  crm.messages.push({
-    id: `local-${crm.messages.length + 1}`,
-    managerId: 'kol',
-    text: clean,
-    at: `${hh}:${mm}`,
-  })
+export function markRead(id: string): void {
+  const notice = crm.notices.find((item) => item.id === id)
+  if (notice) notice.read = true
+}
+
+export function markAllRead(): void {
+  for (const notice of crm.notices) {
+    if (noticeVisible(notice)) notice.read = true
+  }
+}
+
+export function moveDeal(id: string, stage: StageId, beforeId: string | null): void {
+  const from = crm.deals.findIndex((deal) => deal.id === id)
+  if (from < 0) return
+  const [item] = crm.deals.splice(from, 1)
+  if (!item) return
+  item.stage = stage
+  if (beforeId) {
+    const index = crm.deals.findIndex((deal) => deal.id === beforeId)
+    crm.deals.splice(index < 0 ? crm.deals.length : index, 0, item)
+    return
+  }
+  const last = crm.deals.reduce((acc, deal, index) => (deal.stage === stage ? index : acc), -1)
+  crm.deals.splice(last + 1, 0, item)
+}
+
+let timer = 0
+
+export function toggleTracker(): void {
+  crm.trackerRunning = !crm.trackerRunning
+  window.clearInterval(timer)
+  if (crm.trackerRunning) {
+    timer = window.setInterval(() => {
+      crm.trackerSeconds += 1
+    }, 1000)
+  }
 }
