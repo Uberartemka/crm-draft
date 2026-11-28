@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router'
 import { formatRub } from '../data/format'
 import { managerById, stages, type StageId } from '../data/mock'
 import { crm, moveDeal, openLead } from '../data/store'
+import { markScrolling } from '../kanbanScroll'
 import { leadLayout } from '../leadLayout'
 
 const route = useRoute()
@@ -99,7 +100,7 @@ watch(
       <section
         v-for="stage in stages"
         :key="stage.id"
-        class="col glass"
+        class="col glass kanban-col"
         :class="{ hot: hover === stage.id }"
         :data-stage="stage.id"
       >
@@ -107,6 +108,7 @@ watch(
           <h2>{{ stage.title }}</h2>
           <span>{{ cards(stage.id).length }}</span>
         </header>
+        <div class="kanban-scroll" @scroll="markScrolling">
         <motion.article
           v-for="deal in cards(stage.id)"
           :key="deal.id"
@@ -132,28 +134,51 @@ watch(
           <span class="sum">{{ formatRub(deal.sum) }}</span>
           <span class="ship" :class="{ on: deal.shipmentsPlus > 0 }">Отгрузка +{{ deal.shipmentsPlus }}</span>
         </motion.article>
+        </div>
       </section>
     </div>
   </motion.div>
 </template>
 
 <style scoped>
+.view {
+  height: calc(100dvh - 208px);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.page-head { flex: none; }
 .board {
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(220px, 1fr));
   gap: 12px;
-  align-items: start;
+  align-items: stretch;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 .col {
-  padding: 12px;
-  min-height: 280px;
+  padding: 12px 8px 12px 12px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
   border-radius: 24px;
+  overflow: hidden;
+}
+.kanban-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 4px;
 }
 .col.hot { outline: 2px solid var(--accent); }
-.col header { display: flex; justify-content: space-between; gap: 8px; }
+.col header { display: flex; justify-content: space-between; gap: 8px; flex: none; }
 .col h2 { font-size: 15px; font-weight: 700; }
 .col header span { color: var(--muted); }
 .deal {
@@ -181,7 +206,8 @@ watch(
   font-size: 12px;
 }
 .ship.on { background: color-mix(in srgb, var(--accent) 16%, white); color: var(--accent); }
-@media (max-width: 1360px) {
-  .board { grid-template-columns: repeat(5, minmax(180px, 1fr)); overflow-x: auto; }
+@media (max-width: 900px) {
+  .view { height: calc(100dvh - 188px); }
+  .board { grid-template-columns: repeat(5, minmax(240px, 78vw)); }
 }
 </style>

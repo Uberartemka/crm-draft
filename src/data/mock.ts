@@ -74,6 +74,64 @@ export const deals: Deal[] = [
   { id: 'L-2411', company: 'АО «Радужный Демо-Вал»', managerId: 'par', coExecutorIds: ['cha'], sum: 760000, stage: 'ship', shipmentsPlus: 3, product: 'Ролик мок-NU209, 10 шт', contact: 'Ольга Демова', phone: '+7 900 000-20-15', next: 'Закрыть три дополнительные отгрузки', note: 'Основная партия уже уехала.', createdAt: '2026-10-28', lastActivityAt: '2026-11-24T14:40' },
   { id: 'L-2412', company: 'ООО «Песочный Мок»', managerId: 'cha', coExecutorIds: ['par', 'dun'], sum: 255000, stage: 'ship', shipmentsPlus: 1, product: 'Сальник учебный 45×62, 30 шт', contact: 'Пётр Выдумкин', phone: '+7 900 000-21-08', next: 'Подтвердить получение', note: 'Клиент просил пометку «демо».', createdAt: '2026-11-03', lastActivityAt: '2026-11-22T10:15' },
   { id: 'L-2420', company: 'ООО «Черновик Маш»', managerId: 'cha', coExecutorIds: ['kol'], sum: 1120000, stage: 'ship', shipmentsPlus: 1, product: 'Втулка «Облако-30», 6 шт', contact: 'Светлана Образцова', phone: '+7 900 000-22-40', next: 'Ждать строку в учебном приходе', note: 'Поставщик ещё не подтвердил.', createdAt: '2026-11-11', lastActivityAt: '2026-11-21T09:00' },
+  { id: 'L-2431', company: 'ООО «Утренний Вал»', managerId: 'dun', coExecutorIds: ['kol'], sum: 510000, stage: 'call', shipmentsPlus: 0, product: 'DEMO-6204 2RS, 12 шт', contact: 'Илья Утренний', phone: '+7 900 000-31-01', next: 'Повторить звонок', note: 'Учебная карточка для прокрутки доски.', createdAt: '2026-11-24', lastActivityAt: '2026-11-28T08:10' },
+  { id: 'L-2432', company: 'АО «Серый Подшипник»', managerId: 'par', coExecutorIds: ['cha'], sum: 730000, stage: 'call', shipmentsPlus: 0, product: 'Ролик мок-NU208, 8 шт', contact: 'Нина Серая', phone: '+7 900 000-31-02', next: 'Уточнить аналог', note: 'Учебная карточка для прокрутки доски.', createdAt: '2026-11-23', lastActivityAt: '2026-11-27T16:40' },
+  { id: 'L-2433', company: 'ООО «Тихая Ступица»', managerId: 'cha', coExecutorIds: ['dun'], sum: 290000, stage: 'call', shipmentsPlus: 0, product: 'Сальник учебный 40×55, 40 шт', contact: 'Павел Тихий', phone: '+7 900 000-31-03', next: 'Ждать ответ снабжения', note: 'Учебная карточка для прокрутки доски.', createdAt: '2026-11-22', lastActivityAt: '2026-11-26T11:05' },
+  { id: 'L-2434', company: 'ИП «Демо-Ось»', managerId: 'kol', coExecutorIds: ['par'], sum: 180000, stage: 'call', shipmentsPlus: 0, product: 'Втулка «Облако-20», 6 шт', contact: 'Олег Демов', phone: '+7 900 000-31-04', next: 'Первый контакт', note: 'Учебная карточка для прокрутки доски.', createdAt: '2026-11-27', lastActivityAt: '2026-11-28T12:15' },
+  { id: 'L-2435', company: 'ООО «Речной Редуктор»', managerId: 'dun', coExecutorIds: ['cha'], sum: 960000, stage: 'call', shipmentsPlus: 1, product: 'DEMO-6305 2RS, 20 шт', contact: 'Марина Речная', phone: '+7 900 000-31-05', next: 'Сверить остаток', note: 'Учебная карточка для прокрутки доски.', createdAt: '2026-11-19', lastActivityAt: '2026-11-25T09:30' },
+  { id: 'L-2436', company: 'АО «Полевой Шкив»', managerId: 'par', coExecutorIds: ['kol'], sum: 440000, stage: 'call', shipmentsPlus: 0, product: 'Ролик мок-NU210, 4 шт', contact: 'Глеб Полевой', phone: '+7 900 000-31-06', next: 'Перезвонить после обеда', note: 'Учебная карточка для прокрутки доски.', createdAt: '2026-11-15', lastActivityAt: '2026-11-24T14:20' },
+  { id: 'L-2437', company: 'ООО «Чертёжный Узел»', managerId: 'cha', coExecutorIds: ['par'], sum: 610000, stage: 'quote', shipmentsPlus: 0, product: 'DEMO-6204 2RS, 24 шт', contact: 'Алла Чертёжная', phone: '+7 900 000-32-01', next: 'Отправить правки КП', note: 'Учебная карточка для прокрутки доски.', createdAt: '2026-11-09', lastActivityAt: '2026-11-23T10:00' },
+  { id: 'L-2438', company: 'АО «Образец Привода»', managerId: 'kol', coExecutorIds: ['dun'], sum: 1580000, stage: 'quote', shipmentsPlus: 1, product: 'Втулка «Облако-30», 16 шт', contact: 'Роман Образцов', phone: '+7 900 000-32-02', next: 'Согласовать скидку', note: 'Учебная карточка для прокрутки доски.', createdAt: '2026-11-06', lastActivityAt: '2026-11-22T17:45' },
+  { id: 'L-2439', company: 'ООО «Северная Опора»', managerId: 'dun', coExecutorIds: ['cha'], sum: 870000, stage: 'quote', shipmentsPlus: 0, product: 'Сальник учебный 50×70, 20 шт', contact: 'Ева Северная', phone: '+7 900 000-32-03', next: 'Ждать комментарий к КП', note: 'Учебная карточка для прокрутки доски.', createdAt: '2026-11-04', lastActivityAt: '2026-11-21T13:10' },
+]
+
+export type TaskKind = 'call' | 'meet' | 'quote' | 'invoice'
+export type TaskStatus = 'todo' | 'doing' | 'late' | 'done'
+
+export interface BoardTask {
+  id: string
+  title: string
+  kind: TaskKind
+  status: TaskStatus
+  dealId: string
+  due: string
+  managerId: ManagerId
+}
+
+export const taskColumns: Array<{ id: TaskStatus; title: string }> = [
+  { id: 'todo', title: 'К выполнению' },
+  { id: 'doing', title: 'В работе' },
+  { id: 'late', title: 'Просрочено' },
+  { id: 'done', title: 'Готово' },
+]
+
+export const boardTasks: BoardTask[] = [
+  { id: 't1', title: 'Подготовить КП на DEMO-6204', kind: 'quote', status: 'todo', dealId: 'L-2401', due: '02.12.2026', managerId: 'par' },
+  { id: 't2', title: 'Повторить звонок после обеда', kind: 'call', status: 'late', dealId: 'L-2401', due: '27.11.2026', managerId: 'cha' },
+  { id: 't3', title: 'Выставить счёт на DEMO-6204, 40 шт', kind: 'invoice', status: 'doing', dealId: 'L-2401', due: '28.11.2026', managerId: 'kol' },
+  { id: 't4', title: 'Сверить ячейку B-14', kind: 'call', status: 'todo', dealId: 'L-2402', due: '01.12.2026', managerId: 'dun' },
+  { id: 't5', title: 'Подготовить КП до понедельника', kind: 'quote', status: 'doing', dealId: 'L-2403', due: '01.12.2026', managerId: 'par' },
+  { id: 't6', title: 'Назначить встречу со старшим', kind: 'meet', status: 'todo', dealId: 'L-2407', due: '03.12.2026', managerId: 'par' },
+  { id: 't7', title: 'Встреча на следующей неделе', kind: 'meet', status: 'todo', dealId: 'L-2408', due: '04.12.2026', managerId: 'cha' },
+  { id: 't8', title: 'Согласовать КП внутри снабжения', kind: 'quote', status: 'doing', dealId: 'L-2425', due: '02.12.2026', managerId: 'dun' },
+  { id: 't9', title: 'Отложить счёт до 4 декабря', kind: 'invoice', status: 'todo', dealId: 'L-2426', due: '04.12.2026', managerId: 'kol' },
+  { id: 't10', title: 'Ждать правки в КП', kind: 'quote', status: 'doing', dealId: 'L-2414', due: '03.12.2026', managerId: 'cha' },
+  { id: 't11', title: 'Дождаться подписи на договоре', kind: 'invoice', status: 'doing', dealId: 'L-2409', due: '05.12.2026', managerId: 'kol' },
+  { id: 't12', title: 'Отправить счёт повторно', kind: 'invoice', status: 'late', dealId: 'L-2410', due: '25.11.2026', managerId: 'dun' },
+  { id: 't13', title: 'Закрыть дополнительные отгрузки', kind: 'call', status: 'done', dealId: 'L-2411', due: '24.11.2026', managerId: 'par' },
+  { id: 't14', title: 'Подтвердить получение', kind: 'call', status: 'done', dealId: 'L-2412', due: '22.11.2026', managerId: 'cha' },
+  { id: 't15', title: 'Первый звонок в понедельник', kind: 'call', status: 'todo', dealId: 'L-2413', due: '01.12.2026', managerId: 'kol' },
+  { id: 't16', title: 'Выезд на следующей неделе', kind: 'meet', status: 'todo', dealId: 'L-2415', due: '05.12.2026', managerId: 'dun' },
+  { id: 't17', title: 'Ждать строку в учебном приходе', kind: 'invoice', status: 'doing', dealId: 'L-2420', due: '06.12.2026', managerId: 'cha' },
+  { id: 't18', title: 'Повторить звонок по роликам', kind: 'call', status: 'todo', dealId: 'L-2431', due: '02.12.2026', managerId: 'dun' },
+  { id: 't19', title: 'Уточнить аналог NU208', kind: 'call', status: 'doing', dealId: 'L-2432', due: '03.12.2026', managerId: 'par' },
+  { id: 't20', title: 'Ждать ответ снабжения', kind: 'call', status: 'late', dealId: 'L-2433', due: '26.11.2026', managerId: 'cha' },
+  { id: 't21', title: 'Первый контакт по втулкам', kind: 'call', status: 'todo', dealId: 'L-2434', due: '01.12.2026', managerId: 'kol' },
+  { id: 't22', title: 'Сверить остаток DEMO-6305', kind: 'call', status: 'doing', dealId: 'L-2435', due: '02.12.2026', managerId: 'dun' },
+  { id: 't23', title: 'Перезвонить после обеда', kind: 'call', status: 'late', dealId: 'L-2436', due: '24.11.2026', managerId: 'par' },
+  { id: 't24', title: 'Отправить правки КП', kind: 'quote', status: 'todo', dealId: 'L-2437', due: '04.12.2026', managerId: 'cha' },
+  { id: 't25', title: 'Согласовать учебную скидку', kind: 'quote', status: 'doing', dealId: 'L-2438', due: '05.12.2026', managerId: 'kol' },
+  { id: 't26', title: 'Комментарий к КП', kind: 'quote', status: 'done', dealId: 'L-2439', due: '21.11.2026', managerId: 'dun' },
 ]
 
 export type RangeKey = 'd7' | 'd30' | 'd90'
@@ -270,7 +328,7 @@ export interface Notice {
 export const notices: Notice[] = [
   { id: 'n1', kind: 'lead', title: 'Новый лид', text: 'ООО «Песочный Мок» просит сальники. Карточка учебная.', time: '12 мин', group: 'today', read: false, to: '/leads?deal=L-2412' },
   { id: 'n2', kind: 'missed', title: 'Пропущенный звонок', text: 'Tele2 · +7 900 000-30-02, ИП «Образец Деталь».', time: '34 мин', group: 'today', read: false, to: '/analysis' },
-  { id: 'n3', kind: 'task', title: 'Задача на сегодня', text: 'Выставить счёт на DEMO-6204, 40 шт.', time: 'час назад', group: 'today', read: false, to: '/leads?deal=L-2401' },
+  { id: 'n3', kind: 'task', title: 'Задача на сегодня', text: 'Выставить счёт на DEMO-6204, 40 шт.', time: 'час назад', group: 'today', read: false, to: '/tasks?deal=L-2401' },
   { id: 'n4', kind: 'analysis', title: 'Разбор готов', text: 'Звонок в «Нереальный Конвейер», оценка 5,5. Есть риск.', time: 'вчера', group: 'earlier', read: false, to: '/analysis' },
   { id: 'n5', kind: 'lead', title: 'Лид без движения', text: 'АО «Выдуманный Вал» всё ещё на этапе «Звонок».', time: 'вчера', group: 'earlier', read: true, to: '/leads?deal=L-2402' },
 ]

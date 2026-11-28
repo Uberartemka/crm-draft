@@ -1,0 +1,145 @@
+<script setup lang="ts">
+import { motion } from 'motion-v'
+import { watch } from 'vue'
+import { useRoute } from 'vue-router'
+import Icon from '../components/Icon.vue'
+import { boardTasks, deals, managerById, taskColumns, type TaskKind, type TaskStatus } from '../data/mock'
+import { crm, openLead } from '../data/store'
+import { markScrolling } from '../kanbanScroll'
+
+const route = useRoute()
+const kindIcon: Record<TaskKind, 'phone' | 'cal' | 'file' | 'bill'> = {
+  call: 'phone',
+  meet: 'cal',
+  quote: 'file',
+  invoice: 'bill',
+}
+const kindLabel: Record<TaskKind, string> = {
+  call: 'Звонок',
+  meet: 'Встреча',
+  quote: 'КП',
+  invoice: 'Счёт',
+}
+
+function cards(status: TaskStatus) {
+  return boardTasks.filter((task) => task.status === status)
+}
+
+function company(dealId: string): string {
+  return deals.find((deal) => deal.id === dealId)?.company ?? dealId
+}
+
+watch(
+  () => route.query.deal,
+  (id) => {
+    if (typeof id === 'string') openLead(id)
+  },
+  { immediate: true },
+)
+</script>
+
+<template>
+  <motion.div
+    class="view"
+    :initial="{ opacity: 0, y: 12 }"
+    :animate="{ opacity: 1, y: 0 }"
+    :exit="{ opacity: 0, y: -8 }"
+    :transition="{ duration: 0.28 }"
+  >
+    <header class="page-head">
+      <div>
+        <h1>Задачи</h1>
+        <p class="note">Доска задач. Карточка открывает связанный лид.</p>
+      </div>
+    </header>
+    <div class="board">
+      <section v-for="column in taskColumns" :key="column.id" class="col glass kanban-col">
+        <header>
+          <h2>{{ column.title }}</h2>
+          <span>{{ cards(column.id).length }}</span>
+        </header>
+        <div class="kanban-scroll" @scroll="markScrolling">
+          <button
+            v-for="task in cards(column.id)"
+            :key="task.id"
+            type="button"
+            class="task"
+            :class="{ on: crm.openLeadId === task.dealId }"
+            @click="openLead(task.dealId)"
+          >
+            <span class="kind"><Icon :name="kindIcon[task.kind]" /> {{ kindLabel[task.kind] }}</span>
+            <b>{{ task.title }}</b>
+            <span class="meta">{{ company(task.dealId) }}</span>
+            <span class="row">
+              <span>до {{ task.due }}</span>
+              <span>{{ managerById(task.managerId).name }}</span>
+            </span>
+          </button>
+        </div>
+      </section>
+    </div>
+  </motion.div>
+</template>
+
+<style scoped>
+.view {
+  height: calc(100dvh - 208px);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.page-head { flex: none; }
+.board {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(220px, 1fr));
+  gap: 12px;
+  align-items: stretch;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.col {
+  padding: 12px 8px 12px 12px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-radius: 24px;
+  overflow: hidden;
+}
+.col header { display: flex; justify-content: space-between; gap: 8px; flex: none; }
+.col h2 { font-size: 15px; font-weight: 700; }
+.col header span { color: var(--muted); }
+.kanban-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 4px;
+}
+.task {
+  text-align: left;
+  color: inherit;
+  border-radius: 18px;
+  padding: 12px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+}
+.task.on { outline: 2px solid var(--accent); }
+.kind { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.kind svg { width: 14px; height: 14px; }
+.meta, .row { color: var(--muted); font-size: 12px; }
+.row { display: flex; justify-content: space-between; gap: 8px; }
+@media (max-width: 900px) {
+  .view { height: calc(100dvh - 188px); }
+  .board { grid-template-columns: repeat(4, minmax(240px, 78vw)); }
+}
+</style>

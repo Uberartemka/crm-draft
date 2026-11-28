@@ -177,7 +177,7 @@ function onMove(event: PointerEvent) {
         <g class="labels">
           <text
             v-for="(point, index) in points"
-            :key="point.label"
+            :key="`${index}-${point.tip ?? point.label}`"
             :x="xAt(index)"
             :y="height - 8"
             text-anchor="middle"
@@ -185,7 +185,7 @@ function onMove(event: PointerEvent) {
         </g>
       </svg>
       <div v-if="active" class="tip" :style="tipStyle">
-        <b>{{ active.label }}</b>
+        <b>{{ active.tip || active.label }}</b>
         <span><i class="fact" /> Факт {{ formatRub(active.fact) }}</span>
         <span><i class="plan" /> План {{ formatRub(active.plan) }}</span>
       </div>

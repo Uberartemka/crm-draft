@@ -1,179 +1,254 @@
 <script setup lang="ts">
-import { AnimatePresence, motion } from 'motion-v'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { motion } from 'motion-v'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { formatRub } from '../data/format'
-import { managerById, managerTone } from '../data/mock'
+import { managerById, managerTone, managers, type ManagerId } from '../data/mock'
 import {
   categoriesFor,
   managersFor,
   planPercent,
-  salesPeriods,
-  salesSlices,
   seriesTotal,
-  type SalesPeriod,
+  statsRanges,
+  statsSlice,
+  type StatsRange,
 } from '../data/sales'
-import { closeSales, crm, setSalesPeriod } from '../data/store'
+import { closeSales, crm } from '../data/store'
 import { leadLayout } from '../leadLayout'
 import FlowChart from './FlowChart.vue'
 import Icon from './Icon.vue'
+import OverlayBackdrop from './OverlayBackdrop.vue'
 
-const veil = ref(false)
-let veilTimer = 0
-const slice = computed(() => salesSlices[crm.salesPeriod])
-const fact = computed(() => seriesTotal(slice.value.points, 'fact'))
-const plan = computed(() => seriesTotal(slice.value.points, 'plan'))
-const share = computed(() => planPercent(fact.value, plan.value))
-const average = computed(() => (slice.value.deals ? Math.round(fact.value / slice.value.deals) : 0))
-const categories = computed(() => categoriesFor(slice.value))
-const managers = computed(() => managersFor(slice.value))
-const barMax = computed(() => Math.max(...categories.value.flatMap((item) => [item.fact, item.plan]), 1))
+interface SavedPlan {
+  overall: number
+  managers: Record<ManagerId, number>
+}
+
+const range = ref<StatsRange>('month')
+const focus = ref<ManagerId | null>(null)
+const body = ref<HTMLElement | null>(null)
+const planOpen = ref(false)
+const draftOverall = ref(0)
+const draftManagers = reactive<Record<ManagerId, number>>({ kol: 0, dun: 0, par: 0, cha: 0 })
+const saved = ref<Partial<Record<StatsRange, SavedPlan>>>({})
+
+const base = computed(() => statsSlice(range.value))
+const baseFact = computed(() => seriesTotal(base.value.points, 'fact'))
+const basePlan = computed(() => seriesTotal(base.value.points, 'plan'))
+const savedPlan = computed(() => saved.value[range.value])
+const planTotal = computed(() => savedPlan.value?.overall ?? basePlan.value)
+const share = computed(() => planPercent(baseFact.value, planTotal.value))
+const average = computed(() => (base.value.deals ? Math.round(baseFact.value / base.value.deals) : 0))
+const categories = computed(() => categoriesFor(base.value))
+const barMaxCats = computed(() => Math.max(...categories.value.flatMap((item) => [item.fact, item.plan]), 1))
+
+const people = computed(() => {
+  const scale = basePlan.value ? planTotal.value / basePlan.value : 1
+  return managersFor(base.value).map((person) => ({
+    ...person,
+    plan: savedPlan.value?.managers[person.id] ?? Math.round(person.plan * scale),
+  }))
+})
+const barMaxPeople = computed(() => Math.max(...people.value.flatMap((item) => [item.fact, item.plan]), 1))
+
+const chartPoints = computed(() => {
+  const scale = basePlan.value ? planTotal.value / basePlan.value : 1
+  const points = base.value.points.map((point) => ({ ...point, plan: Math.round(point.plan * scale) }))
+  const drift = planTotal.value - points.reduce((sum, point) => sum + point.plan, 0)
+  const last = points[points.length - 1]
+  if (last) last.plan += drift
+  const person = people.value.find((item) => item.id === focus.value)
+  if (!person || !baseFact.value || !planTotal.value) return points
+  const factShare = person.fact / baseFact.value
+  const planShare = person.plan / planTotal.value
+  return points.map((point) => ({
+    ...point,
+    fact: Math.round(point.fact * factShare),
+    plan: Math.round(point.plan * planShare),
+  }))
+})
 
 const sheetTransition = {
   opacity: { duration: 0.12, ease: 'easeOut' as const },
   layout: leadLayout.layout,
 }
 
-watch(
-  () => crm.salesOpen,
-  (open) => {
-    window.clearTimeout(veilTimer)
-    if (open) {
-      veil.value = true
-      return
-    }
-    veilTimer = window.setTimeout(() => {
-      veil.value = false
-    }, 180)
-  },
-)
+function pick(id: StatsRange) {
+  range.value = id
+}
+
+function toggleManager(id: ManagerId) {
+  focus.value = focus.value === id ? null : id
+}
+
+function showAll() {
+  focus.value = null
+  body.value?.scrollTo({ top: 0 })
+}
+
+function openPlan() {
+  draftOverall.value = planTotal.value
+  for (const person of people.value) draftManagers[person.id] = person.plan
+  planOpen.value = true
+}
+
+function savePlan() {
+  const managersPlan = {} as Record<ManagerId, number>
+  for (const person of managers) managersPlan[person.id] = Math.max(0, Math.round(Number(draftManagers[person.id]) || 0))
+  saved.value = {
+    ...saved.value,
+    [range.value]: { overall: Math.max(0, Math.round(Number(draftOverall.value) || 0)), managers: managersPlan },
+  }
+  planOpen.value = false
+}
 
 function onKey(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !crm.salesOpen) return
   event.stopImmediatePropagation()
+  if (planOpen.value) {
+    planOpen.value = false
+    return
+  }
   closeSales()
 }
 
-function pick(id: SalesPeriod) {
-  setSalesPeriod(id)
-}
+watch(
+  () => crm.salesOpen,
+  (open) => {
+    if (!open) planOpen.value = false
+  },
+)
 
 onMounted(() => window.addEventListener('keydown', onKey, true))
-onBeforeUnmount(() => {
-  window.clearTimeout(veilTimer)
-  window.removeEventListener('keydown', onKey, true)
-})
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
 </script>
 
 <template>
-  <div v-if="veil" class="blur" />
-  <AnimatePresence>
-    <motion.div
-      v-if="crm.salesOpen"
-      class="backdrop"
+  <OverlayBackdrop :open="crm.salesOpen" :z="48" @close="closeSales">
+    <motion.section
+      class="sheet"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="sales-title"
+      layout-id="sales-stats"
+      :crossfade="false"
       :initial="{ opacity: 0 }"
       :animate="{ opacity: 1 }"
       :exit="{ opacity: 0 }"
-      :transition="{ duration: 0.16, ease: 'easeOut' }"
-      @click="closeSales"
+      :transition="sheetTransition"
+      @click.stop
     >
-      <motion.section
-        class="sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="sales-title"
-        layout-id="sales-stats"
-        :crossfade="false"
-        :initial="{ opacity: 0 }"
-        :animate="{ opacity: 1 }"
-        :exit="{ opacity: 0 }"
-        :transition="sheetTransition"
-        @click.stop
-      >
-        <header class="head">
-          <h2 id="sales-title">Статистика по продажам</h2>
+      <header class="head">
+        <h2 id="sales-title">Статистика по продажам</h2>
+        <div class="head-tools">
+          <button type="button" class="mode" :class="{ on: !focus }" @click="showAll">Статистика по продажам</button>
+          <button type="button" class="mode" @click="openPlan">Поставить план</button>
           <div class="seg" role="group" aria-label="Период">
             <button
-              v-for="item in salesPeriods"
+              v-for="item in statsRanges"
               :key="item.id"
               type="button"
-              :class="{ on: crm.salesPeriod === item.id }"
+              :class="{ on: range === item.id }"
               @click="pick(item.id)"
             >{{ item.title }}</button>
           </div>
-          <button type="button" class="icon-btn" aria-label="Закрыть" @click="closeSales"><Icon name="close" /></button>
-        </header>
-        <div class="body">
-          <div class="kpis">
-            <article><span>Выручка факт</span><b>{{ formatRub(fact) }}</b></article>
-            <article><span>План</span><b>{{ formatRub(plan) }}</b></article>
-            <article><span>% выполнения</span><b>{{ share }}%</b></article>
-            <article><span>Сделок</span><b>{{ slice.deals }}</b></article>
-            <article><span>Средний чек</span><b>{{ formatRub(average) }}</b></article>
-          </div>
-          <FlowChart :points="slice.points" chart-id="sales" tall />
-          <section>
-            <h3>По отраслям</h3>
-            <ul class="cats">
-              <li v-for="item in categories" :key="item.name">
-                <span class="name">{{ item.name }}</span>
-                <span class="track">
-                  <span class="fill" :style="{ width: `${(item.fact / barMax) * 100}%` }" />
-                  <span class="mark" :style="{ left: `${(item.plan / barMax) * 100}%` }" />
-                </span>
-                <span class="nums">{{ formatRub(item.fact) }} · {{ planPercent(item.fact, item.plan) }}%</span>
-              </li>
-            </ul>
-          </section>
-          <section>
-            <h3>Менеджеры</h3>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr><th>Менеджер</th><th>Факт</th><th>План</th><th>%</th><th>Сделок</th></tr>
-                </thead>
-                <tbody>
-                  <tr v-for="person in managers" :key="person.id">
-                    <td>
-                      <span class="who">
-                        <i :style="{ background: managerTone[person.id].bg, color: managerTone[person.id].fg }">{{ managerById(person.id).initials }}</i>
-                        {{ managerById(person.id).name }}
-                      </span>
-                    </td>
-                    <td>{{ formatRub(person.fact) }}</td>
-                    <td>{{ formatRub(person.plan) }}</td>
-                    <td>{{ planPercent(person.fact, person.plan) }}%</td>
-                    <td>{{ person.deals }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
         </div>
-      </motion.section>
-    </motion.div>
-  </AnimatePresence>
+        <button type="button" class="icon-btn" aria-label="Закрыть" @click="closeSales"><Icon name="close" /></button>
+      </header>
+      <div ref="body" class="body">
+        <div class="kpis">
+          <article><span>Выручка факт</span><b>{{ formatRub(baseFact) }}</b></article>
+          <article><span>План</span><b>{{ formatRub(planTotal) }}</b></article>
+          <article><span>% выполнения</span><b>{{ share }}%</b></article>
+          <article><span>Сделок</span><b>{{ base.deals }}</b></article>
+          <article><span>Средний чек</span><b>{{ formatRub(average) }}</b></article>
+        </div>
+        <FlowChart :points="chartPoints" chart-id="sales" tall />
+        <section>
+          <div class="mgr-head">
+            <h3>По менеджерам</h3>
+            <button type="button" class="mode" :class="{ on: !focus }" @click="focus = null">Все</button>
+          </div>
+          <div class="mgrs">
+            <button
+              v-for="person in people"
+              :key="person.id"
+              type="button"
+              class="mgr"
+              :class="{ on: focus === person.id }"
+              @click="toggleManager(person.id)"
+            >
+              <span class="who">
+                <i :style="{ background: managerTone[person.id].bg, color: managerTone[person.id].fg }">{{ managerById(person.id).initials }}</i>
+                {{ managerById(person.id).name }}
+              </span>
+              <span class="gbars" :aria-label="`${planPercent(person.fact, person.plan)}% плана`">
+                <span class="gbar"><i class="fact" :style="{ width: `${(person.fact / barMaxPeople) * 100}%` }" /></span>
+                <span class="gbar"><i class="plan" :style="{ width: `${(person.plan / barMaxPeople) * 100}%` }" /></span>
+              </span>
+              <b>{{ planPercent(person.fact, person.plan) }}%</b>
+            </button>
+          </div>
+        </section>
+        <section>
+          <h3>По отраслям</h3>
+          <ul class="cats">
+            <li v-for="item in categories" :key="item.name">
+              <span class="name">{{ item.name }}</span>
+              <span class="track">
+                <span class="fill" :style="{ width: `${(item.fact / barMaxCats) * 100}%` }" />
+                <span class="mark" :style="{ left: `${(item.plan / barMaxCats) * 100}%` }" />
+              </span>
+              <span class="nums">{{ formatRub(item.fact) }} · {{ planPercent(item.fact, item.plan) }}%</span>
+            </li>
+          </ul>
+        </section>
+        <section>
+          <h3>Менеджеры</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Менеджер</th><th>Факт</th><th>План</th><th>%</th><th>Сделок</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="person in people" :key="person.id">
+                  <td>
+                    <span class="who">
+                      <i :style="{ background: managerTone[person.id].bg, color: managerTone[person.id].fg }">{{ managerById(person.id).initials }}</i>
+                      {{ managerById(person.id).name }}
+                    </span>
+                  </td>
+                  <td>{{ formatRub(person.fact) }}</td>
+                  <td>{{ formatRub(person.plan) }}</td>
+                  <td>{{ planPercent(person.fact, person.plan) }}%</td>
+                  <td>{{ person.deals }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </motion.section>
+  </OverlayBackdrop>
+
+  <OverlayBackdrop :open="planOpen" :z="56" float @close="planOpen = false">
+    <form class="plan" @click.stop @submit.prevent="savePlan">
+      <h2>Поставить план</h2>
+      <p class="period">{{ statsRanges.find((item) => item.id === range)?.title }}</p>
+      <label>План на период
+        <input v-model.number="draftOverall" type="number" min="0" step="1000" />
+      </label>
+      <label v-for="person in managers" :key="person.id">{{ person.name }}
+        <input v-model.number="draftManagers[person.id]" type="number" min="0" step="1000" />
+      </label>
+      <div class="plan-actions">
+        <button type="button" class="btn-ghost" @click="planOpen = false">Отмена</button>
+        <button type="submit" class="btn-primary">Сохранить</button>
+      </div>
+    </form>
+  </OverlayBackdrop>
 </template>
 
 <style scoped>
-.blur {
-  position: fixed;
-  inset: 0;
-  z-index: 45;
-  pointer-events: none;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  transform: translateZ(0);
-}
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 46;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: color-mix(in srgb, var(--bg-1) 28%, transparent);
-  backdrop-filter: none;
-}
 .sheet {
   position: relative;
   z-index: 1;
@@ -199,7 +274,17 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--lead-line);
   background: var(--lead-bg);
 }
-.head h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.03em; margin-right: auto; }
+.head h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.03em; }
+.head-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
+.mode {
+  border: 1px solid var(--line);
+  background: var(--field);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-weight: 650;
+}
+.mode.on { background: var(--dock-on); border-color: transparent; }
 .icon-btn {
   width: 36px;
   height: 36px;
@@ -208,11 +293,12 @@ onBeforeUnmount(() => {
   background: var(--field);
   display: grid;
   place-items: center;
+  flex: 0 0 auto;
 }
 .icon-btn svg { width: 16px; height: 16px; }
 .body { overflow: auto; padding: 16px 18px 24px; display: flex; flex-direction: column; gap: 18px; }
 .kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-.kpis article {
+.kpis article, .plan label {
   padding: 12px;
   border-radius: 16px;
   background: var(--lead-side);
@@ -220,10 +306,38 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 6px;
 }
-.kpis span { color: var(--muted); font-size: 12px; }
+.kpis span, .plan label, .period { color: var(--muted); font-size: 12px; }
 .kpis b { font-size: 18px; letter-spacing: -0.03em; }
-h3 { font-size: 16px; margin-bottom: 10px; }
-.cats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+h3 { font-size: 16px; margin: 0; }
+.mgr-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.mgrs { display: flex; flex-direction: column; gap: 8px; }
+.mgr {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 52px;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  padding: 10px 12px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, var(--glass-top), var(--glass-bot));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+.mgr.on { outline: 2px solid var(--accent); }
+.gbars { display: flex; flex-direction: column; gap: 6px; }
+.gbar {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  overflow: hidden;
+}
+.gbar i { display: block; height: 100%; border-radius: inherit; }
+.gbar i.fact { background: var(--accent); }
+.gbar i.plan { background: #13b8a0; }
+.cats { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .cats li { display: grid; grid-template-columns: 140px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
 .track {
   position: relative;
@@ -231,23 +345,11 @@ h3 { font-size: 16px; margin-bottom: 10px; }
   border-radius: 999px;
   background: color-mix(in srgb, var(--muted) 16%, transparent);
 }
-.fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: inherit;
-  background: var(--accent);
-}
-.mark {
-  position: absolute;
-  top: -3px;
-  width: 2px;
-  height: 16px;
-  border-radius: 2px;
-  background: #13b8a0;
-}
+.fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--accent); }
+.mark { position: absolute; top: -3px; width: 2px; height: 16px; border-radius: 2px; background: #13b8a0; }
 .nums, .name { font-size: 13px; }
 .nums { color: var(--muted); white-space: nowrap; }
-.table-wrap { overflow-x: auto; }
+.table-wrap { overflow-x: auto; margin-top: 10px; }
 table { width: 100%; border-collapse: collapse; min-width: 560px; }
 th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 0 8px 8px; }
 td { padding: 10px 8px; border-top: 1px solid var(--hairline); }
@@ -262,12 +364,33 @@ td { padding: 10px 8px; border-top: 1px solid var(--hairline); }
   font-size: 11px;
   font-weight: 800;
 }
+.plan {
+  width: min(440px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  border-radius: 24px;
+  background: var(--lead-bg);
+  color: var(--ink);
+  border: 1px solid var(--lead-line);
+  box-shadow: var(--shadow);
+  backdrop-filter: none;
+}
+.plan h2 { font-size: 20px; }
+.plan input {
+  border-radius: 12px;
+  border: 1px solid var(--lead-line);
+  background: var(--lead-bg);
+  color: inherit;
+  padding: 10px 12px;
+}
+.plan-actions { display: flex; justify-content: flex-end; gap: 8px; }
 @media (max-width: 860px) {
-  .backdrop { padding: 8px; }
   .sheet { height: calc(100vh - 16px); border-radius: 20px; }
   .head { flex-wrap: wrap; align-items: flex-start; }
-  .head h2 { width: calc(100% - 48px); }
+  .head-tools { margin-left: 0; }
   .kpis { grid-template-columns: 1fr 1fr; }
-  .cats li { grid-template-columns: 1fr; gap: 6px; }
+  .mgr, .cats li { grid-template-columns: 1fr; gap: 6px; }
 }
 </style>

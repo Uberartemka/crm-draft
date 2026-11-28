@@ -6,7 +6,7 @@ import CloudBackground from './components/CloudBackground.vue'
 import Icon from './components/Icon.vue'
 import LeadCard from './components/LeadCard.vue'
 import SalesStats from './components/SalesStats.vue'
-import { attentionItems, managerById, type Notice } from './data/mock'
+import { attentionItems, boardTasks, managerById, type Notice } from './data/mock'
 import { closeSales, crm, markAllRead, markRead, noticeVisible } from './data/store'
 import { accent, accents, applyTheme, mode, modes } from './theme'
 
@@ -24,12 +24,14 @@ const themeRef = ref<HTMLElement | null>(null)
 const nav = [
   { to: '/', name: 'Главная', icon: 'home' as const },
   { to: '/leads', name: 'Лиды', icon: 'leads' as const },
+  { to: '/tasks', name: 'Задачи', icon: 'tasks' as const },
   { to: '/calendar', name: 'Календарь', icon: 'cal' as const },
   { to: '/analysis', name: 'Анализ', icon: 'chart' as const },
   { to: '/account', name: 'Кабинет', icon: 'user' as const },
 ]
 
 const openDeals = computed(() => crm.deals.filter((deal) => deal.stage !== 'ship').length)
+const openTasks = computed(() => boardTasks.filter((task) => task.status !== 'done').length)
 const visibleNotes = computed(() => crm.notices.filter(noticeVisible))
 const unread = computed(() => visibleNotes.value.filter((item) => !item.read).length)
 const todayNotes = computed(() => visibleNotes.value.filter((item) => item.group === 'today'))
@@ -208,6 +210,7 @@ async function openNote(notice: Notice) {
         <RouterLink v-for="item in nav" :key="item.to" :to="item.to" class="rail-btn" exact-active-class="on" :aria-label="item.name">
           <Icon :name="item.icon" />
           <span v-if="item.to === '/leads'" class="badge">{{ openDeals }}</span>
+          <span v-else-if="item.to === '/tasks'" class="badge">{{ openTasks }}</span>
         </RouterLink>
       </nav>
 
@@ -228,6 +231,7 @@ async function openNote(notice: Notice) {
           <Icon :name="item.icon" />
           <span>{{ item.name }}</span>
           <i v-if="item.to === '/leads'">{{ openDeals }}</i>
+          <i v-else-if="item.to === '/tasks'">{{ openTasks }}</i>
         </RouterLink>
       </nav>
     </div>

@@ -8,6 +8,7 @@ import { closeLead, crm, moveDeal, removeDeal } from '../data/store'
 import { leadLayout } from '../leadLayout'
 import Icon from './Icon.vue'
 import MonthCalendar from './MonthCalendar.vue'
+import OverlayBackdrop from './OverlayBackdrop.vue'
 
 type SectionId = 'main' | 'contacts' | 'requisites' | 'calls' | 'tasks' | 'comments' | 'files' | 'portal'
 
@@ -68,22 +69,20 @@ const transfer = ref<string>('call')
 const saved = ref('')
 const confirmDelete = ref(false)
 const showShips = ref(false)
-const veil = ref(false)
-let veilTimer = 0
+const held = ref<Deal | null>(null)
+let holdTimer = 0
+const shown = computed(() => deal.value ?? held.value)
 
-watch(
-  () => crm.openLeadId,
-  (id) => {
-    window.clearTimeout(veilTimer)
-    if (id) {
-      veil.value = true
-      return
-    }
-    veilTimer = window.setTimeout(() => {
-      veil.value = false
-    }, 180)
-  },
-)
+watch(deal, (value) => {
+  window.clearTimeout(holdTimer)
+  if (value) {
+    held.value = value
+    return
+  }
+  holdTimer = window.setTimeout(() => {
+    if (!deal.value) held.value = null
+  }, 220)
+})
 
 const suggestions = ['ООО «Мок-Подшипник Север»', 'АО «Выдуманный Вал»', 'ООО «Демо-Привод 17»', 'ЗАО «Облачный Сепаратор»']
 const found = computed(() => {
@@ -92,8 +91,8 @@ const found = computed(() => {
   return suggestions.filter((item) => item.toLowerCase().includes(q))
 })
 
-const numberLabel = computed(() => (deal.value ? leadNumber(deal.value.id) : ''))
-const createdLabel = computed(() => (deal.value ? formatDay(deal.value.createdAt) : ''))
+const numberLabel = computed(() => (shown.value ? leadNumber(shown.value.id) : ''))
+const createdLabel = computed(() => (shown.value ? formatDay(shown.value.createdAt) : ''))
 const sheetTransition = {
   opacity: { duration: 0.12, ease: 'easeOut' as const },
   layout: leadLayout.layout,
@@ -236,7 +235,7 @@ function shortWhen(when: string): string {
 }
 onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => {
-  window.clearTimeout(veilTimer)
+  window.clearTimeout(holdTimer)
   window.removeEventListener('keydown', onKey)
 })
 
@@ -310,23 +309,14 @@ const ships = computed(() => {
 </script>
 
 <template>
-  <div v-if="veil" class="blur" />
-  <AnimatePresence>
-    <motion.div
-      v-if="deal"
-      class="backdrop"
-      :initial="{ opacity: 0 }"
-      :animate="{ opacity: 1 }"
-      :exit="{ opacity: 0 }"
-      :transition="{ duration: 0.16, ease: 'easeOut' }"
-      @click="closeLead"
-    >
+  <OverlayBackdrop :open="Boolean(deal)" :z="40" @close="closeLead">
       <motion.section
+        v-if="shown"
         class="sheet"
         role="dialog"
         aria-modal="true"
-        :aria-labelledby="`lead-title-${deal.id}`"
-        :layout-id="`lead-${deal.id}`"
+        :aria-labelledby="`lead-title-${shown.id}`"
+        :layout-id="`lead-${shown.id}`"
         :crossfade="false"
         :initial="{ opacity: 0 }"
         :animate="{ opacity: 1 }"
@@ -336,7 +326,7 @@ const ships = computed(() => {
       >
         <header class="head">
           <div class="titles">
-            <input v-model="working" class="title" :id="`lead-title-${deal.id}`" aria-label="Название лида" />
+            <input v-model="working" class="title" :id="`lead-title-${shown.id}`" aria-label="Название лида" />
             <p class="note">Лид №{{ numberLabel }} · создан {{ createdLabel }}</p>
           </div>
           <div class="head-actions">
@@ -349,7 +339,7 @@ const ships = computed(() => {
         <div v-if="confirmDelete" class="confirm">
           <p>Удалить лид из черновика?</p>
           <div class="confirm-actions">
-            <button type="button" class="btn-primary" @click="removeDeal(deal.id)">Удалить</button>
+            <button type="button" class="btn-primary" @click="shown && removeDeal(shown.id)">Удалить</button>
             <button type="button" class="btn-ghost" @click="confirmDelete = false">Отмена</button>
           </div>
         </div>
@@ -653,30 +643,10 @@ const ships = computed(() => {
           </div>
         </footer>
       </motion.section>
-    </motion.div>
-  </AnimatePresence>
+  </OverlayBackdrop>
 </template>
 
 <style scoped>
-.blur {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  pointer-events: none;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  transform: translateZ(0);
-}
-.backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 41;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: color-mix(in srgb, var(--bg-1) 28%, transparent);
-  backdrop-filter: none;
-}
 .sheet {
   position: relative;
   z-index: 1;
@@ -1007,7 +977,6 @@ footer { border-top: 1px solid var(--lead-line); justify-content: space-between;
 }
 .chip-btn.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 @media (max-width: 860px) {
-  .backdrop { padding: 8px; }
   .sheet { height: calc(100vh - 16px); border-radius: 20px; }
   .body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .side { border-right: 0; border-bottom: 1px solid var(--hairline); padding: 8px; }

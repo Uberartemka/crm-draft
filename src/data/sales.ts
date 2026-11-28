@@ -6,6 +6,7 @@ export interface SalesPoint {
   label: string
   fact: number
   plan: number
+  tip?: string
 }
 
 export interface SalesSlice {
@@ -112,6 +113,70 @@ export function categoriesFor(slice: SalesSlice) {
     fact: Math.round(fact * item.fact),
     plan: Math.round(plan * item.plan),
   }))
+}
+
+export type StatsRange = 'month' | 'quarter' | 'year'
+
+export const statsRanges: Array<{ id: StatsRange; title: string }> = [
+  { id: 'month', title: 'Последний месяц' },
+  { id: 'quarter', title: 'Последний квартал' },
+  { id: 'year', title: 'Последний год' },
+]
+
+const statsEnd = Date.UTC(2026, 10, 28)
+
+function pad2(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+function dayAt(indexFromStart: number, total: number): Date {
+  return new Date(statsEnd - (total - 1 - indexFromStart) * 86_400_000)
+}
+
+function unit(seed: number): number {
+  const raw = Math.sin(seed * 12.9898) * 43758.5453
+  return raw - Math.floor(raw)
+}
+
+function spread(weights: number[], total: number): number[] {
+  const sum = weights.reduce((acc, item) => acc + item, 0) || 1
+  const values = weights.map((item) => Math.round((item / sum) * total))
+  values[values.length - 1] += total - values.reduce((acc, item) => acc + item, 0)
+  return values
+}
+
+function dailyPoints(days: number, seed: number, factTotal: number, planTotal: number, step: number): SalesPoint[] {
+  const factWeights: number[] = []
+  const planWeights: number[] = []
+  for (let index = 0; index < days; index += 1) {
+    const date = dayAt(index, days)
+    const weekend = date.getUTCDay() === 0 || date.getUTCDay() === 6 ? 0.42 : 1
+    factWeights.push((0.62 + unit(seed + index * 3) * 0.7) * weekend)
+    planWeights.push(0.82 + unit(seed + 400 + index * 5) * 0.3)
+  }
+  const facts = spread(factWeights, factTotal)
+  const plans = spread(planWeights, planTotal)
+  return facts.map((fact, index) => {
+    const date = dayAt(index, days)
+    const short = `${pad2(date.getUTCDate())}.${pad2(date.getUTCMonth() + 1)}`
+    return {
+      label: index % step === 0 || index === days - 1 ? short : '',
+      tip: `${short}.${date.getUTCFullYear()}`,
+      fact,
+      plan: plans[index] ?? 0,
+    }
+  })
+}
+
+export function statsSlice(range: StatsRange): SalesSlice {
+  if (range === 'year') {
+    const year = salesSlices.year
+    return { ...year, points: year.points.map((point) => ({ ...point })) }
+  }
+  if (range === 'month') {
+    return { id: 'month', title: 'Последний месяц', deals: 36, points: dailyPoints(30, 28, 4_200_000, 4_200_000, 5) }
+  }
+  return { id: 'quarter', title: 'Последний квартал', deals: 98, points: dailyPoints(90, 90, 11_460_000, 11_400_000, 14) }
 }
 
 export function managersFor(slice: SalesSlice) {

@@ -21,6 +21,7 @@ defineProps<{
     | 'key'
     | 'trash'
     | 'leads'
+    | 'bill'
 }>()
 </script>
 
@@ -93,6 +94,10 @@ defineProps<{
     </template>
     <template v-else-if="name === 'trash'">
       <path d="M5 7h14M9 7V5h6v2M8 7l.7 12h6.6L16 7" />
+    </template>
+    <template v-else-if="name === 'bill'">
+      <rect x="6" y="3.5" width="12" height="17" rx="1.5" />
+      <path d="M9 8h6M9 12h6M9 16h4" />
     </template>
     <template v-else-if="name === 'leads'">
       <path d="M5 7h14M5 12h14M5 17h10" />
