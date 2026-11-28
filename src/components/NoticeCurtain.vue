@@ -58,23 +58,24 @@ useOverlay(() => props.open)
 .sheet {
   position: absolute;
   z-index: 1;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: min(50vh, 520px);
+  top: 76px;
+  right: 16px;
+  left: auto;
+  width: min(400px, calc(100vw - 32px));
+  height: min(72vh, 680px);
+  max-height: calc(100vh - 92px);
   display: flex;
   flex-direction: column;
-  border-radius: 0 0 28px 28px;
+  border-radius: 24px;
   background: color-mix(in srgb, var(--lead-bg) 88%, transparent);
   color: var(--ink);
   border: 1px solid var(--lead-line);
-  border-top: 0;
   box-shadow: var(--shadow);
-  animation: drop var(--overlay-duration) var(--overlay-ease);
+  animation: slide var(--overlay-duration) var(--overlay-ease);
 }
-@keyframes drop { from { transform: translateY(-105%); } }
-.grab { border: 0; background: transparent; padding: 10px 0 4px; }
-.grab i { display: block; width: 40px; height: 5px; margin: 0 auto; border-radius: 99px; background: color-mix(in srgb, var(--muted) 55%, transparent); }
+@keyframes slide { from { transform: translateX(110%); } }
+.grab { border: 0; background: transparent; padding: 8px 0 0; }
+.grab i { display: block; width: 36px; height: 4px; margin: 0 auto; border-radius: 99px; background: color-mix(in srgb, var(--muted) 55%, transparent); }
 header { display: flex; align-items: center; gap: 12px; padding: 4px 22px 8px; }
 h2 { font-size: 20px; }
 .link { margin-left: auto; border: 0; background: transparent; color: var(--accent); font-weight: 700; }
