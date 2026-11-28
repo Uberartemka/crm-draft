@@ -297,15 +297,19 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <canvas ref="canvas" class="field" aria-hidden="true"></canvas>
+  <canvas ref="canvas" class="particles" aria-hidden="true"></canvas>
 </template>
 
 <style scoped>
-.field {
+.particles {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
   pointer-events: none;
   z-index: 0;
 }
