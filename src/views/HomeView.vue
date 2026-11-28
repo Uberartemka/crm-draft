@@ -7,7 +7,8 @@ import FlowChart from '../components/FlowChart.vue'
 import Icon from '../components/Icon.vue'
 import PillChart from '../components/PillChart.vue'
 import SemiGauge from '../components/SemiGauge.vue'
-import { activity, managerById, nextCall, ranges, statusText, teamFocus, type Activity, type RangeKey } from '../data/mock'
+import MagicCalendar from '../components/MagicCalendar.vue'
+import { activity, nextCall, ranges, statusText, type Activity, type RangeKey } from '../data/mock'
 import { companyFactor } from '../data/company'
 import { salesPeriods, salesSlices, type SalesPeriod } from '../data/sales'
 import { crm, openLead, openSales, setSalesPeriod } from '../data/store'
@@ -139,17 +140,7 @@ function tone(status: Activity['status']): string {
         :animate="{ opacity: 1, y: 0 }"
         :transition="{ duration: 0.45, delay: 0.3 }"
       >
-        <h2>Команда</h2>
-        <ul class="team">
-          <li v-for="person in teamFocus" :key="person.id">
-            <span class="ava" :style="{ background: '#d9e7f8', color: '#1a4e86' }">{{ managerById(person.id).initials }}</span>
-            <span>
-              <b>{{ managerById(person.id).name }}</b>
-              <small>{{ person.deal }}</small>
-            </span>
-            <span class="chip" :class="person.tone">{{ person.status }}</span>
-          </li>
-        </ul>
+        <MagicCalendar />
       </motion.section>
     </div>
 
@@ -216,18 +207,12 @@ function tone(status: Activity['status']): string {
 .mid { grid-template-columns: 1.35fr 0.85fr 0.95fr; }
 .low { grid-template-columns: 0.82fr 1.18fr; }
 .kpi, .panel { padding: 16px 16px 14px; border-radius: 26px; }
-.kpi-top, .panel-hd, .team li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.kpi-top, .panel-hd { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .kpi-top p, .panel h2 { font-weight: 650; }
 .value { margin: 14px 0 8px; font-size: 40px; font-weight: 650; letter-spacing: -0.04em; }
 .trend { font-size: 13px; opacity: 0.8; }
 .call { margin: 10px 0 4px; font-size: 20px; font-weight: 650; letter-spacing: -0.03em; }
 .panel .btn-primary { margin-top: 14px; }
-.team { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.team li { justify-content: flex-start; }
-.team b, .team small { display: block; }
-.team small { color: var(--muted); font-size: 12px; }
-.team li span:nth-child(2) { flex: 1; min-width: 0; }
-.ava { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; }
 .flow-card { cursor: pointer; }
 .flow-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .search { max-width: 240px; }

@@ -69,6 +69,36 @@ export const todayApi = {
   activity: () => api.get('/api/today/activity'),
 }
 
+export interface ApiCalendarEvent {
+  id: number
+  title: string
+  description?: string | null
+  kind: string
+  start: string
+  end?: string | null
+  all_day?: boolean
+  color?: string | null
+  lead_id?: number | null
+}
+
+export interface ApiCalendarInput {
+  title: string
+  description?: string
+  kind: string
+  start: string
+  end?: string | null
+  all_day?: boolean
+  color?: string
+  lead_id?: number | null
+  client_id?: number | null
+  location?: string
+  done?: boolean
+  assigned_to?: number | null
+  cancelled?: boolean
+}
+
 export const calendarApi = {
-  list: () => api.get('/api/events'),
+  list: () => api.get<ApiCalendarEvent[]>('/api/events'),
+  create: (data: ApiCalendarInput) => api.post<ApiCalendarEvent>('/api/events', data),
+  update: (id: number, data: ApiCalendarInput) => api.patch<ApiCalendarEvent>(`/api/events/${id}`, data),
 }
