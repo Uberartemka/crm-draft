@@ -591,7 +591,7 @@ onUnmounted(() => {
         <b>Чаты</b>
         <button type="button" class="btn-ghost tiny" @click="groupOpen = true">Группа</button>
       </header>
-      <input v-model="listQuery" class="field" placeholder="Поиск чатов" aria-label="Поиск чатов" />
+      <input v-model="listQuery" class="field" placeholder="Поиск" aria-label="Поиск" title="Поиск" />
       <div class="roster">
       <template v-if="!finder">
       <button
