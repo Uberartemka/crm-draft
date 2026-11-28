@@ -559,7 +559,7 @@ watch(
           <tr><th>№</th><th>Клиент</th><th>Дата</th><th>Сумма</th><th>Статус</th><th></th></tr>
         </thead>
         <tbody>
-          <tr v-for="proposal in historyRows" :key="proposal.id">
+          <tr v-for="proposal in historyRows" :key="proposal.id" data-ctx="proposal" :data-ctx-id="String(proposal.id)">
             <td>{{ docNumber(proposal) }}</td>
             <td>{{ proposal.client_name || '—' }}</td>
             <td>{{ (proposal.created_at || '').slice(0, 10) }}</td>

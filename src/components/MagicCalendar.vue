@@ -103,6 +103,8 @@ onMounted(() => { void ensureLiveAgenda() })
         :key="cell.date"
         type="button"
         class="day"
+        data-ctx="day"
+        :data-ctx-date="cell.date"
         :class="{ out: cell.outside, today: cell.date === today, on: cell.date === selected }"
         role="gridcell"
         :aria-selected="cell.date === selected"

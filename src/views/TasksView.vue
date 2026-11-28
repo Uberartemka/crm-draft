@@ -157,6 +157,8 @@ watch(
           :drag-elastic="0.16"
           :while-drag="{ scale: 1.04, zIndex: 40 }"
           class="deal"
+          data-ctx="lead"
+          :data-ctx-id="deal.id"
           :data-deal-id="deal.id"
           :on-drag="dragMove(deal.id)"
           :on-drag-end="dragStop(deal.id)"

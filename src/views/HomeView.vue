@@ -125,6 +125,8 @@ function tone(status: Activity['status']): string {
         :initial="{ opacity: 0, y: 16 }"
         :animate="{ opacity: 1, y: 0 }"
         :transition="{ opacity: { duration: 0.45, delay: 0.24 }, y: { duration: 0.45, delay: 0.24 }, layout: leadLayout.layout }"
+        data-ctx="lead"
+        data-ctx-id="L-2401"
         @click="openLead('L-2401')"
       >
         <h2>Следующий звонок</h2>
@@ -188,7 +190,7 @@ function tone(status: Activity['status']): string {
           <tr><th>Событие</th><th>Источник</th><th>Статус</th><th>Время</th></tr>
         </thead>
         <tbody>
-          <tr v-for="row in rows" :key="row.id" class="click" @click="openLead(row.dealId)">
+          <tr v-for="row in rows" :key="row.id" class="click" data-ctx="lead" :data-ctx-id="row.dealId" @click="openLead(row.dealId)">
             <td>{{ row.title }}</td>
             <td>{{ row.source }}</td>
             <td><span class="chip" :class="tone(row.status)">{{ statusText[row.status] }}</span></td>

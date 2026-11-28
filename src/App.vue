@@ -16,6 +16,8 @@ import { refreshNotices } from './port/live'
 import { totalUnread } from './port/chat'
 import { session } from './port/session'
 import UserAvatar from './components/UserAvatar.vue'
+import ContextMenu from './components/ContextMenu.vue'
+import { installContextMenu } from './composables/contextMenu'
 import { accent, accents, applyTheme, mode, modes } from './theme'
 
 const route = useRoute()
@@ -32,6 +34,27 @@ const bellRef = ref<HTMLElement | null>(null)
 const themeRef = ref<HTMLElement | null>(null)
 const companyRef = ref<HTMLElement | null>(null)
 const companyOpen = ref(false)
+const railOpen = ref(false)
+let railTimer = 0
+let removeContextMenu = () => {}
+
+function openRail() {
+  window.clearTimeout(railTimer)
+  railOpen.value = true
+}
+function scheduleRailClose() {
+  window.clearTimeout(railTimer)
+  railTimer = window.setTimeout(() => {
+    const rail = document.querySelector('.rail')
+    if (rail?.contains(document.activeElement)) return
+    railOpen.value = false
+  }, 120)
+}
+function onRailBlur(event: FocusEvent) {
+  const next = event.relatedTarget
+  if (event.currentTarget instanceof Node && next instanceof Node && event.currentTarget.contains(next)) return
+  scheduleRailClose()
+}
 
 const nav = [
   { to: '/', name: 'Главная', icon: 'home' as const },
@@ -93,6 +116,7 @@ function onKey(event: KeyboardEvent) {
 onMounted(() => {
   document.addEventListener('click', onDocClick)
   window.addEventListener('keydown', onKey)
+  removeContextMenu = installContextMenu(router)
   if (!isMockMode()) {
     void refreshNotices().then((rows) => {
       crm.notices = rows.map((item) => ({
@@ -111,6 +135,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocClick)
   window.removeEventListener('keydown', onKey)
+  window.clearTimeout(railTimer)
+  removeContextMenu()
 })
 
 async function go(to: string) {
@@ -276,9 +302,18 @@ async function openNote(notice: Notice) {
         </div>
       </header>
 
-      <nav class="rail glass" aria-label="Разделы">
-        <RouterLink v-for="item in nav" :key="item.to" :to="item.to" class="rail-btn" exact-active-class="on" :aria-label="item.name">
+      <nav
+        class="rail glass"
+        :class="{ open: railOpen }"
+        aria-label="Разделы"
+        @mouseenter="openRail"
+        @mouseleave="scheduleRailClose"
+        @focusin="openRail"
+        @focusout="onRailBlur"
+      >
+        <RouterLink v-for="item in nav" :key="item.to" :to="item.to" class="rail-btn" exact-active-class="on">
           <Icon :name="item.icon" />
+          <span class="name">{{ item.name }}</span>
           <span v-if="item.to === '/leads'" class="badge">{{ openDeals }}</span>
           <span v-else-if="item.to === '/tasks'" class="badge">{{ openTasks }}</span>
           <span v-else-if="item.to === '/chat' && chatUnread" class="badge">{{ chatUnread }}</span>
@@ -298,16 +333,7 @@ async function openNote(notice: Notice) {
         <DocumentOverlay />
         <SalesStats />
       </LayoutGroup>
-
-      <nav class="dock glass" aria-label="Переключение видов">
-        <RouterLink v-for="item in nav" :key="item.to" :to="item.to" class="dock-btn" exact-active-class="on">
-          <Icon :name="item.icon" />
-          <span>{{ item.name }}</span>
-          <i v-if="item.to === '/leads'">{{ openDeals }}</i>
-          <i v-else-if="item.to === '/tasks'">{{ openTasks }}</i>
-          <i v-else-if="item.to === '/chat' && chatUnread">{{ chatUnread }}</i>
-        </RouterLink>
-      </nav>
+      <ContextMenu />
     </div>
   </MotionConfig>
 </template>
@@ -376,7 +402,7 @@ async function openNote(notice: Notice) {
   border: 1px solid var(--line); background: var(--field);
   display: grid; place-items: center; position: relative;
 }
-.icon-btn svg, .rail-btn svg, .dock-btn svg { width: 18px; height: 18px; }
+.icon-btn svg, .rail-btn svg { width: 18px; height: 18px; flex: 0 0 auto; }
 .theme-dot { width: 14px; height: 14px; border-radius: 50%; display: block; }
 .dot { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: #ff4829; }
 .pop { position: absolute; top: calc(100% + 8px); z-index: 9; padding: 8px; min-width: 280px; border-radius: 20px; }
@@ -413,30 +439,42 @@ async function openNote(notice: Notice) {
   z-index: 7;
   left: 16px;
   top: 50%;
+  width: 220px;
   transform: translateY(-50%);
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 8px;
   border-radius: 999px;
+  clip-path: inset(0 174px 0 0 round 999px);
+  transition: clip-path 260ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.rail-btn, .dock-btn {
+.rail.open {
+  clip-path: inset(0 0 0 0 round 28px);
+  border-radius: 28px;
+}
+.rail-btn {
   position: relative;
-  display: grid;
-  place-items: center;
-  width: 42px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
   height: 42px;
-  border-radius: 50%;
+  padding: 0 12px;
+  border-radius: 999px;
   color: var(--muted);
   text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
 }
-.rail-btn.on, .dock-btn.on { background: var(--dock-on); color: var(--ink); }
-.badge, .dock-btn i {
-  position: absolute;
-  top: 2px;
-  right: 0;
+.rail-btn .name { font-size: 14px; font-weight: 650; transition: opacity 180ms ease; }
+.rail:not(.open) .name { opacity: 0; }
+.rail-btn.on { background: var(--dock-on); color: var(--ink); }
+.badge {
+  margin-left: auto;
   min-width: 16px;
   height: 16px;
+  padding: 0 4px;
   border-radius: 999px;
   background: var(--accent);
   color: var(--accent-ink);
@@ -446,22 +484,16 @@ async function openNote(notice: Notice) {
   display: grid;
   place-items: center;
 }
-.stage { position: relative; z-index: 1; padding: 96px 28px 112px 92px; }
-.dock {
-  position: fixed;
-  z-index: 7;
-  left: 50%;
-  bottom: 16px;
-  transform: translateX(-50%);
-  display: flex;
-  gap: 4px;
-  max-width: calc(100vw - 24px);
-  overflow-x: auto;
-  padding: 6px;
-  border-radius: 999px;
+.rail:not(.open) .badge {
+  position: absolute;
+  top: 4px;
+  left: 24px;
+  margin-left: 0;
 }
-.dock-btn { width: auto; height: auto; grid-auto-flow: column; gap: 6px; padding: 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 650; flex: 0 0 auto; }
-.dock-btn i { position: static; }
+.stage { position: relative; z-index: 1; padding: 96px 28px 28px 92px; }
+@media (prefers-reduced-motion: reduce) {
+  .rail, .rail-btn .name { transition: none; }
+}
 .chat-link { position: relative; text-decoration: none; color: inherit; }
 .count { position: absolute; top: 2px; right: 0; min-width: 16px; height: 16px; border-radius: 999px; background: #2c6eaf; color: white; font-size: 10px; display: grid; place-items: center; }
 .company-pop { left: 0; min-width: 260px; }

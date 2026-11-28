@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { contextMenu } from '../../composables/contextMenu'
 import { useRoute, useRouter } from 'vue-router'
 import UserAvatar from '../UserAvatar.vue'
 import { managers, type ManagerId } from '../../data/mock'
 import { openLead } from '../../data/store'
 import {
-  ME, MAX_FILE, MAX_TEXT, addMember, addTaskFromMessage, chatById, chatState, createGroup, deleteChat,
-  deleteMessage, editMessage, ensureLeadChat, forwardMessages, leaveChat, markChatRead, messagesOf,
-  patchChat, personName, pinMessage, proposalPreview, removeMember, retryMessage, searchMessages,
+  ME, MAX_FILE, MAX_TEXT, addMember, chatById, chatState, cancelSelect, createGroup, deleteChat,
+  deleteMessage, ensureLeadChat, forwardMessages, leaveChat, markChatRead, messagesOf,
+  patchChat, personName, proposalPreview, removeMember, retryMessage, searchMessages,
   sendMessage, setRole, toggleReaction, unreadCount, visibleChats, type ChatMessage, type Conversation,
 } from '../../port/chat'
 
@@ -18,11 +19,12 @@ const router = useRouter()
 const draft = ref('')
 const log = ref<HTMLElement | null>(null)
 const replyId = ref('')
-const editId = ref('')
-const hoverId = ref('')
-const pickerId = ref('')
-const sheetId = ref('')
 const forwardOpen = ref(false)
+const popId = ref('')
+const devMode = computed(() => {
+  if (typeof window === 'undefined') return false
+  return new URLSearchParams(window.location.search).get('dev') === '1' || localStorage.getItem('ks-dev') === '1'
+})
 const forwardComment = ref('')
 const forwardTarget = ref('general')
 const infoOpen = ref(false)
@@ -41,8 +43,6 @@ const groupMembers = ref<ManagerId[]>(['cha'])
 const lightbox = ref('')
 const fileError = ref('')
 const dropOver = ref(false)
-const quick = ['👍', '❤️', '😂', '✅', '🎉', '🔥']
-const moreEmoji = ['👀', '🙏', '📦', '☎️', '✨', '😅']
 
 const active = computed(() => chatById(props.leadId ? `lead-${props.leadId}` : chatState.activeId))
 const rows = computed(() => active.value ? messagesOf(active.value.id) : [])
@@ -125,27 +125,24 @@ function choose(id: string) {
   emit('open', id)
   void scrollTo(firstUnread.value || undefined)
 }
+function thumb(message: ChatMessage) {
+  return message.reactions.find((item) => item.emoji === '👍')
+}
 function onKey(event: KeyboardEvent) {
   if (event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault()
     submit()
   }
   if (event.key === 'Escape') {
+    if (chatState.selectMode) cancelSelect()
     forwardOpen.value = false
     searchOpen.value = false
     groupOpen.value = false
-    sheetId.value = ''
   }
 }
 function submit() {
   if (!active.value) return
   const text = draft.value
-  if (editId.value) {
-    editMessage(editId.value, text)
-    editId.value = ''
-    draft.value = ''
-    return
-  }
   const sent = sendMessage(active.value.id, text, { replyTo: replyId.value || undefined })
   if (!sent && text.trim().length > MAX_TEXT) fileError.value = `Не больше ${MAX_TEXT} символов`
   draft.value = ''
@@ -183,16 +180,61 @@ function onDrop(event: DragEvent) {
   dropOver.value = false
   if (event.dataTransfer?.files?.length) readFiles(event.dataTransfer.files)
 }
-function copyText(text: string) {
+function openMessageMenu(event: MouseEvent) {
+  const article = event.currentTarget instanceof HTMLElement ? event.currentTarget.closest('article') : null
+  article?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY }))
+}
+function like(message: ChatMessage) {
+  if (message.deleted) return
+  toggleReaction(message.id, '👍')
+  popId.value = message.id
+  window.setTimeout(() => {
+    if (popId.value === message.id) popId.value = ''
+  }, 280)
+}
+function onBubbleDown(event: MouseEvent) {
+  if (event.detail > 1) event.preventDefault()
+}
+function toggleOne(id: string) {
+  chatState.selected = chatState.selected.includes(id)
+    ? chatState.selected.filter((item) => item !== id)
+    : [...chatState.selected, id]
+}
+let selectAnchor = -1
+function onBubbleClick(event: MouseEvent, message: ChatMessage, index: number) {
+  if (event.detail > 1) return
+  if (event.shiftKey && selectAnchor >= 0) {
+    chatState.selectMode = true
+    const start = Math.min(selectAnchor, index)
+    const end = Math.max(selectAnchor, index)
+    chatState.selected = rows.value.slice(start, end + 1).map((item) => item.id)
+    return
+  }
+  if (event.metaKey || event.ctrlKey) {
+    chatState.selectMode = true
+    toggleOne(message.id)
+    selectAnchor = index
+    return
+  }
+  if (chatState.selectMode) {
+    toggleOne(message.id)
+    selectAnchor = index
+  }
+}
+function copySelected() {
+  const text = rows.value.filter((item) => chatState.selected.includes(item.id) && !item.deleted).map((item) => item.text).join('\n')
   void navigator.clipboard?.writeText(text)
 }
-function startEdit(message: ChatMessage) {
-  editId.value = message.id
-  draft.value = message.text
-  sheetId.value = ''
+function deleteOwnSelected() {
+  for (const id of [...chatState.selected]) {
+    const message = chatState.messages.find((item) => item.id === id)
+    if (message?.authorId === ME) deleteMessage(id)
+  }
+  cancelSelect()
 }
+const ownSelected = computed(() => chatState.selected.some((id) => chatState.messages.find((item) => item.id === id)?.authorId === ME))
 function doForward() {
-  const ids = chatState.selected.length ? chatState.selected : (sheetId.value ? [sheetId.value] : [])
+  const ids = [...chatState.selected]
   if (forwardMessages(ids, forwardTarget.value, forwardComment.value)) {
     forwardOpen.value = false
     forwardComment.value = ''
@@ -233,6 +275,16 @@ function onAddMember(event: Event) {
   addMember(active.value.id, input.value as ManagerId)
 }
 
+watch(() => chatState.replyToId, (id) => {
+  if (!id) return
+  replyId.value = id
+  chatState.replyToId = ''
+})
+watch(() => chatState.forwardOpen, (open) => {
+  if (!open) return
+  forwardOpen.value = true
+  chatState.forwardOpen = false
+})
 watch(() => props.leadId, (id) => {
   if (id) {
     const chat = ensureLeadChat(id, props.leadTitle || id)
@@ -242,7 +294,15 @@ watch(() => props.leadId, (id) => {
 }, { immediate: true })
 
 watch(active, (chat) => { if (chat) markChatRead(chat.id) })
-onMounted(() => { void scrollTo() })
+function onWindowKey(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || contextMenu.open || !chatState.selectMode) return
+  cancelSelect()
+}
+onMounted(() => {
+  void scrollTo()
+  window.addEventListener('keydown', onWindowKey)
+})
+onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
 </script>
 
 <template>
@@ -273,7 +333,7 @@ onMounted(() => { void scrollTo() })
           <b>{{ active.title }}</b>
           <small>{{ typingNames ? `${typingNames} печатает…` : active.memberIds.map(personName).join(', ') }}</small>
         </div>
-        <button type="button" class="btn-ghost tiny" :class="{ on: chatState.offline }" @click="chatState.offline = !chatState.offline">обрыв сети</button>
+        <button v-if="devMode" type="button" class="btn-ghost tiny" :class="{ on: chatState.offline }" @click="chatState.offline = !chatState.offline">обрыв сети</button>
         <button type="button" class="btn-ghost tiny" @click="filesTab = !filesTab">{{ filesTab ? 'Лента' : 'Файлы' }}</button>
         <button type="button" class="btn-ghost tiny" @click="infoOpen = !infoOpen">Участники</button>
         <button type="button" class="btn-ghost tiny" @click="chatState.selectMode = !chatState.selectMode">Выбрать</button>
@@ -293,8 +353,17 @@ onMounted(() => { void scrollTo() })
         <template v-for="(message, index) in rows" :key="message.id">
           <p v-if="showDay(index)" class="day">{{ day(message.createdAt) }}</p>
           <p v-if="message.id === firstUnread" class="unread">Непрочитанные</p>
-          <article :id="`msg-${message.id}`" class="bubble" :class="{ mine: message.authorId === ME, group: grouped(index) }" @mouseenter="hoverId = message.id" @mouseleave="hoverId = ''">
-            <label v-if="chatState.selectMode" class="check"><input type="checkbox" :checked="chatState.selected.includes(message.id)" @change="chatState.selected = chatState.selected.includes(message.id) ? chatState.selected.filter((id) => id !== message.id) : [...chatState.selected, message.id]" /></label>
+          <article
+            :id="`msg-${message.id}`"
+            class="bubble"
+            :class="{ mine: message.authorId === ME, group: grouped(index) }"
+            data-ctx="message"
+            :data-ctx-id="message.id"
+            @mousedown="onBubbleDown"
+            @click="onBubbleClick($event, message, index)"
+            @dblclick.prevent="like(message)"
+          >
+            <label v-if="chatState.selectMode" class="check" @click.stop><input type="checkbox" :checked="chatState.selected.includes(message.id)" @change="chatState.selected = chatState.selected.includes(message.id) ? chatState.selected.filter((id) => id !== message.id) : [...chatState.selected, message.id]" /></label>
             <UserAvatar v-if="!grouped(index)" :id="message.authorId" />
             <div>
               <header v-if="!grouped(index)">
@@ -327,33 +396,25 @@ onMounted(() => { void scrollTo() })
                   <span>{{ file.name }} · {{ sizeLabel(file.size) }}</span>
                 </button>
               </div>
-              <div class="reactions">
-                <button v-for="reaction in message.reactions" :key="reaction.emoji" type="button" :title="reaction.userIds.map(personName).join(', ')" @click="toggleReaction(message.id, reaction.emoji)">{{ reaction.emoji }} {{ reaction.userIds.length }}</button>
+              <div v-if="thumb(message)" class="reactions">
+                <span class="like" :class="{ pop: popId === message.id }" :title="thumb(message)?.userIds.map(personName).join(', ')">👍 {{ thumb(message)?.userIds.length }}</span>
               </div>
               <p v-if="message.authorId === ME" class="state">{{ deliveryLabel(message) }} <button v-if="message.delivery === 'failed'" type="button" @click="retryMessage(message.id)">Повторить</button></p>
-              <div v-if="hoverId === message.id || sheetId === message.id" class="tools" :class="{ sheet: sheetId === message.id }">
-                <button v-for="emoji in quick" :key="emoji" type="button" @click="toggleReaction(message.id, emoji)">{{ emoji }}</button>
-                <button type="button" @click="pickerId = pickerId === message.id ? '' : message.id" aria-label="Ещё реакции">＋</button>
-                <button type="button" @click="replyId = message.id; sheetId = ''">Ответить</button>
-                <button type="button" @click="pinMessage(message.id)">{{ message.pinned ? 'Открепить' : 'Закрепить' }}</button>
-                <button type="button" @click="forwardOpen = true; forwardTarget = 'general'; if (!chatState.selected.includes(message.id)) chatState.selected = [message.id]">Переслать</button>
-                <button type="button" @click="copyText(message.text)">Копировать</button>
-                <button type="button" @click="addTaskFromMessage(message)">Задача</button>
-                <button v-if="message.authorId === ME" type="button" @click="startEdit(message)">Изменить</button>
-                <button v-if="message.authorId === ME" type="button" @click="deleteMessage(message.id)">Удалить</button>
-              </div>
-              <div v-if="pickerId === message.id" class="tools">
-                <button v-for="emoji in moreEmoji" :key="emoji" type="button" @click="toggleReaction(message.id, emoji)">{{ emoji }}</button>
-              </div>
-              <button type="button" class="more" aria-label="Действия" @click="sheetId = message.id">⋯</button>
+              <button v-if="!message.deleted" type="button" class="more" aria-label="Действия" @click.stop="openMessageMenu($event)">⋯</button>
             </div>
           </article>
         </template>
         <p v-if="typingNames" class="typing">{{ typingNames }} печатает…</p>
       </div>
-      <form class="composer" @submit.prevent="submit">
+      <div v-if="chatState.selectMode" class="select-bar glass" role="toolbar" aria-label="Выбранные сообщения">
+        <b>Выбрано: {{ chatState.selected.length }}</b>
+        <button type="button" class="btn-primary" @click="forwardOpen = true">Переслать</button>
+        <button type="button" class="btn-ghost" @click="copySelected">Скопировать</button>
+        <button type="button" class="btn-ghost danger" :disabled="!ownSelected" @click="deleteOwnSelected">Удалить</button>
+        <button type="button" class="btn-ghost" @click="cancelSelect">Отмена</button>
+      </div>
+      <form v-else class="composer" @submit.prevent="submit">
         <p v-if="replySource" class="quote">Ответ: {{ replySource.text }} <button type="button" @click="replyId = ''">×</button></p>
-        <p v-if="editId" class="quote">Редактирование <button type="button" @click="editId = ''; draft = ''">×</button></p>
         <div v-if="mentionHits.length" class="hints">
           <button v-for="person in mentionHits" :key="person.id" type="button" @click="pickMention(person.full)">@{{ person.full }}</button>
         </div>
@@ -473,9 +534,15 @@ onMounted(() => { void scrollTo() })
 .chip, mark { background: transparent; color: #2c6eaf; font-weight: 750; border: 0; padding: 0; }
 .card { display: flex; flex-direction: column; margin-top: 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--lead-bg); padding: 8px; text-align: left; }
 .reactions, .tools, .files { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
-.reactions button, .tools button, .files button { border: 1px solid var(--line); background: var(--lead-bg); border-radius: 99px; padding: 2px 6px; }
+.like { display: inline-flex; border: 1px solid var(--line); background: var(--lead-bg); border-radius: 99px; padding: 2px 8px; font-weight: 700; }
+.like.pop { animation: like-pop 0.28s ease-out; }
+@keyframes like-pop { 40% { transform: scale(1.35); } }
+.files button { border: 1px solid var(--line); background: var(--lead-bg); border-radius: 99px; padding: 2px 6px; }
+.select-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; border-radius: 18px; padding: 10px; }
+.danger { color: #9a3d3d; }
+@media (prefers-reduced-motion: reduce) { .like.pop { animation: none; } }
 .files img, .gallery img { width: 120px; height: 80px; object-fit: cover; border-radius: 8px; }
-.more { display: none; position: absolute; right: 4px; top: 4px; border: 0; background: transparent; }
+.more { position: absolute; right: 6px; top: 2px; border: 0; background: transparent; color: var(--muted); }
 .composer { border-top: 1px solid var(--hairline); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 textarea, .field { width: 100%; border-radius: 14px; border: 1px solid var(--line); background: var(--field); color: inherit; padding: 8px 10px; font: inherit; }
 .composer-tools { justify-content: flex-end; }
@@ -494,7 +561,7 @@ textarea, .field { width: 100%; border-radius: 14px; border: 1px solid var(--lin
   .main { display: none; }
   .shell.has-thread .list { display: none; }
   .shell.has-thread .main { display: flex; }
-  .back, .more { display: inline-flex; }
+  .back { display: inline-flex; }
   .tools { position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; background: var(--lead-bg); border-radius: 18px 18px 0 0; padding: 12px; }
   .bubble:hover .tools { display: none; }
   .tools.sheet { display: flex; }

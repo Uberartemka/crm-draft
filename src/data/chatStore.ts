@@ -109,19 +109,40 @@ function msg(chatId: string, authorId: ManagerId, text: string, createdAt: strin
   }
 }
 
+function keepThumb(messages: ChatMessage[]): ChatMessage[] {
+  return messages.map((item) => {
+    const ids = new Set<ManagerId>()
+    for (const reaction of item.reactions || []) {
+      if (reaction.emoji !== '👍') continue
+      for (const user of reaction.userIds) ids.add(user)
+    }
+    return {
+      ...item,
+      reactions: ids.size ? [{ emoji: '👍', userIds: [...ids] }] : [],
+      delivery: item.delivery === 'failed' ? 'sent' : item.delivery,
+    }
+  })
+}
+
 function load(): Persisted {
   try {
     const raw = localStorage.getItem(KEY)
     if (!raw) return seed()
-    const parsed = JSON.parse(raw) as Persisted
+    const parsed = JSON.parse(raw) as Persisted & { offline?: boolean }
     if (!parsed.chats?.length || !parsed.messages?.length) return seed()
-    return parsed
+    parsed.messages = keepThumb(parsed.messages)
+    return { chats: parsed.chats, messages: parsed.messages }
   } catch {
     return seed()
   }
 }
 
 const initial = load()
+try {
+  localStorage.setItem(KEY, JSON.stringify({ chats: initial.chats, messages: initial.messages }))
+} catch {
+  /* ignore quota */
+}
 
 export const chatState = reactive({
   chats: initial.chats,
@@ -131,6 +152,8 @@ export const chatState = reactive({
   activeId: 'general',
   selectMode: false,
   selected: [] as string[],
+  replyToId: '',
+  forwardOpen: false,
 })
 
 watch(
@@ -256,15 +279,33 @@ export function editMessage(id: string, text: string): void {
   message.editedAt = new Date().toISOString()
 }
 
+export function canDeleteMessage(message: ChatMessage, user: ManagerId = ME): boolean {
+  if (message.authorId === user) return true
+  const chat = chatById(message.chatId)
+  const role = chat?.roles[user]
+  return role === 'owner' || role === 'admin'
+}
+
 export function deleteMessage(id: string): void {
   const message = chatState.messages.find((item) => item.id === id)
-  if (!message || message.authorId !== ME) return
+  if (!message || !canDeleteMessage(message)) return
   message.deleted = true
   message.text = ''
   message.files = []
 }
 
+export function beginSelect(id: string): void {
+  chatState.selectMode = true
+  if (!chatState.selected.includes(id)) chatState.selected = [...chatState.selected, id]
+}
+
+export function cancelSelect(): void {
+  chatState.selectMode = false
+  chatState.selected = []
+}
+
 export function toggleReaction(id: string, emoji: string, user: ManagerId = ME): void {
+  if (emoji !== '👍') return
   const message = chatState.messages.find((item) => item.id === id)
   if (!message || message.deleted) return
   const found = message.reactions.find((item) => item.emoji === emoji)
@@ -284,8 +325,11 @@ export function pinMessage(id: string): void {
 export function forwardMessages(ids: string[], targetId: string, comment: string): boolean {
   const target = chatById(targetId)
   if (!target || !canAccess(target)) return false
-  for (const id of ids) {
-    const source = chatState.messages.find((item) => item.id === id)
+  const ordered = ids
+    .map((id) => chatState.messages.find((item) => item.id === id))
+    .filter((item): item is ChatMessage => Boolean(item))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  for (const source of ordered) {
     const from = source && chatById(source.chatId)
     if (!source || source.deleted || !from || !canAccess(from)) continue
     sendMessage(targetId, source.text, {

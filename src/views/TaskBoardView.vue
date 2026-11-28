@@ -109,6 +109,8 @@ watch(
             :crossfade="false"
             :transition="leadLayout"
             class="task"
+            data-ctx="task"
+            :data-ctx-id="task.id"
             :class="{ on: crm.openTaskId === task.id }"
             tabindex="0"
             @click="openTask(task.id)"

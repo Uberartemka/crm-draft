@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { motion } from 'motion-v'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { menuBus } from '../composables/contextMenu'
 import EventCard from './EventCard.vue'
 import { holidayOn } from '../data/holidays'
 import { themeForDate } from '../data/holidayThemes'
@@ -151,7 +152,17 @@ function dayLabel(date: string): string {
   return `${['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'][new Date(`${date}T00:00:00Z`).getUTCDay()]} ${date.slice(8)}`
 }
 
-onMounted(() => { void ensureLiveAgenda() })
+function applyMenuBus() {
+  if (!menuBus.n || !menuBus.kind) return
+  if (menuBus.kind === 'day') openCreate(menuBus.value)
+  if (menuBus.kind === 'event') openId.value = menuBus.value
+  menuBus.kind = ''
+}
+watch(() => menuBus.n, applyMenuBus)
+onMounted(() => {
+  void ensureLiveAgenda()
+  applyMenuBus()
+})
 </script>
 
 <template>
@@ -180,6 +191,8 @@ onMounted(() => { void ensureLiveAgenda() })
           v-for="cell in cells"
           :key="cell.date"
           class="cell"
+          data-ctx="day"
+          :data-ctx-date="cell.date"
           :class="{ out: cell.outside, today: cell.date === today }"
           @click="openCreate(cell.date)"
           @dragover.prevent
@@ -196,6 +209,8 @@ onMounted(() => { void ensureLiveAgenda() })
             type="button"
             class="chip"
             :class="item.color"
+            data-ctx="event"
+            :data-ctx-id="item.id"
             draggable="true"
             :layout-id="item.kind === 'task' || openId === item.id ? undefined : `cal-event-${item.id}`"
             :transition="leadLayout"
@@ -218,6 +233,8 @@ onMounted(() => { void ensureLiveAgenda() })
           v-for="day in (view === 'day' ? [cursor] : week)"
           :key="`all-${day}`"
           class="slot"
+          data-ctx="day"
+          :data-ctx-date="day"
           @click="openCreate(day, '09:00')"
           @dragover.prevent
           @drop.stop="dropOn(day)"
@@ -229,6 +246,8 @@ onMounted(() => { void ensureLiveAgenda() })
             type="button"
             class="chip"
             :class="item.color"
+            data-ctx="event"
+            :data-ctx-id="item.id"
             :layout-id="item.kind === 'task' || openId === item.id ? undefined : `cal-event-${item.id}`"
             :transition="leadLayout"
             :crossfade="false"
@@ -241,6 +260,8 @@ onMounted(() => { void ensureLiveAgenda() })
             v-for="day in (view === 'day' ? [cursor] : week)"
             :key="`${day}-${hour}`"
             class="slot"
+            data-ctx="day"
+            :data-ctx-date="day"
             @click="openCreate(day, `${String(hour).padStart(2, '0')}:00`)"
             @dragover.prevent
             @drop.stop="dropOn(day, `${String(hour).padStart(2, '0')}:00`)"
@@ -251,6 +272,8 @@ onMounted(() => { void ensureLiveAgenda() })
               type="button"
               class="chip"
               :class="item.color"
+              data-ctx="event"
+              :data-ctx-id="item.id"
               draggable="true"
               :layout-id="item.kind === 'task' || openId === item.id ? undefined : `cal-event-${item.id}`"
               :transition="leadLayout"
@@ -272,6 +295,8 @@ onMounted(() => { void ensureLiveAgenda() })
           :key="item.id"
           type="button"
           class="chip wide"
+          data-ctx="event"
+          :data-ctx-id="item.id"
           :class="item.color"
           :layout-id="item.kind === 'task' || openId === item.id ? undefined : `cal-event-${item.id}`"
           :transition="leadLayout"
