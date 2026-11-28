@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { useOverlay } from '../composables/overlay'
+import { popOverlay, pushOverlay } from '../composables/overlay'
 import UserAvatar from './UserAvatar.vue'
 import type { Notice } from '../data/mock'
 
@@ -10,9 +10,20 @@ const props = defineProps<{
   earlier: Notice[]
 }>()
 const emit = defineEmits<{ close: []; open: [Notice]; clear: [] }>()
-useOverlay(() => props.open)
+let overlayId = 0
+
+function showVeil() {
+  if (!overlayId) overlayId = pushOverlay('modal')
+}
+
+function hideVeil() {
+  if (!overlayId) return
+  popOverlay(overlayId)
+  overlayId = 0
+}
 
 const shown = ref(false)
+const ready = ref(false)
 const on = ref(false)
 const sheetRef = ref<HTMLElement | null>(null)
 const origin = ref({ x: 210, y: -28, reach: 980 })
@@ -38,27 +49,44 @@ watch(() => props.open, async (open) => {
   window.cancelAnimationFrame(frame)
   if (open) {
     shown.value = true
+    ready.value = false
+    on.value = false
     await nextTick()
     measure()
+    await nextTick()
+    sheetRef.value?.getBoundingClientRect()
+    ready.value = true
+    await nextTick()
+    sheetRef.value?.getBoundingClientRect()
+    showVeil()
     if (!prefersMotion()) {
       on.value = true
       return
     }
+    await nextTick()
     frame = requestAnimationFrame(() => {
       on.value = true
     })
     return
   }
   on.value = false
-  if (!prefersMotion()) shown.value = false
+  hideVeil()
+  if (!prefersMotion()) {
+    shown.value = false
+    ready.value = false
+  }
 }, { immediate: true })
 
 function finished(event: TransitionEvent) {
   if (event.propertyName !== 'clip-path' || on.value) return
   shown.value = false
+  ready.value = false
 }
 
-onBeforeUnmount(() => window.cancelAnimationFrame(frame))
+onBeforeUnmount(() => {
+  window.cancelAnimationFrame(frame)
+  hideVeil()
+})
 </script>
 
 <template>
@@ -68,10 +96,10 @@ onBeforeUnmount(() => window.cancelAnimationFrame(frame))
       <section
         ref="sheetRef"
         class="sheet"
-        :class="{ on }"
+        :class="{ ready, on }"
         role="dialog"
         aria-label="Уведомления"
-        :style="{ '--ox': `${origin.x}px`, '--oy': `${origin.y}px`, '--reach': `${origin.reach}px` }"
+        :style="{ clipPath: on ? `circle(${origin.reach}px at ${origin.x}px ${origin.y}px)` : `circle(0px at ${origin.x}px ${origin.y}px)` }"
         @transitionend="finished"
       >
         <button type="button" class="grab" aria-label="Свернуть" @click="emit('close')"><i></i></button>
@@ -128,13 +156,13 @@ onBeforeUnmount(() => window.cancelAnimationFrame(frame))
   color: var(--ink);
   border: 1px solid var(--lead-line);
   box-shadow: var(--shadow);
-  clip-path: circle(0px at var(--ox) var(--oy));
-  transition: clip-path var(--overlay-duration) var(--overlay-ease);
 }
-.sheet.on { clip-path: circle(var(--reach) at var(--ox) var(--oy)); }
+.sheet.ready { transition: clip-path var(--overlay-duration) var(--overlay-ease); }
 .sheet > * {
   opacity: 0;
   transform: translateX(-16px);
+}
+.sheet.ready > * {
   transition:
     opacity var(--overlay-duration) var(--overlay-ease),
     transform var(--overlay-duration) var(--overlay-ease);
@@ -166,6 +194,6 @@ h2 { font-size: 20px; }
 .time { font-size: 12px; }
 .empty { text-align: center; color: var(--muted); padding: 24px; }
 @media (prefers-reduced-motion: reduce) {
-  .sheet, .sheet > * { transition: none; }
+  .sheet.ready, .sheet.ready > * { transition: none; }
 }
 </style>

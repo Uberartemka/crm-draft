@@ -3,7 +3,7 @@ import { nextTick, ref, watch } from 'vue'
 import { activateContextItem, contextMenu } from '../composables/contextMenu'
 import { useOverlay } from '../composables/overlay'
 
-useOverlay(() => true)
+useOverlay(() => contextMenu.open)
 
 const root = ref<HTMLElement | null>(null)
 const left = ref(0)
