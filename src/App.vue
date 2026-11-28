@@ -35,6 +35,7 @@ const nav = [
   { to: '/', name: 'Главная', icon: 'home' as const },
   { to: '/leads', name: 'Лиды', icon: 'leads' as const },
   { to: '/tasks', name: 'Задачи', icon: 'tasks' as const },
+  { to: '/proposals', name: 'КП', icon: 'bill' as const },
   { to: '/calendar', name: 'Календарь', icon: 'cal' as const },
   { to: '/analysis', name: 'Анализ', icon: 'chart' as const },
   { to: '/account', name: 'Кабинет', icon: 'user' as const },

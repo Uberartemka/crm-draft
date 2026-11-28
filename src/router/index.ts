@@ -6,6 +6,7 @@ import AnalysisView from '../views/AnalysisView.vue'
 import CalendarView from '../views/CalendarView.vue'
 import HomeView from '../views/HomeView.vue'
 import LoginView from '../views/LoginView.vue'
+import ProposalsView from '../views/ProposalsView.vue'
 import TaskBoardView from '../views/TaskBoardView.vue'
 import TasksView from '../views/TasksView.vue'
 
@@ -19,6 +20,7 @@ export const router = createRouter({
     { path: '/', component: HomeView, meta: { title: 'Главная' } },
     { path: '/leads', component: TasksView, meta: { title: 'Лиды' } },
     { path: '/tasks', component: TaskBoardView, meta: { title: 'Задачи' } },
+    { path: '/proposals', component: ProposalsView, meta: { title: 'КП и счета' } },
     { path: '/calendar', component: CalendarView, meta: { title: 'Календарь' } },
     { path: '/analysis', component: AnalysisView, meta: { title: 'Анализ' } },
     { path: '/account', component: AccountView, meta: { title: 'Кабинет' } },

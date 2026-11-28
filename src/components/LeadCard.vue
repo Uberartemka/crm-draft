@@ -4,7 +4,9 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { formatDay, leadNumber } from '../data/format'
 import { managerById, managerTone, managers, stages, type Deal, type ManagerId, type StageId } from '../data/mock'
+import { proposalsForLead } from '../data/proposals'
 import { closeLead, crm, moveDeal, openTask, removeDeal, toggleTaskUrgent } from '../data/store'
+import { proposalsApi, type LeadProposalRow } from '../port/proposals'
 import { leadsApi } from '../port/api'
 import { isMockMode } from '../port/mode'
 import { leadLayout } from '../leadLayout'
@@ -12,17 +14,18 @@ import Icon from './Icon.vue'
 import MonthCalendar from './MonthCalendar.vue'
 import OverlayBackdrop from './OverlayBackdrop.vue'
 
-type SectionId = 'main' | 'contacts' | 'requisites' | 'calls' | 'tasks' | 'comments' | 'files' | 'portal'
+type SectionId = 'main' | 'contacts' | 'requisites' | 'calls' | 'tasks' | 'docs' | 'comments' | 'files' | 'portal'
 
 const router = useRouter()
 const deal = computed(() => crm.deals.find((item) => item.id === crm.openLeadId) ?? null)
 
-const sections: Array<{ id: SectionId; label: string; icon: 'user' | 'phone' | 'file' | 'tasks' | 'chat' | 'clip' | 'key' | 'pin' }> = [
+const sections: Array<{ id: SectionId; label: string; icon: 'user' | 'phone' | 'file' | 'tasks' | 'chat' | 'clip' | 'key' | 'pin' | 'bill' }> = [
   { id: 'main', label: 'Основное', icon: 'user' },
   { id: 'contacts', label: 'Контакты', icon: 'phone' },
   { id: 'requisites', label: 'Реквизиты и 1С', icon: 'file' },
   { id: 'calls', label: 'Звонки', icon: 'phone' },
   { id: 'tasks', label: 'Задачи', icon: 'tasks' },
+  { id: 'docs', label: 'КП и счета', icon: 'bill' },
   { id: 'comments', label: 'Комментарии', icon: 'chat' },
   { id: 'files', label: 'Вложения', icon: 'clip' },
   { id: 'portal', label: 'Личный кабинет клиента', icon: 'key' },
@@ -56,6 +59,33 @@ const contractOn = ref(false)
 const calls = ref<Array<{ id: string; when: string; type: string; who: string; about: string; listen: boolean }>>([])
 const taskDraft = ref('')
 const taskUrgent = ref(false)
+const liveDocs = ref<LeadProposalRow[]>([])
+const leadDocs = computed(() => (shown.value ? proposalsForLead(shown.value.id) : []))
+
+function openProposal(query: Record<string, string>) {
+  const id = shown.value?.id
+  if (!id) return
+  closeLead()
+  void router.push({ path: '/proposals', query: { lead: id, ...query } })
+}
+
+function docTitle(row: { id: number; seq_num?: number; doc_type?: string }): string {
+  return row.doc_type === 'invoice' ? `СЧ-2026/${row.id}` : `KP-${row.seq_num || row.id}`
+}
+
+watch(section, () => {
+  const id = shown.value?.id
+  if (section.value !== 'docs' || !id || isMockMode() || !/^\d+$/.test(id)) {
+    liveDocs.value = []
+    return
+  }
+  void proposalsApi.byLead(Number(id)).then((response) => {
+    liveDocs.value = response.data
+  }).catch(() => {
+    liveDocs.value = []
+  })
+})
+
 const leadTasks = computed(() =>
   crm.tasks
     .filter((task) => task.dealId === shown.value?.id)
@@ -636,6 +666,27 @@ const ships = computed(() => {
                     >🔥</button>
                     <button type="submit" class="btn-primary">Поставить задачу</button>
                   </form>
+                </template>
+
+                <template v-else-if="section === 'docs'">
+                  <h2>КП и счета</h2>
+                  <p v-if="leadDocs.length === 0 && liveDocs.length === 0" class="empty-box">По этому лиду документов пока нет.</p>
+                  <ul v-else class="rows">
+                    <li v-for="doc in leadDocs" :key="doc.id">
+                      <b>{{ docTitle(doc) }}</b>
+                      <span class="note">{{ doc.status === 'sent' ? 'Отправлено' : doc.status === 'draft' ? 'Черновик' : doc.status }} · {{ Math.round(doc.total_amount).toLocaleString('ru-RU') }} ₽</span>
+                      <button type="button" class="btn-ghost" @click="openProposal({ draft: String(doc.id) })">Открыть</button>
+                    </li>
+                    <li v-for="doc in liveDocs" :key="`live-${doc.id}`">
+                      <b>{{ docTitle(doc) }}</b>
+                      <span class="note">{{ doc.status }} · {{ Math.round(doc.total_amount).toLocaleString('ru-RU') }} ₽</span>
+                      <button type="button" class="btn-ghost" @click="openProposal({ draft: String(doc.id) })">Открыть</button>
+                    </li>
+                  </ul>
+                  <div class="inline">
+                    <button type="button" class="btn-primary" @click="openProposal({ doc: 'kp' })">Новое КП</button>
+                    <button type="button" class="btn-ghost" @click="openProposal({ doc: 'invoice' })">Новый счёт</button>
+                  </div>
                 </template>
 
                 <template v-else-if="section === 'comments'">
