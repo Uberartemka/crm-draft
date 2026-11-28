@@ -346,11 +346,13 @@ const ships = computed(() => {
             <button type="button" class="icon-btn" aria-label="Закрыть" @click="closeLead"><Icon name="close" /></button>
           </div>
         </header>
-        <p v-if="confirmDelete" class="confirm">
-          Удалить лид из черновика?
-          <button type="button" class="btn-primary" @click="removeDeal(deal.id)">Удалить</button>
-          <button type="button" class="btn-ghost" @click="confirmDelete = false">Отмена</button>
-        </p>
+        <div v-if="confirmDelete" class="confirm">
+          <p>Удалить лид из черновика?</p>
+          <div class="confirm-actions">
+            <button type="button" class="btn-primary" @click="removeDeal(deal.id)">Удалить</button>
+            <button type="button" class="btn-ghost" @click="confirmDelete = false">Отмена</button>
+          </div>
+        </div>
         <ul v-if="showShips" class="ships">
           <li v-if="ships.length === 0">Реализаций пока нет. Счётчик «Отгрузка +0».</li>
           <li v-for="row in ships" :key="row.id">{{ row.id }} · учебная отгрузка</li>
@@ -720,6 +722,19 @@ const ships = computed(() => {
 }
 .icon-btn svg, .side svg, .btn-ghost svg { width: 16px; height: 16px; }
 .confirm, .ships { margin: 0 16px 8px; }
+.confirm {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 18px 16px;
+}
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
 .ships { list-style: none; padding: 0; }
 .strip {
   position: sticky;

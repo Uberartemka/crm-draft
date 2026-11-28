@@ -113,7 +113,7 @@ async function openNote(notice: Notice) {
           <AnimatePresence>
             <motion.div
               v-if="searchOpen"
-              class="pop glass"
+              class="pop opaque"
               :initial="{ opacity: 0, y: -8, scale: 0.98 }"
               :animate="{ opacity: 1, y: 0, scale: 1 }"
               :exit="{ opacity: 0, y: -6, scale: 0.98 }"
@@ -160,7 +160,7 @@ async function openNote(notice: Notice) {
             <AnimatePresence>
               <motion.div
                 v-if="notesOpen"
-                class="pop glass notes"
+                class="pop opaque notes"
                 :initial="{ opacity: 0, y: -8, scale: 0.98 }"
                 :animate="{ opacity: 1, y: 0, scale: 1 }"
                 :exit="{ opacity: 0, y: -6 }"
@@ -271,6 +271,14 @@ async function openNote(notice: Notice) {
 .theme-dot { width: 14px; height: 14px; border-radius: 50%; display: block; }
 .dot { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: #ff4829; }
 .pop { position: absolute; top: calc(100% + 8px); z-index: 9; padding: 8px; min-width: 280px; border-radius: 20px; }
+.opaque {
+  background: var(--lead-bg);
+  color: var(--ink);
+  border: 1px solid var(--lead-line);
+  box-shadow: var(--shadow);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
 .search .pop { left: 0; right: 0; }
 .notes, .theme-pop { right: 0; width: 340px; }
 .notes header, .hit { display: flex; gap: 8px; }
