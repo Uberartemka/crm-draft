@@ -96,6 +96,7 @@ export interface BoardTask {
   dealId: string
   due: string
   managerId: ManagerId
+  urgent: boolean
 }
 
 export const taskColumns: Array<{ id: TaskStatus; title: string }> = [
@@ -106,32 +107,32 @@ export const taskColumns: Array<{ id: TaskStatus; title: string }> = [
 ]
 
 export const boardTasks: BoardTask[] = [
-  { id: 't1', title: 'Подготовить КП на DEMO-6204', kind: 'quote', status: 'todo', dealId: 'L-2401', due: '02.12.2026', managerId: 'par' },
-  { id: 't2', title: 'Повторить звонок после обеда', kind: 'call', status: 'late', dealId: 'L-2401', due: '27.11.2026', managerId: 'cha' },
-  { id: 't3', title: 'Выставить счёт на DEMO-6204, 40 шт', kind: 'invoice', status: 'doing', dealId: 'L-2401', due: '28.11.2026', managerId: 'kol' },
-  { id: 't4', title: 'Сверить ячейку B-14', kind: 'call', status: 'todo', dealId: 'L-2402', due: '01.12.2026', managerId: 'dun' },
-  { id: 't5', title: 'Подготовить КП до понедельника', kind: 'quote', status: 'doing', dealId: 'L-2403', due: '01.12.2026', managerId: 'par' },
-  { id: 't6', title: 'Назначить встречу со старшим', kind: 'meet', status: 'todo', dealId: 'L-2407', due: '03.12.2026', managerId: 'par' },
-  { id: 't7', title: 'Встреча на следующей неделе', kind: 'meet', status: 'todo', dealId: 'L-2408', due: '04.12.2026', managerId: 'cha' },
-  { id: 't8', title: 'Согласовать КП внутри снабжения', kind: 'quote', status: 'doing', dealId: 'L-2425', due: '02.12.2026', managerId: 'dun' },
-  { id: 't9', title: 'Отложить счёт до 4 декабря', kind: 'invoice', status: 'todo', dealId: 'L-2426', due: '04.12.2026', managerId: 'kol' },
-  { id: 't10', title: 'Ждать правки в КП', kind: 'quote', status: 'doing', dealId: 'L-2414', due: '03.12.2026', managerId: 'cha' },
-  { id: 't11', title: 'Дождаться подписи на договоре', kind: 'invoice', status: 'doing', dealId: 'L-2409', due: '05.12.2026', managerId: 'kol' },
-  { id: 't12', title: 'Отправить счёт повторно', kind: 'invoice', status: 'late', dealId: 'L-2410', due: '25.11.2026', managerId: 'dun' },
-  { id: 't13', title: 'Закрыть дополнительные отгрузки', kind: 'call', status: 'done', dealId: 'L-2411', due: '24.11.2026', managerId: 'par' },
-  { id: 't14', title: 'Подтвердить получение', kind: 'call', status: 'done', dealId: 'L-2412', due: '22.11.2026', managerId: 'cha' },
-  { id: 't15', title: 'Первый звонок в понедельник', kind: 'call', status: 'todo', dealId: 'L-2413', due: '01.12.2026', managerId: 'kol' },
-  { id: 't16', title: 'Выезд на следующей неделе', kind: 'meet', status: 'todo', dealId: 'L-2415', due: '05.12.2026', managerId: 'dun' },
-  { id: 't17', title: 'Ждать строку в учебном приходе', kind: 'invoice', status: 'doing', dealId: 'L-2420', due: '06.12.2026', managerId: 'cha' },
-  { id: 't18', title: 'Повторить звонок по роликам', kind: 'call', status: 'todo', dealId: 'L-2431', due: '02.12.2026', managerId: 'dun' },
-  { id: 't19', title: 'Уточнить аналог NU208', kind: 'call', status: 'doing', dealId: 'L-2432', due: '03.12.2026', managerId: 'par' },
-  { id: 't20', title: 'Ждать ответ снабжения', kind: 'call', status: 'late', dealId: 'L-2433', due: '26.11.2026', managerId: 'cha' },
-  { id: 't21', title: 'Первый контакт по втулкам', kind: 'call', status: 'todo', dealId: 'L-2434', due: '01.12.2026', managerId: 'kol' },
-  { id: 't22', title: 'Сверить остаток DEMO-6305', kind: 'call', status: 'doing', dealId: 'L-2435', due: '02.12.2026', managerId: 'dun' },
-  { id: 't23', title: 'Перезвонить после обеда', kind: 'call', status: 'late', dealId: 'L-2436', due: '24.11.2026', managerId: 'par' },
-  { id: 't24', title: 'Отправить правки КП', kind: 'quote', status: 'todo', dealId: 'L-2437', due: '04.12.2026', managerId: 'cha' },
-  { id: 't25', title: 'Согласовать учебную скидку', kind: 'quote', status: 'doing', dealId: 'L-2438', due: '05.12.2026', managerId: 'kol' },
-  { id: 't26', title: 'Комментарий к КП', kind: 'quote', status: 'done', dealId: 'L-2439', due: '21.11.2026', managerId: 'dun' },
+  { id: 't1', title: 'Подготовить КП на DEMO-6204', kind: 'quote', status: 'todo', dealId: 'L-2401', due: '02.12.2026', managerId: 'par', urgent: true },
+  { id: 't2', title: 'Повторить звонок после обеда', kind: 'call', status: 'late', dealId: 'L-2401', due: '27.11.2026', managerId: 'cha', urgent: true },
+  { id: 't3', title: 'Выставить счёт на DEMO-6204, 40 шт', kind: 'invoice', status: 'doing', dealId: 'L-2401', due: '28.11.2026', managerId: 'kol', urgent: false },
+  { id: 't4', title: 'Сверить ячейку B-14', kind: 'call', status: 'todo', dealId: 'L-2402', due: '01.12.2026', managerId: 'dun' , urgent: false },
+  { id: 't5', title: 'Подготовить КП до понедельника', kind: 'quote', status: 'doing', dealId: 'L-2403', due: '01.12.2026', managerId: 'par' , urgent: false },
+  { id: 't6', title: 'Назначить встречу со старшим', kind: 'meet', status: 'todo', dealId: 'L-2407', due: '03.12.2026', managerId: 'par' , urgent: false },
+  { id: 't7', title: 'Встреча на следующей неделе', kind: 'meet', status: 'todo', dealId: 'L-2408', due: '04.12.2026', managerId: 'cha' , urgent: false },
+  { id: 't8', title: 'Согласовать КП внутри снабжения', kind: 'quote', status: 'doing', dealId: 'L-2425', due: '02.12.2026', managerId: 'dun' , urgent: false },
+  { id: 't9', title: 'Отложить счёт до 4 декабря', kind: 'invoice', status: 'todo', dealId: 'L-2426', due: '04.12.2026', managerId: 'kol' , urgent: false },
+  { id: 't10', title: 'Ждать правки в КП', kind: 'quote', status: 'doing', dealId: 'L-2414', due: '03.12.2026', managerId: 'cha' , urgent: false },
+  { id: 't11', title: 'Дождаться подписи на договоре', kind: 'invoice', status: 'doing', dealId: 'L-2409', due: '05.12.2026', managerId: 'kol' , urgent: false },
+  { id: 't12', title: 'Отправить счёт повторно', kind: 'invoice', status: 'late', dealId: 'L-2410', due: '25.11.2026', managerId: 'dun', urgent: true },
+  { id: 't13', title: 'Закрыть дополнительные отгрузки', kind: 'call', status: 'done', dealId: 'L-2411', due: '24.11.2026', managerId: 'par' , urgent: false },
+  { id: 't14', title: 'Подтвердить получение', kind: 'call', status: 'done', dealId: 'L-2412', due: '22.11.2026', managerId: 'cha' , urgent: false },
+  { id: 't15', title: 'Первый звонок в понедельник', kind: 'call', status: 'todo', dealId: 'L-2413', due: '01.12.2026', managerId: 'kol' , urgent: false },
+  { id: 't16', title: 'Выезд на следующей неделе', kind: 'meet', status: 'todo', dealId: 'L-2415', due: '05.12.2026', managerId: 'dun' , urgent: false },
+  { id: 't17', title: 'Ждать строку в учебном приходе', kind: 'invoice', status: 'doing', dealId: 'L-2420', due: '06.12.2026', managerId: 'cha' , urgent: false },
+  { id: 't18', title: 'Повторить звонок по роликам', kind: 'call', status: 'todo', dealId: 'L-2431', due: '02.12.2026', managerId: 'dun' , urgent: false },
+  { id: 't19', title: 'Уточнить аналог NU208', kind: 'call', status: 'doing', dealId: 'L-2432', due: '03.12.2026', managerId: 'par' , urgent: false },
+  { id: 't20', title: 'Ждать ответ снабжения', kind: 'call', status: 'late', dealId: 'L-2433', due: '26.11.2026', managerId: 'cha' , urgent: false },
+  { id: 't21', title: 'Первый контакт по втулкам', kind: 'call', status: 'todo', dealId: 'L-2434', due: '01.12.2026', managerId: 'kol' , urgent: false },
+  { id: 't22', title: 'Сверить остаток DEMO-6305', kind: 'call', status: 'doing', dealId: 'L-2435', due: '02.12.2026', managerId: 'dun' , urgent: false },
+  { id: 't23', title: 'Перезвонить после обеда', kind: 'call', status: 'late', dealId: 'L-2436', due: '24.11.2026', managerId: 'par' , urgent: false },
+  { id: 't24', title: 'Отправить правки КП', kind: 'quote', status: 'todo', dealId: 'L-2437', due: '04.12.2026', managerId: 'cha' , urgent: false },
+  { id: 't25', title: 'Согласовать учебную скидку', kind: 'quote', status: 'doing', dealId: 'L-2438', due: '05.12.2026', managerId: 'kol' , urgent: false },
+  { id: 't26', title: 'Комментарий к КП', kind: 'quote', status: 'done', dealId: 'L-2439', due: '21.11.2026', managerId: 'dun' , urgent: false },
 ]
 
 export type RangeKey = 'd7' | 'd30' | 'd90'

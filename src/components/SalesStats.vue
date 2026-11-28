@@ -5,11 +5,17 @@ import { formatRub } from '../data/format'
 import { managerById, managerTone, managers, type ManagerId } from '../data/mock'
 import {
   categoriesFor,
+  defaultMonthPlan,
+  formatPlanMonth,
   managersFor,
+  monthKey,
+  monthsForRange,
   planPercent,
   seriesTotal,
+  spreadPlan,
   statsRanges,
   statsSlice,
+  type MonthPlan,
   type StatsRange,
 } from '../data/sales'
 import { closeSales, crm } from '../data/store'
@@ -18,44 +24,45 @@ import FlowChart from './FlowChart.vue'
 import Icon from './Icon.vue'
 import OverlayBackdrop from './OverlayBackdrop.vue'
 
-interface SavedPlan {
-  overall: number
-  managers: Record<ManagerId, number>
-}
-
 const range = ref<StatsRange>('month')
 const focus = ref<ManagerId | null>(null)
 const body = ref<HTMLElement | null>(null)
 const planOpen = ref(false)
+const planYear = ref(2026)
+const planMonth = ref(10)
 const draftOverall = ref(0)
 const draftManagers = reactive<Record<ManagerId, number>>({ kol: 0, dun: 0, par: 0, cha: 0 })
-const saved = ref<Partial<Record<StatsRange, SavedPlan>>>({})
+const saved = ref<Record<string, MonthPlan>>({})
 
 const base = computed(() => statsSlice(range.value))
 const baseFact = computed(() => seriesTotal(base.value.points, 'fact'))
 const basePlan = computed(() => seriesTotal(base.value.points, 'plan'))
-const savedPlan = computed(() => saved.value[range.value])
-const planTotal = computed(() => savedPlan.value?.overall ?? basePlan.value)
+
+function planFor(year: number, month: number): MonthPlan {
+  return saved.value[monthKey(year, month)] ?? defaultMonthPlan(year, month)
+}
+
+const rangeMonths = computed(() => monthsForRange(range.value))
+const planTotal = computed(() => rangeMonths.value.reduce((sum, item) => sum + planFor(item.year, item.month).overall, 0))
 const share = computed(() => planPercent(baseFact.value, planTotal.value))
 const average = computed(() => (base.value.deals ? Math.round(baseFact.value / base.value.deals) : 0))
-const categories = computed(() => categoriesFor(base.value))
-const barMaxCats = computed(() => Math.max(...categories.value.flatMap((item) => [item.fact, item.plan]), 1))
-
-const people = computed(() => {
+const categories = computed(() => {
   const scale = basePlan.value ? planTotal.value / basePlan.value : 1
-  return managersFor(base.value).map((person) => ({
-    ...person,
-    plan: savedPlan.value?.managers[person.id] ?? Math.round(person.plan * scale),
-  }))
+  return categoriesFor(base.value).map((item) => ({ ...item, plan: Math.round(item.plan * scale) }))
 })
+const barMaxCats = computed(() => Math.max(...categories.value.flatMap((item) => [item.fact, item.plan]), 1))
+const people = computed(() =>
+  managersFor(base.value).map((person) => ({
+    ...person,
+    plan: rangeMonths.value.reduce((sum, item) => sum + (planFor(item.year, item.month).managers[person.id] ?? 0), 0),
+  })),
+)
 const barMaxPeople = computed(() => Math.max(...people.value.flatMap((item) => [item.fact, item.plan]), 1))
 
 const chartPoints = computed(() => {
-  const scale = basePlan.value ? planTotal.value / basePlan.value : 1
-  const points = base.value.points.map((point) => ({ ...point, plan: Math.round(point.plan * scale) }))
-  const drift = planTotal.value - points.reduce((sum, point) => sum + point.plan, 0)
-  const last = points[points.length - 1]
-  if (last) last.plan += drift
+  const points = range.value === 'year'
+    ? base.value.points.map((point, index) => ({ ...point, plan: planFor(2026, index).overall }))
+    : spreadPlan(base.value.points, planTotal.value)
   const person = people.value.find((item) => item.id === focus.value)
   if (!person || !baseFact.value || !planTotal.value) return points
   const factShare = person.fact / baseFact.value
@@ -85,10 +92,24 @@ function showAll() {
   body.value?.scrollTo({ top: 0 })
 }
 
+function loadPlanDraft() {
+  const plan = planFor(planYear.value, planMonth.value)
+  draftOverall.value = plan.overall
+  for (const person of managers) draftManagers[person.id] = plan.managers[person.id] ?? 0
+}
+
 function openPlan() {
-  draftOverall.value = planTotal.value
-  for (const person of people.value) draftManagers[person.id] = person.plan
+  planYear.value = 2026
+  planMonth.value = 10
+  loadPlanDraft()
   planOpen.value = true
+}
+
+function shiftPlanMonth(delta: number) {
+  const next = new Date(Date.UTC(planYear.value, planMonth.value + delta, 1))
+  planYear.value = next.getUTCFullYear()
+  planMonth.value = next.getUTCMonth()
+  loadPlanDraft()
 }
 
 function savePlan() {
@@ -96,7 +117,10 @@ function savePlan() {
   for (const person of managers) managersPlan[person.id] = Math.max(0, Math.round(Number(draftManagers[person.id]) || 0))
   saved.value = {
     ...saved.value,
-    [range.value]: { overall: Math.max(0, Math.round(Number(draftOverall.value) || 0)), managers: managersPlan },
+    [monthKey(planYear.value, planMonth.value)]: {
+      overall: Math.max(0, Math.round(Number(draftOverall.value) || 0)),
+      managers: managersPlan,
+    },
   }
   planOpen.value = false
 }
@@ -233,8 +257,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
   <OverlayBackdrop :open="planOpen" :z="56" float @close="planOpen = false">
     <form class="plan" @click.stop @submit.prevent="savePlan">
       <h2>Поставить план</h2>
-      <p class="period">{{ statsRanges.find((item) => item.id === range)?.title }}</p>
-      <label>План на период
+      <div class="month-pick">
+        <button type="button" aria-label="Предыдущий месяц" @click="shiftPlanMonth(-1)">‹</button>
+        <span>{{ formatPlanMonth(planYear, planMonth) }}</span>
+        <button type="button" aria-label="Следующий месяц" @click="shiftPlanMonth(1)">›</button>
+      </div>
+      <label>План на месяц
         <input v-model.number="draftOverall" type="number" min="0" step="1000" />
       </label>
       <label v-for="person in managers" :key="person.id">{{ person.name }}
@@ -378,6 +406,15 @@ td { padding: 10px 8px; border-top: 1px solid var(--hairline); }
   backdrop-filter: none;
 }
 .plan h2 { font-size: 20px; }
+.month-pick { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700; }
+.month-pick button {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--lead-line);
+  background: var(--lead-bg);
+  color: inherit;
+}
 .plan input {
   border-radius: 12px;
   border: 1px solid var(--lead-line);

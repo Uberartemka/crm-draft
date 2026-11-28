@@ -3,8 +3,8 @@ import { motion } from 'motion-v'
 import { watch } from 'vue'
 import { useRoute } from 'vue-router'
 import Icon from '../components/Icon.vue'
-import { boardTasks, deals, managerById, taskColumns, type TaskKind, type TaskStatus } from '../data/mock'
-import { crm, openLead } from '../data/store'
+import { deals, managerById, taskColumns, type TaskKind, type TaskStatus } from '../data/mock'
+import { crm, openLead, toggleTaskUrgent } from '../data/store'
 import { markScrolling } from '../kanbanScroll'
 
 const route = useRoute()
@@ -22,7 +22,10 @@ const kindLabel: Record<TaskKind, string> = {
 }
 
 function cards(status: TaskStatus) {
-  return boardTasks.filter((task) => task.status === status)
+  return crm.tasks
+    .filter((task) => task.status === status)
+    .slice()
+    .sort((a, b) => Number(b.urgent) - Number(a.urgent))
 }
 
 function company(dealId: string): string {
@@ -59,22 +62,33 @@ watch(
           <span>{{ cards(column.id).length }}</span>
         </header>
         <div class="kanban-scroll" @scroll="markScrolling">
-          <button
+          <article
             v-for="task in cards(column.id)"
             :key="task.id"
-            type="button"
             class="task"
             :class="{ on: crm.openLeadId === task.dealId }"
+            tabindex="0"
             @click="openLead(task.dealId)"
+            @keydown.enter.prevent="openLead(task.dealId)"
           >
             <span class="kind"><Icon :name="kindIcon[task.kind]" /> {{ kindLabel[task.kind] }}</span>
-            <b>{{ task.title }}</b>
+            <span class="title">
+              <b><span v-if="task.urgent" aria-hidden="true">🔥 </span>{{ task.title }}</b>
+              <button
+                type="button"
+                class="fire"
+                :class="{ on: task.urgent }"
+                :title="task.urgent ? 'Снять срочность' : 'Срочная'"
+                :aria-label="task.urgent ? 'Снять срочность' : 'Срочная'"
+                @click.stop="toggleTaskUrgent(task.id)"
+              >🔥</button>
+            </span>
             <span class="meta">{{ company(task.dealId) }}</span>
             <span class="row">
               <span>до {{ task.due }}</span>
               <span>{{ managerById(task.managerId).name }}</span>
             </span>
-          </button>
+          </article>
         </div>
       </section>
     </div>
@@ -134,6 +148,19 @@ watch(
   cursor: pointer;
 }
 .task.on { outline: 2px solid var(--accent); }
+.title { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.fire {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  opacity: 0.28;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0;
+}
+.task:hover .fire,
+.task:focus-within .fire,
+.fire.on { opacity: 1; }
 .kind { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .kind svg { width: 14px; height: 14px; }
 .meta, .row { color: var(--muted); font-size: 12px; }

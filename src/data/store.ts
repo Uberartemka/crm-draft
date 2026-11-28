@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import { deals, notices, type Notice, type NoticeKind, type StageId } from './mock'
+import { boardTasks, deals, notices, type BoardTask, type Notice, type NoticeKind, type StageId } from './mock'
 import type { SalesPeriod } from './sales'
 
 export interface Settings {
@@ -31,6 +31,7 @@ function loadSettings(): Settings {
 export const crm = reactive({
   deals: structuredClone(deals),
   notices: structuredClone(notices),
+  tasks: structuredClone(boardTasks) as BoardTask[],
   settings: loadSettings(),
   trackerRunning: false,
   trackerSeconds: 1 * 3600 + 24 * 60 + 8,
@@ -57,6 +58,11 @@ export function closeSales(): void {
 
 export function setSalesPeriod(period: SalesPeriod): void {
   crm.salesPeriod = period
+}
+
+export function toggleTaskUrgent(id: string): void {
+  const task = crm.tasks.find((item) => item.id === id)
+  if (task) task.urgent = !task.urgent
 }
 
 export function removeDeal(id: string): void {

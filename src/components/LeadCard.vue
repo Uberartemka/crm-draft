@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { formatDay, leadNumber } from '../data/format'
 import { managerById, managerTone, managers, stages, type Deal, type ManagerId, type StageId } from '../data/mock'
-import { closeLead, crm, moveDeal, removeDeal } from '../data/store'
+import { closeLead, crm, moveDeal, removeDeal, toggleTaskUrgent } from '../data/store'
 import { leadLayout } from '../leadLayout'
 import Icon from './Icon.vue'
 import MonthCalendar from './MonthCalendar.vue'
@@ -52,8 +52,14 @@ const linked1c = ref(false)
 const delivery = ref<'Самовывоз' | 'Доставка'>('Доставка')
 const contractOn = ref(false)
 const calls = ref<Array<{ id: string; when: string; type: string; who: string; about: string; listen: boolean }>>([])
-const tasks = ref<Array<{ id: string; title: string; due: string; who: string }>>([])
 const taskDraft = ref('')
+const taskUrgent = ref(false)
+const leadTasks = computed(() =>
+  crm.tasks
+    .filter((task) => task.dealId === shown.value?.id)
+    .slice()
+    .sort((a, b) => Number(b.urgent) - Number(a.urgent)),
+)
 const comments = ref<Array<{ id: string; author: string; initials: string; at: string; text: string }>>([])
 const commentDraft = ref('')
 const files = ref<string[]>([])
@@ -149,10 +155,6 @@ function seed(current: Deal) {
     { id: 'j3', when: '26.11.2026 10:40', type: 'Исходящий', who: 'Денис Паринов', about: 'клиент попросил перезвонить в четверг...', listen: true },
     { id: 'j4', when: '27.11.2026 15:15', type: 'Исходящий', who: 'Денис Паринов', about: 'Зафиксировали следующий шаг по карточке.', listen: false },
   ]
-  tasks.value = [
-    { id: 't1', title: 'Подготовить КП на DEMO-6204', due: '28.11.2026', who: 'Денис Паринов' },
-    { id: 't2', title: 'Повторить звонок после обеда', due: '27.11.2026', who: 'Мария Часовских' },
-  ]
   comments.value = [
     { id: 'm1', author: 'Мария Часовских', initials: 'МЧ', at: '17.11.2026, 09:12', text: 'телефон недоступен, оставила заявку на повторный дозвон.' },
     { id: 'm2', author: 'Денис Паринов', initials: 'ДП', at: '24.11.2026, 11:40', text: 'Дозвонился. Просит цену на учебную партию до конца недели.' },
@@ -245,9 +247,21 @@ function addContact() {
 
 function addTask(title?: string) {
   const text = (title ?? taskDraft.value).trim()
-  if (!text) return
-  tasks.value.unshift({ id: `t-${Date.now()}`, title: text, due: '04.12.2026', who: owner.value === 'Паринов' ? 'Денис Паринов' : owner.value })
+  const current = shown.value
+  if (!text || !current) return
+  const manager = managers.find((person) => person.name === owner.value)
+  crm.tasks.unshift({
+    id: `t-${Date.now()}`,
+    title: text,
+    kind: 'call',
+    status: 'todo',
+    dealId: current.id,
+    due: '04.12.2026',
+    managerId: manager?.id ?? 'kol',
+    urgent: taskUrgent.value,
+  })
   taskDraft.value = ''
+  taskUrgent.value = false
 }
 
 function sendComment() {
@@ -568,15 +582,31 @@ const ships = computed(() => {
 
                 <template v-else-if="section === 'tasks'">
                   <h2>Задачи по лиду</h2>
-                  <p v-if="tasks.length === 0" class="empty-box">По этому лиду задач пока нет.</p>
+                  <p v-if="leadTasks.length === 0" class="empty-box">По этому лиду задач пока нет.</p>
                   <ul v-else class="rows">
-                    <li v-for="task in tasks" :key="task.id">
-                      <b>{{ task.title }}</b>
-                      <span class="note">{{ task.who }} · до {{ task.due }}</span>
+                    <li v-for="task in leadTasks" :key="task.id">
+                      <b><span v-if="task.urgent" aria-hidden="true">🔥 </span>{{ task.title }}</b>
+                      <button
+                        type="button"
+                        class="fire"
+                        :class="{ on: task.urgent }"
+                        :title="task.urgent ? 'Снять срочность' : 'Срочная'"
+                        :aria-label="task.urgent ? 'Снять срочность' : 'Срочная'"
+                        @click="toggleTaskUrgent(task.id)"
+                      >🔥</button>
+                      <span class="note">{{ managerById(task.managerId).name }} · до {{ task.due }}</span>
                     </li>
                   </ul>
                   <form class="task-add inline" @submit.prevent="addTask()">
                     <input v-model="taskDraft" class="field" aria-label="Задача" />
+                    <button
+                      type="button"
+                      class="fire"
+                      :class="{ on: taskUrgent }"
+                      :title="taskUrgent ? 'Снять срочность' : 'Срочная'"
+                      :aria-pressed="taskUrgent"
+                      @click="taskUrgent = !taskUrgent"
+                    >🔥</button>
                     <button type="submit" class="btn-primary">Поставить задачу</button>
                   </form>
                 </template>
@@ -817,6 +847,16 @@ const ships = computed(() => {
 }
 .contact-grid .field-label { padding-top: 0; }
 .task-add { margin-top: 18px; }
+.fire {
+  border: 0;
+  background: transparent;
+  opacity: 0.35;
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 4px;
+}
+.rows li:hover .fire,
+.fire.on { opacity: 1; }
 .with-icon { display: flex; align-items: center; gap: 8px; }
 .clip {
   width: 14px;

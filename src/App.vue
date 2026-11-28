@@ -6,7 +6,7 @@ import CloudBackground from './components/CloudBackground.vue'
 import Icon from './components/Icon.vue'
 import LeadCard from './components/LeadCard.vue'
 import SalesStats from './components/SalesStats.vue'
-import { attentionItems, boardTasks, managerById, type Notice } from './data/mock'
+import { attentionItems, managerById, type Notice } from './data/mock'
 import { closeSales, crm, markAllRead, markRead, noticeVisible } from './data/store'
 import { accent, accents, applyTheme, mode, modes } from './theme'
 
@@ -31,7 +31,7 @@ const nav = [
 ]
 
 const openDeals = computed(() => crm.deals.filter((deal) => deal.stage !== 'ship').length)
-const openTasks = computed(() => boardTasks.filter((task) => task.status !== 'done').length)
+const openTasks = computed(() => crm.tasks.filter((task) => task.status !== 'done').length)
 const visibleNotes = computed(() => crm.notices.filter(noticeVisible))
 const unread = computed(() => visibleNotes.value.filter((item) => !item.read).length)
 const todayNotes = computed(() => visibleNotes.value.filter((item) => item.group === 'today'))

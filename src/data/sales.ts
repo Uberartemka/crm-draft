@@ -189,3 +189,46 @@ export function managersFor(slice: SalesSlice) {
     deals: Math.max(1, Math.round(slice.deals * item.deals)),
   }))
 }
+
+export interface MonthPlan {
+  overall: number
+  managers: Record<ManagerId, number>
+}
+
+const monthTitles = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь']
+
+export function monthKey(year: number, month: number): string {
+  return `${year}-${String(month + 1).padStart(2, '0')}`
+}
+
+export function formatPlanMonth(year: number, month: number): string {
+  return `${monthTitles[month] ?? ''} ${year}`
+}
+
+export function defaultMonthPlan(_year: number, month: number): MonthPlan {
+  const overall = salesSlices.year.points[month]?.plan ?? 0
+  const managers = {} as Record<ManagerId, number>
+  let assigned = 0
+  managerMix.forEach((item, index) => {
+    if (index === managerMix.length - 1) {
+      managers[item.id] = overall - assigned
+      return
+    }
+    const value = Math.round(overall * item.plan)
+    managers[item.id] = value
+    assigned += value
+  })
+  return { overall, managers }
+}
+
+export function monthsForRange(range: StatsRange): Array<{ year: number; month: number }> {
+  if (range === 'month') return [{ year: 2026, month: 10 }]
+  if (range === 'quarter') return [8, 9, 10].map((month) => ({ year: 2026, month }))
+  return Array.from({ length: 12 }, (_, month) => ({ year: 2026, month }))
+}
+
+export function spreadPlan(points: SalesPoint[], total: number): SalesPoint[] {
+  const weights = points.map((point) => (point.plan > 0 ? point.plan : 1))
+  const values = spread(weights, total)
+  return points.map((point, index) => ({ ...point, plan: values[index] ?? 0 }))
+}
