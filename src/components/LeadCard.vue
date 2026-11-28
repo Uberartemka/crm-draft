@@ -26,7 +26,7 @@ const sections: Array<{ id: SectionId; label: string; icon: 'user' | 'phone' | '
 ]
 
 const industries = ['Производство', 'СХП', 'Маслозавод', 'Торгующий', 'OEM', 'Сервис']
-const holdings = ref(['Не в холдинге', 'РУСАГРО', 'ЭКОНИВА', 'Авангард-Агро'])
+const holdings = ['Не в холдинге', 'РУСАГРО', 'ЭКОНИВА', 'Авангард-Агро']
 const people = ['Не назначен', ...managers.map((person) => person.name)]
 
 const section = ref<SectionId>('main')
@@ -42,8 +42,6 @@ const industry = ref('Производство')
 const city = ref('Воронеж')
 const region = ref('Воронежская область')
 const holding = ref('ЭКОНИВА')
-const newHolding = ref(false)
-const holdingDraft = ref('')
 const contacts = ref<Array<{ id: string; name: string; role: string; phone: string; email: string }>>([])
 const editingContact = ref<string | null>(null)
 const inn = ref('9900000802')
@@ -241,15 +239,6 @@ onBeforeUnmount(() => {
   window.clearTimeout(veilTimer)
   window.removeEventListener('keydown', onKey)
 })
-
-function addHolding() {
-  const name = holdingDraft.value.trim()
-  if (!name) return
-  holdings.value.push(name)
-  holding.value = name
-  holdingDraft.value = ''
-  newHolding.value = false
-}
 
 function addContact() {
   contacts.value.push({ id: `c-${Date.now()}`, name: 'Новый контакт', role: 'Снабжение', phone: '+7 (900) 000-00-00', email: '' })
@@ -478,11 +467,6 @@ const ships = computed(() => {
                       <span class="field-label">Холдинг</span>
                       <select v-model="holding" class="field"><option v-for="item in holdings" :key="item">{{ item }}</option></select>
                     </div>
-                  </div>
-                  <button type="button" class="btn-ghost add" @click="newHolding = !newHolding">Добавить новый холдинг</button>
-                  <div v-if="newHolding" class="inline">
-                    <input v-model="holdingDraft" class="field" aria-label="Холдинг" />
-                    <button type="button" class="btn-primary" @click="addHolding">Добавить</button>
                   </div>
                   <div class="field-row">
                     <span class="field-label">Потребность</span>
