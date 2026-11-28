@@ -193,7 +193,7 @@ function chatItems(id: string): MenuItem[] {
   if (!chat) return []
   return [
     { id: 'open', label: 'Открыть', run: () => { chatState.activeId = id; void router?.push(`/chat/${id}`) } },
-    { id: 'pin', label: chat.pinned ? 'Открепить' : 'Закрепить чат', run: () => toggleChatPin(id) },
+    { id: 'pin', label: chat.pinned ? 'Открепить' : 'Закрепить', run: () => toggleChatPin(id) },
     { id: 'close', label: 'Закрыть чат', run: () => { closeChat(id); if (chatState.activeId === id) { chatState.activeId = ''; void router?.push('/chat') } } },
   ]
 }
