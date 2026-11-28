@@ -19,7 +19,7 @@ import UserAvatar from './components/UserAvatar.vue'
 import ContextMenu from './components/ContextMenu.vue'
 import NoticeCurtain from './components/NoticeCurtain.vue'
 import { installContextMenu } from './composables/contextMenu'
-import { applyTheme, mode, modes } from './theme'
+import ThemeToggle from './components/ThemeToggle.vue'
 import OverlayVeil from './components/OverlayVeil.vue'
 import { useOverlay } from './composables/overlay'
 
@@ -31,10 +31,8 @@ const profileRole = computed(() => (session.demo ? 'демо' : (session.user?.r
 const query = ref('')
 const searchOpen = ref(false)
 const notesOpen = ref(false)
-const themeOpen = ref(false)
 const searchRef = ref<HTMLElement | null>(null)
 const bellRef = ref<HTMLElement | null>(null)
-const themeRef = ref<HTMLElement | null>(null)
 const companyRef = ref<HTMLElement | null>(null)
 const companyOpen = ref(false)
 const railOpen = ref(false)
@@ -131,7 +129,6 @@ function onDocClick(event: MouseEvent) {
   if (searchRef.value && !searchRef.value.contains(target)) searchOpen.value = false
   const inCurtain = target instanceof Element && Boolean(target.closest('[data-curtain]'))
   if (!inCurtain && bellRef.value && !bellRef.value.contains(target)) notesOpen.value = false
-  if (themeRef.value && !themeRef.value.contains(target)) themeOpen.value = false
   if (companyRef.value && !companyRef.value.contains(target)) companyOpen.value = false
 }
 
@@ -139,7 +136,6 @@ function onKey(event: KeyboardEvent) {
   if (event.key !== 'Escape') return
   searchOpen.value = false
   notesOpen.value = false
-  themeOpen.value = false
   companyOpen.value = false
 }
 
@@ -274,25 +270,7 @@ async function openNote(notice: Notice) {
           </AnimatePresence>
         </div>
         <div class="tools">
-          <div ref="themeRef" class="menu">
-            <button type="button" class="icon-btn" aria-label="Тема" @click="themeOpen = !themeOpen">
-              <i class="theme-dot"></i>
-            </button>
-            <AnimatePresence>
-              <motion.div
-                v-if="themeOpen"
-                class="pop glass theme-pop"
-                :initial="{ opacity: 0, y: -8 }"
-                :animate="{ opacity: 1, y: 0 }"
-                :exit="{ opacity: 0, y: -6 }"
-              >
-                <p class="label">Свет</p>
-                <button v-for="item in modes" :key="item.id" type="button" class="hit" :class="{ on: mode === item.id }" @click="applyTheme(item.id)">
-                  <b>{{ item.name }}</b>
-                </button>
-              </motion.div>
-            </AnimatePresence>
-          </div>
+          <ThemeToggle />
           <RouterLink to="/chat" class="icon-btn chat-link" aria-label="Чат">
             <Icon name="chat" />
             <b v-if="chatUnread" class="count">{{ chatUnread }}</b>
@@ -417,7 +395,6 @@ async function openNote(notice: Notice) {
   display: grid; place-items: center; position: relative;
 }
 .icon-btn svg, .rail-btn svg { width: 18px; height: 18px; flex: 0 0 auto; }
-.theme-dot { width: 14px; height: 14px; border-radius: 50%; display: block; background: var(--accent); }
 .dot { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: #ff4829; }
 .pop { position: absolute; top: calc(100% + 8px); z-index: 9; padding: 8px; min-width: 280px; border-radius: 20px; }
 .opaque {
@@ -429,7 +406,7 @@ async function openNote(notice: Notice) {
   -webkit-backdrop-filter: none;
 }
 .search .pop { left: 0; right: 0; }
-.notes, .theme-pop { right: 0; width: 340px; }
+.notes { right: 0; width: 340px; }
 .notes header, .hit { display: flex; gap: 8px; }
 .notes header { justify-content: space-between; align-items: center; padding: 6px 8px; }
 .link { border: 0; background: transparent; color: var(--accent); font-weight: 700; }
