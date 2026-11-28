@@ -36,6 +36,7 @@ export const crm = reactive({
   trackerRunning: false,
   trackerSeconds: 1 * 3600 + 24 * 60 + 8,
   openLeadId: null as string | null,
+  openTaskId: null as string | null,
   salesOpen: false,
   salesPeriod: 'month' as SalesPeriod,
 })
@@ -46,6 +47,14 @@ export function openLead(id: string): void {
 
 export function closeLead(): void {
   crm.openLeadId = null
+}
+
+export function openTask(id: string): void {
+  crm.openTaskId = id
+}
+
+export function closeTask(): void {
+  crm.openTaskId = null
 }
 
 export function openSales(): void {
@@ -62,7 +71,10 @@ export function setSalesPeriod(period: SalesPeriod): void {
 
 export function toggleTaskUrgent(id: string): void {
   const task = crm.tasks.find((item) => item.id === id)
-  if (task) task.urgent = !task.urgent
+  if (!task) return
+  const next = task.urgent ? 'medium' : 'urgent'
+  task.urgent = next === 'urgent'
+  task.priority = next
 }
 
 export function removeDeal(id: string): void {

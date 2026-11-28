@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import CloudBackground from './components/CloudBackground.vue'
 import Icon from './components/Icon.vue'
 import LeadCard from './components/LeadCard.vue'
+import TaskOverlay from './components/TaskOverlay.vue'
 import SalesStats from './components/SalesStats.vue'
 import { attentionItems, managerById, type Notice } from './data/mock'
 import { applyCompany, companies, companyId, currentCompany, type CompanyId } from './data/company'
@@ -288,6 +289,7 @@ async function openNote(notice: Notice) {
           </router-view>
         </main>
         <LeadCard />
+        <TaskOverlay />
         <SalesStats />
       </LayoutGroup>
 

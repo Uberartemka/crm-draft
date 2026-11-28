@@ -4,7 +4,8 @@ import { onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import Icon from '../components/Icon.vue'
 import { deals, managerById, taskColumns, type TaskKind, type TaskStatus } from '../data/mock'
-import { crm, openLead, toggleTaskUrgent } from '../data/store'
+import { crm, openLead, openTask, toggleTaskUrgent } from '../data/store'
+import { leadLayout } from '../leadLayout'
 import { tasksApi } from '../port/api'
 import { ensureLive, liveTasks, taskColumn } from '../port/live'
 import { isMockMode } from '../port/mode'
@@ -90,7 +91,7 @@ watch(
     <header class="page-head">
       <div>
         <h1>Задачи</h1>
-        <p class="note">Доска задач. Карточка открывает связанный лид.</p>
+        <p class="note">Доска задач. Карточка открывает задачу.</p>
       </div>
     </header>
     <div class="board">
@@ -100,14 +101,18 @@ watch(
           <span>{{ cards(column.id).length }}</span>
         </header>
         <div class="kanban-scroll" @scroll="markScrolling">
-          <article
+          <motion.article
             v-for="task in cards(column.id)"
             :key="task.id"
+            layout
+            :layout-id="crm.openTaskId === task.id ? undefined : `task-${task.id}`"
+            :crossfade="false"
+            :transition="leadLayout"
             class="task"
-            :class="{ on: crm.openLeadId === task.dealId }"
+            :class="{ on: crm.openTaskId === task.id }"
             tabindex="0"
-            @click="openLead(task.dealId)"
-            @keydown.enter.prevent="openLead(task.dealId)"
+            @click="openTask(task.id)"
+            @keydown.enter.prevent="openTask(task.id)"
           >
             <span class="kind"><Icon :name="kindIcon[task.kind]" /> {{ kindLabel[task.kind] }}</span>
             <span class="title">
@@ -126,7 +131,7 @@ watch(
               <span>до {{ task.due }}</span>
               <span>{{ managerById(task.managerId).name }}</span>
             </span>
-          </article>
+          </motion.article>
         </div>
       </section>
     </div>

@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { AppNotification, EmployeePlan, Lead, LeadComment, LeadContact, User, UserTask } from './types'
+import type { AppNotification, EmployeePlan, Lead, LeadComment, LeadContact, TaskDetail, User, UserTask } from './types'
 
 /** Повторяет src/api/auth.ts боевого фронта. */
 export const authApi = {
@@ -24,8 +24,28 @@ export const leadsApi = {
 }
 
 export const tasksApi = {
-  list: (params?: { status?: string }) => api.get<UserTask[]>('/api/tasks', { params }),
+  list: (params?: { status?: string; client_id?: number }) => api.get<UserTask[]>('/api/tasks', { params }),
+  create: (data: Partial<UserTask>) => api.post<UserTask>('/api/tasks', data),
   update: (id: number, data: Partial<UserTask>) => api.patch<UserTask>(`/api/tasks/${id}`, data),
+  remove: (id: number) => api.delete(`/api/tasks/${id}`),
+  detail: (id: number) => api.get<TaskDetail>(`/api/tasks/${id}/detail`),
+  addChecklist: (id: number, text: string, checklistId?: number) =>
+    api.post<{ id: number }>(`/api/tasks/${id}/checklist`, { text, checklist_id: checklistId ?? null }),
+  updateChecklist: (id: number, itemId: number, data: { is_done?: boolean; text?: string; checklist_id?: number; position?: number }) =>
+    api.patch(`/api/tasks/${id}/checklist/${itemId}`, data),
+  createChecklistGroup: (id: number, title: string) =>
+    api.post<{ id: number; title: string; items: [] }>(`/api/tasks/${id}/checklists`, { title }),
+  renameChecklistGroup: (id: number, checklistId: number, title: string) =>
+    api.patch(`/api/tasks/${id}/checklists/${checklistId}`, { title }),
+  deleteChecklistGroup: (id: number, checklistId: number) =>
+    api.delete(`/api/tasks/${id}/checklists/${checklistId}`),
+  deleteChecklist: (id: number, itemId: number) => api.delete(`/api/tasks/${id}/checklist/${itemId}`),
+  addComment: (id: number, content: string) => api.post(`/api/tasks/${id}/comments`, { content, file_id: null }),
+  addParticipant: (id: number, userId: number, role: 'accomplice' | 'watcher') =>
+    api.post(`/api/tasks/${id}/participants`, { user_id: userId, role }),
+  removeParticipant: (id: number, userId: number, role: 'accomplice' | 'watcher') =>
+    api.delete(`/api/tasks/${id}/participants/${userId}/${role}`),
+  setTime: (id: number, minutes: number) => api.put(`/api/tasks/${id}/time`, { minutes }),
 }
 
 export const notificationsApi = {

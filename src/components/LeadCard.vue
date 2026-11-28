@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { formatDay, leadNumber } from '../data/format'
 import { managerById, managerTone, managers, stages, type Deal, type ManagerId, type StageId } from '../data/mock'
-import { closeLead, crm, moveDeal, removeDeal, toggleTaskUrgent } from '../data/store'
+import { closeLead, crm, moveDeal, openTask, removeDeal, toggleTaskUrgent } from '../data/store'
 import { leadsApi } from '../port/api'
 import { isMockMode } from '../port/mode'
 import { leadLayout } from '../leadLayout'
@@ -611,7 +611,7 @@ const ships = computed(() => {
                   <h2>Задачи по лиду</h2>
                   <p v-if="leadTasks.length === 0" class="empty-box">По этому лиду задач пока нет.</p>
                   <ul v-else class="rows">
-                    <li v-for="task in leadTasks" :key="task.id">
+                    <li v-for="task in leadTasks" :key="task.id" class="task-row" @click="openTask(task.id)">
                       <b><span v-if="task.urgent" aria-hidden="true">🔥 </span>{{ task.title }}</b>
                       <button
                         type="button"
@@ -619,7 +619,7 @@ const ships = computed(() => {
                         :class="{ on: task.urgent }"
                         :title="task.urgent ? 'Снять срочность' : 'Срочная'"
                         :aria-label="task.urgent ? 'Снять срочность' : 'Срочная'"
-                        @click="toggleTaskUrgent(task.id)"
+                        @click.stop="toggleTaskUrgent(task.id)"
                       >🔥</button>
                       <span class="note">{{ managerById(task.managerId).name }} · до {{ task.due }}</span>
                     </li>
@@ -999,6 +999,7 @@ textarea { width: 100%; resize: vertical; }
 .add { margin-top: 10px; }
 .rows, .thread { list-style: none; margin: 0; padding: 0; }
 .rows li, .thread li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--hairline); }
+.task-row { cursor: pointer; }
 .rows li.file-row { justify-content: flex-start; }
 .row-actions button, .link { border: 0; background: transparent; color: var(--accent); font-weight: 700; }
 .split-line { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 14px 0; padding-top: 12px; border-top: 1px solid var(--hairline); }

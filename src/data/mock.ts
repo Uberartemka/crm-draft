@@ -87,6 +87,39 @@ export const deals: Deal[] = [
 
 export type TaskKind = 'call' | 'meet' | 'quote' | 'invoice'
 export type TaskStatus = 'todo' | 'doing' | 'late' | 'done'
+export type TaskPriority = 'low' | 'medium' | 'high' | 'urgent'
+export type ParticipantRole = 'accomplice' | 'watcher'
+
+export interface TaskCheckItem {
+  id: string
+  text: string
+  isDone: boolean
+  position: number
+}
+
+export interface TaskChecklistGroup {
+  id: string
+  title: string
+  items: TaskCheckItem[]
+}
+
+export interface TaskNote {
+  id: string
+  content: string
+  createdAt: string
+  authorName: string
+}
+
+export interface TaskPerson {
+  managerId: ManagerId
+  role: ParticipantRole
+}
+
+export interface TaskFile {
+  id: string
+  name: string
+  sizeBytes: number
+}
 
 export interface BoardTask {
   id: string
@@ -97,6 +130,16 @@ export interface BoardTask {
   due: string
   managerId: ManagerId
   urgent: boolean
+  description?: string
+  priority?: TaskPriority
+  createdAt?: string
+  creatorName?: string
+  timeSpentMinutes?: number
+  estimatedMinutes?: number | null
+  checklist?: TaskChecklistGroup[]
+  comments?: TaskNote[]
+  participants?: TaskPerson[]
+  attachments?: TaskFile[]
 }
 
 export const taskColumns: Array<{ id: TaskStatus; title: string }> = [
@@ -107,8 +150,30 @@ export const taskColumns: Array<{ id: TaskStatus; title: string }> = [
 ]
 
 export const boardTasks: BoardTask[] = [
-  { id: 't1', title: 'Подготовить КП на DEMO-6204', kind: 'quote', status: 'todo', dealId: 'L-2401', due: '02.12.2026', managerId: 'par', urgent: true },
-  { id: 't2', title: 'Повторить звонок после обеда', kind: 'call', status: 'late', dealId: 'L-2401', due: '27.11.2026', managerId: 'cha', urgent: true },
+  {
+    id: 't1', title: 'Подготовить КП на DEMO-6204', kind: 'quote', status: 'todo', dealId: 'L-2401', due: '02.12.2026 18:00', managerId: 'par', urgent: true,
+    description: 'Собрать учебное КП на DEMO-6204 2RS, 40 шт. Цена и срок — вымышленные.',
+    priority: 'urgent', createdAt: '2026-10-12T09:30', creatorName: 'Колядин', timeSpentMinutes: 90, estimatedMinutes: 240,
+    checklist: [{
+      id: 'g1', title: 'КП',
+      items: [
+        { id: 'i1', text: 'Сверить остаток DEMO-6204', isDone: true, position: 0 },
+        { id: 'i2', text: 'Согласовать цену с Париновым', isDone: false, position: 1 },
+      ],
+    }],
+    comments: [{ id: 'c1', content: 'Клиент ждёт файл до среды. @Паринов', createdAt: '2026-11-27T11:20', authorName: 'Колядин' }],
+    participants: [{ managerId: 'dun', role: 'accomplice' }],
+    attachments: [{ id: 'f1', name: 'DEMO-6204-черновик.pdf', sizeBytes: 184320 }],
+  },
+  {
+    id: 't2', title: 'Повторить звонок после обеда', kind: 'call', status: 'late', dealId: 'L-2401', due: '27.11.2026 15:00', managerId: 'cha', urgent: true,
+    description: 'Не дозвонились утром. Повторить после 15:00.',
+    priority: 'high', createdAt: '2026-11-26T09:00', creatorName: 'Колядин', timeSpentMinutes: 15, estimatedMinutes: 30,
+    checklist: [{ id: 'g2', title: 'Звонок', items: [{ id: 'i3', text: 'Уточнить, кто принимает решение', isDone: false, position: 0 }] }],
+    comments: [],
+    participants: [{ managerId: 'kol', role: 'watcher' }],
+    attachments: [],
+  },
   { id: 't3', title: 'Выставить счёт на DEMO-6204, 40 шт', kind: 'invoice', status: 'doing', dealId: 'L-2401', due: '28.11.2026', managerId: 'kol', urgent: false },
   { id: 't4', title: 'Сверить ячейку B-14', kind: 'call', status: 'todo', dealId: 'L-2402', due: '01.12.2026', managerId: 'dun' , urgent: false },
   { id: 't5', title: 'Подготовить КП до понедельника', kind: 'quote', status: 'doing', dealId: 'L-2403', due: '01.12.2026', managerId: 'par' , urgent: false },
@@ -118,7 +183,12 @@ export const boardTasks: BoardTask[] = [
   { id: 't9', title: 'Отложить счёт до 4 декабря', kind: 'invoice', status: 'todo', dealId: 'L-2426', due: '04.12.2026', managerId: 'kol' , urgent: false },
   { id: 't10', title: 'Ждать правки в КП', kind: 'quote', status: 'doing', dealId: 'L-2414', due: '03.12.2026', managerId: 'cha' , urgent: false },
   { id: 't11', title: 'Дождаться подписи на договоре', kind: 'invoice', status: 'doing', dealId: 'L-2409', due: '05.12.2026', managerId: 'kol' , urgent: false },
-  { id: 't12', title: 'Отправить счёт повторно', kind: 'invoice', status: 'late', dealId: 'L-2410', due: '25.11.2026', managerId: 'dun', urgent: true },
+  {
+    id: 't12', title: 'Отправить счёт повторно', kind: 'invoice', status: 'late', dealId: 'L-2410', due: '25.11.2026 12:00', managerId: 'dun', urgent: true,
+    description: 'Первое письмо ушло в учебный ящик.',
+    priority: 'urgent', createdAt: '2026-11-20T14:00', creatorName: 'Дунаев', timeSpentMinutes: 20, estimatedMinutes: 40,
+    checklist: [], comments: [], participants: [], attachments: [],
+  },
   { id: 't13', title: 'Закрыть дополнительные отгрузки', kind: 'call', status: 'done', dealId: 'L-2411', due: '24.11.2026', managerId: 'par' , urgent: false },
   { id: 't14', title: 'Подтвердить получение', kind: 'call', status: 'done', dealId: 'L-2412', due: '22.11.2026', managerId: 'cha' , urgent: false },
   { id: 't15', title: 'Первый звонок в понедельник', kind: 'call', status: 'todo', dealId: 'L-2413', due: '01.12.2026', managerId: 'kol' , urgent: false },
