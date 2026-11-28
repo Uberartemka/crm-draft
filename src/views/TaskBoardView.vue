@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { motion } from 'motion-v'
-import { watch } from 'vue'
+import { onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import Icon from '../components/Icon.vue'
 import { deals, managerById, taskColumns, type TaskKind, type TaskStatus } from '../data/mock'
 import { crm, openLead, toggleTaskUrgent } from '../data/store'
+import { tasksApi } from '../port/api'
+import { ensureLive, liveTasks, taskColumn } from '../port/live'
+import { isMockMode } from '../port/mode'
 import { markScrolling } from '../kanbanScroll'
 
 const route = useRoute()
@@ -21,12 +24,47 @@ const kindLabel: Record<TaskKind, string> = {
   invoice: 'Счёт',
 }
 
+const mock = isMockMode()
+
 function cards(status: TaskStatus) {
+  if (!mock) {
+    return liveTasks.value
+      .filter((task) => taskColumn(task) === status)
+      .map((task) => ({
+        id: `live-${task.id}`,
+        liveId: task.id,
+        title: task.title,
+        kind: 'call' as TaskKind,
+        status,
+        dealId: '',
+        due: (task.due_date || '').slice(0, 10),
+        managerId: 'kol' as const,
+        urgent: task.priority === 'urgent',
+        companyName: task.assignee_name || (task.client_id ? `клиент #${task.client_id}` : 'без клиента'),
+      }))
+      .sort((a, b) => Number(b.urgent) - Number(a.urgent))
+  }
   return crm.tasks
     .filter((task) => task.status === status)
     .slice()
     .sort((a, b) => Number(b.urgent) - Number(a.urgent))
+    .map((task) => ({ ...task, liveId: 0, companyName: '' }))
 }
+
+function onFire(task: { id: string; liveId: number; urgent: boolean }) {
+  if (!mock && task.liveId) {
+    const next = task.urgent ? 'medium' : 'urgent'
+    const row = liveTasks.value.find((item) => item.id === task.liveId)
+    if (row) row.priority = next
+    void tasksApi.update(task.liveId, { priority: next })
+    return
+  }
+  toggleTaskUrgent(task.id)
+}
+
+onMounted(() => {
+  if (!mock) void ensureLive()
+})
 
 function company(dealId: string): string {
   return deals.find((deal) => deal.id === dealId)?.company ?? dealId
@@ -80,10 +118,10 @@ watch(
                 :class="{ on: task.urgent }"
                 :title="task.urgent ? 'Снять срочность' : 'Срочная'"
                 :aria-label="task.urgent ? 'Снять срочность' : 'Срочная'"
-                @click.stop="toggleTaskUrgent(task.id)"
+                @click.stop="onFire(task)"
               >🔥</button>
             </span>
-            <span class="meta">{{ company(task.dealId) }}</span>
+            <span class="meta">{{ task.companyName || company(task.dealId) }}</span>
             <span class="row">
               <span>до {{ task.due }}</span>
               <span>{{ managerById(task.managerId).name }}</span>

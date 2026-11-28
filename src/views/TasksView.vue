@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { motion } from 'motion-v'
-import { ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { formatRub } from '../data/format'
 import { managerById, stages, type StageId } from '../data/mock'
 import { crm, moveDeal, openLead } from '../data/store'
+import { isMockMode } from '../port/mode'
+import { ensureLive, liveLeadColumns, liveLeads, moveLiveLead } from '../port/live'
 import { markScrolling } from '../kanbanScroll'
 import { leadLayout } from '../leadLayout'
 
@@ -13,9 +15,20 @@ const board = ref<HTMLElement | null>(null)
 const hover = ref<StageId | null>(null)
 let skipClick = false
 
-function cards(stage: StageId) {
+const mock = isMockMode()
+const columns = computed(() => (mock ? stages.map((item) => ({ id: item.id, title: item.title })) : liveLeadColumns))
+
+function cards(stage: string) {
   return crm.deals.filter((deal) => deal.stage === stage)
 }
+
+function liveCards(status: string) {
+  return liveLeads.value.filter((lead) => lead.status === status)
+}
+
+onMounted(() => {
+  if (!mock) void ensureLive()
+})
 
 interface DragInfo {
   point: { x: number; y: number }
@@ -60,6 +73,11 @@ function onDragEnd(id: string, info: DragInfo) {
     return
   }
   skipClick = true
+  if (!mock) {
+    const target = stageAt(info.point.x, info.point.y, id)
+    if (target) void moveLiveLead(id, target.stage)
+    return
+  }
   const target = stageAt(info.point.x, info.point.y, id)
   if (!target) return
   moveDeal(id, target.stage, target.beforeId === id ? null : target.beforeId)
@@ -98,7 +116,7 @@ watch(
     </header>
     <div ref="board" class="board">
       <section
-        v-for="stage in stages"
+        v-for="stage in columns"
         :key="stage.id"
         class="col glass kanban-col"
         :class="{ hot: hover === stage.id }"
@@ -106,9 +124,25 @@ watch(
       >
         <header>
           <h2>{{ stage.title }}</h2>
-          <span>{{ cards(stage.id).length }}</span>
+          <span>{{ mock ? cards(stage.id).length : liveCards(stage.id).length }}</span>
         </header>
         <div class="kanban-scroll" @scroll="markScrolling">
+        <template v-if="!mock">
+          <button
+            v-for="lead in liveCards(stage.id)"
+            :key="lead.id"
+            type="button"
+            class="deal live"
+            @click="openLead(String(lead.id))"
+          >
+            <span class="id">#{{ lead.id }}</span>
+            <b>{{ lead.name }}</b>
+            <span class="meta">{{ lead.assigned_name || 'не назначен' }}</span>
+            <span class="meta">{{ lead.city || lead.region || lead.status }}</span>
+          </button>
+          <p v-if="liveCards(stage.id).length === 0" class="meta">Пусто</p>
+        </template>
+        <template v-else>
         <motion.article
           v-for="deal in cards(stage.id)"
           :key="deal.id"
@@ -134,6 +168,7 @@ watch(
           <span class="sum">{{ formatRub(deal.sum) }}</span>
           <span class="ship" :class="{ on: deal.shipmentsPlus > 0 }">Отгрузка +{{ deal.shipmentsPlus }}</span>
         </motion.article>
+        </template>
         </div>
       </section>
     </div>
@@ -195,6 +230,7 @@ watch(
   will-change: transform;
 }
 .deal:active { cursor: grabbing; }
+.deal.live { cursor: pointer; width: 100%; text-align: left; color: inherit; }
 .id, .meta { color: var(--muted); font-size: 12px; }
 .sum { font-weight: 700; }
 .ship {

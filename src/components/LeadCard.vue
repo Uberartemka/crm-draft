@@ -5,6 +5,8 @@ import { useRouter } from 'vue-router'
 import { formatDay, leadNumber } from '../data/format'
 import { managerById, managerTone, managers, stages, type Deal, type ManagerId, type StageId } from '../data/mock'
 import { closeLead, crm, moveDeal, removeDeal, toggleTaskUrgent } from '../data/store'
+import { leadsApi } from '../port/api'
+import { isMockMode } from '../port/mode'
 import { leadLayout } from '../leadLayout'
 import Icon from './Icon.vue'
 import MonthCalendar from './MonthCalendar.vue'
@@ -127,6 +129,10 @@ function titleOf(id: string): string {
 }
 
 function seed(current: Deal) {
+  if (!isMockMode() && /^\d+$/.test(current.id)) {
+    void seedLive(Number(current.id))
+    return
+  }
   section.value = 'main'
   working.value = current.company.replace(/^ООО |^АО |^ЗАО |^ИП /g, '').replace(/[«»]/g, '')
   official.value = current.company
@@ -240,6 +246,39 @@ onBeforeUnmount(() => {
   window.clearTimeout(holdTimer)
   window.removeEventListener('keydown', onKey)
 })
+
+async function seedLive(id: number) {
+  section.value = 'main'
+  const { data } = await leadsApi.get(id)
+  working.value = data.name
+  official.value = data.legal_name || data.name
+  need.value = data.need_description || ''
+  city.value = data.city || ''
+  region.value = data.region || ''
+  if (data.holding) holding.value = data.holding
+  inn.value = data.inn || ''
+  kpp.value = data.kpp || ''
+  const [contactsRes, commentsRes, filesRes] = await Promise.all([
+    leadsApi.listContacts(id),
+    leadsApi.listComments(id),
+    leadsApi.listAttachments(id),
+  ])
+  contacts.value = contactsRes.data.map((item) => ({
+    id: String(item.id),
+    name: item.name,
+    role: item.position,
+    phone: item.phone,
+    email: '',
+  }))
+  comments.value = commentsRes.data.map((item) => ({
+    id: String(item.id),
+    author: item.author_name || '',
+    initials: (item.author_name || '?').slice(0, 2),
+    at: item.created_at || '',
+    text: item.content,
+  }))
+  files.value = filesRes.data.map((item) => item.original_name)
+}
 
 function addContact() {
   contacts.value.push({ id: `c-${Date.now()}`, name: 'Новый контакт', role: 'Снабжение', phone: '+7 (900) 000-00-00', email: '' })

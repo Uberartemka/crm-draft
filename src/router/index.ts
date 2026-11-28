@@ -1,8 +1,11 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { isMockMode } from '../port/mode'
+import { fetchMe, isSignedIn, session } from '../port/session'
 import AccountView from '../views/AccountView.vue'
 import AnalysisView from '../views/AnalysisView.vue'
 import CalendarView from '../views/CalendarView.vue'
 import HomeView from '../views/HomeView.vue'
+import LoginView from '../views/LoginView.vue'
 import TaskBoardView from '../views/TaskBoardView.vue'
 import TasksView from '../views/TasksView.vue'
 
@@ -12,6 +15,7 @@ export const router = createRouter({
     return { top: 0 }
   },
   routes: [
+    { path: '/login', component: LoginView, meta: { title: 'Вход', public: true } },
     { path: '/', component: HomeView, meta: { title: 'Главная' } },
     { path: '/leads', component: TasksView, meta: { title: 'Лиды' } },
     { path: '/tasks', component: TaskBoardView, meta: { title: 'Задачи' } },
@@ -25,5 +29,14 @@ export const router = createRouter({
 declare module 'vue-router' {
   interface RouteMeta {
     title: string
+    public?: boolean
   }
 }
+
+router.beforeEach(async (to) => {
+  if (isMockMode()) return true
+  if (!session.ready) await fetchMe()
+  if (to.meta.public) return isSignedIn() ? '/' : true
+  if (!isSignedIn()) return { path: '/login', query: { next: to.fullPath } }
+  return true
+})

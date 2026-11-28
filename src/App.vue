@@ -8,6 +8,8 @@ import LeadCard from './components/LeadCard.vue'
 import SalesStats from './components/SalesStats.vue'
 import { attentionItems, managerById, type Notice } from './data/mock'
 import { closeSales, crm, markAllRead, markRead, noticeVisible } from './data/store'
+import { isMockMode } from './port/mode'
+import { refreshNotices } from './port/live'
 import { accent, accents, applyTheme, mode, modes } from './theme'
 
 const route = useRoute()
@@ -75,6 +77,20 @@ function onKey(event: KeyboardEvent) {
 onMounted(() => {
   document.addEventListener('click', onDocClick)
   window.addEventListener('keydown', onKey)
+  if (!isMockMode()) {
+    void refreshNotices().then((rows) => {
+      crm.notices = rows.map((item) => ({
+        id: item.id,
+        kind: 'lead',
+        title: item.title,
+        text: item.text,
+        time: '',
+        group: 'today',
+        read: item.read,
+        to: item.to,
+      }))
+    }).catch(() => undefined)
+  }
 })
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocClick)
@@ -97,7 +113,8 @@ async function openNote(notice: Notice) {
 
 <template>
   <MotionConfig reduced-motion="user">
-    <div class="app">
+    <router-view v-if="route.path === '/login'" />
+    <div v-else class="app">
       <CloudBackground />
       <header class="top glass">
         <RouterLink to="/" class="brand">
