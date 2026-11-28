@@ -23,9 +23,9 @@ const rows = computed(() => {
 })
 
 const cards = computed(() => [
-  { key: 'leads', label: 'Всего лидов', value: snap.value.leads, trend: snap.value.trends.leads, solid: true, to: '/tasks' },
-  { key: 'working', label: 'В работе', value: snap.value.working, trend: snap.value.trends.working, solid: false, to: '/tasks' },
-  { key: 'closed', label: 'Закрыто', value: snap.value.closed, trend: snap.value.trends.closed, solid: false, to: '/tasks' },
+  { key: 'leads', label: 'Всего лидов', value: snap.value.leads, trend: snap.value.trends.leads, solid: true, to: '/leads' },
+  { key: 'working', label: 'В работе', value: snap.value.working, trend: snap.value.trends.working, solid: false, to: '/leads' },
+  { key: 'closed', label: 'Закрыто', value: snap.value.closed, trend: snap.value.trends.closed, solid: false, to: '/leads' },
   { key: 'waiting', label: 'Ожидают', value: snap.value.waiting, trend: snap.value.trends.waiting, solid: false, to: '/calendar' },
 ])
 

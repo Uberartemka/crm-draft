@@ -24,7 +24,6 @@ const themeRef = ref<HTMLElement | null>(null)
 const nav = [
   { to: '/', name: 'Главная', icon: 'home' as const },
   { to: '/leads', name: 'Лиды', icon: 'leads' as const },
-  { to: '/tasks', name: 'Задачи', icon: 'tasks' as const },
   { to: '/calendar', name: 'Календарь', icon: 'cal' as const },
   { to: '/analysis', name: 'Анализ', icon: 'chart' as const },
   { to: '/account', name: 'Кабинет', icon: 'user' as const },
@@ -208,7 +207,7 @@ async function openNote(notice: Notice) {
       <nav class="rail glass" aria-label="Разделы">
         <RouterLink v-for="item in nav" :key="item.to" :to="item.to" class="rail-btn" exact-active-class="on" :aria-label="item.name">
           <Icon :name="item.icon" />
-          <span v-if="item.to === '/tasks'" class="badge">{{ openDeals }}</span>
+          <span v-if="item.to === '/leads'" class="badge">{{ openDeals }}</span>
         </RouterLink>
       </nav>
 
@@ -228,7 +227,7 @@ async function openNote(notice: Notice) {
         <RouterLink v-for="item in nav" :key="item.to" :to="item.to" class="dock-btn" exact-active-class="on">
           <Icon :name="item.icon" />
           <span>{{ item.name }}</span>
-          <i v-if="item.to === '/tasks'">{{ openDeals }}</i>
+          <i v-if="item.to === '/leads'">{{ openDeals }}</i>
         </RouterLink>
       </nav>
     </div>

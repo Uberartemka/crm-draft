@@ -10,6 +10,7 @@ import { leadLayout } from '../leadLayout'
 const route = useRoute()
 const board = ref<HTMLElement | null>(null)
 const hover = ref<StageId | null>(null)
+let skipClick = false
 
 function cards(stage: StageId) {
   return crm.deals.filter((deal) => deal.stage === stage)
@@ -57,9 +58,18 @@ function onDragEnd(id: string, info: DragInfo) {
     openLead(id)
     return
   }
+  skipClick = true
   const target = stageAt(info.point.x, info.point.y, id)
   if (!target) return
   moveDeal(id, target.stage, target.beforeId === id ? null : target.beforeId)
+}
+
+function onCardClick(id: string) {
+  if (skipClick) {
+    skipClick = false
+    return
+  }
+  openLead(id)
 }
 
 watch(
@@ -81,7 +91,7 @@ watch(
   >
     <header class="page-head">
       <div>
-        <h1>Задачи</h1>
+        <h1>Лиды</h1>
         <p class="note">Доска сделок по воронке. Карточку можно перетащить между колонками.</p>
       </div>
     </header>
@@ -114,6 +124,7 @@ watch(
           :data-deal-id="deal.id"
           :on-drag="dragMove(deal.id)"
           :on-drag-end="dragStop(deal.id)"
+          @click="onCardClick(deal.id)"
         >
           <span class="id">{{ deal.id }}</span>
           <b>{{ deal.company }}</b>

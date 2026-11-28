@@ -268,11 +268,11 @@ export interface Notice {
 }
 
 export const notices: Notice[] = [
-  { id: 'n1', kind: 'lead', title: 'Новый лид', text: 'ООО «Песочный Мок» просит сальники. Карточка учебная.', time: '12 мин', group: 'today', read: false, to: '/tasks?deal=L-2412' },
+  { id: 'n1', kind: 'lead', title: 'Новый лид', text: 'ООО «Песочный Мок» просит сальники. Карточка учебная.', time: '12 мин', group: 'today', read: false, to: '/leads?deal=L-2412' },
   { id: 'n2', kind: 'missed', title: 'Пропущенный звонок', text: 'Tele2 · +7 900 000-30-02, ИП «Образец Деталь».', time: '34 мин', group: 'today', read: false, to: '/analysis' },
-  { id: 'n3', kind: 'task', title: 'Задача на сегодня', text: 'Выставить счёт на DEMO-6204, 40 шт.', time: 'час назад', group: 'today', read: false, to: '/tasks?deal=L-2401' },
+  { id: 'n3', kind: 'task', title: 'Задача на сегодня', text: 'Выставить счёт на DEMO-6204, 40 шт.', time: 'час назад', group: 'today', read: false, to: '/leads?deal=L-2401' },
   { id: 'n4', kind: 'analysis', title: 'Разбор готов', text: 'Звонок в «Нереальный Конвейер», оценка 5,5. Есть риск.', time: 'вчера', group: 'earlier', read: false, to: '/analysis' },
-  { id: 'n5', kind: 'lead', title: 'Лид без движения', text: 'АО «Выдуманный Вал» всё ещё на этапе «Звонок».', time: 'вчера', group: 'earlier', read: true, to: '/tasks?deal=L-2402' },
+  { id: 'n5', kind: 'lead', title: 'Лид без движения', text: 'АО «Выдуманный Вал» всё ещё на этапе «Звонок».', time: 'вчера', group: 'earlier', read: true, to: '/leads?deal=L-2402' },
 ]
 
 export interface AttentionItem {
@@ -288,7 +288,7 @@ export function attentionItems(openCallDeals: Array<{ id: string; company: strin
     else if (call.score > 0 && call.score < 6.5) items.push({ title: `Слабый разбор · ${call.company}`, meta: `оценка ${call.score}`, to: '/analysis' })
   }
   for (const deal of openCallDeals) {
-    items.push({ title: deal.company, meta: 'нужен звонок', to: `/tasks?deal=${deal.id}` })
+    items.push({ title: deal.company, meta: 'нужен звонок', to: `/leads?deal=${deal.id}` })
   }
   items.push({ title: 'Звонок в 15:40 · Мок-Подшипник Север', meta: 'календарь', to: '/calendar' })
   return items
