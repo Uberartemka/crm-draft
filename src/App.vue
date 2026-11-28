@@ -28,7 +28,6 @@ const searchRef = ref<HTMLElement | null>(null)
 const bellRef = ref<HTMLElement | null>(null)
 const themeRef = ref<HTMLElement | null>(null)
 const companyRef = ref<HTMLElement | null>(null)
-const dockCompanyRef = ref<HTMLElement | null>(null)
 const companyOpen = ref(false)
 
 const nav = [
@@ -73,8 +72,7 @@ function onDocClick(event: MouseEvent) {
   if (searchRef.value && !searchRef.value.contains(target)) searchOpen.value = false
   if (bellRef.value && !bellRef.value.contains(target)) notesOpen.value = false
   if (themeRef.value && !themeRef.value.contains(target)) themeOpen.value = false
-  const inCompany = (companyRef.value && companyRef.value.contains(target)) || (dockCompanyRef.value && dockCompanyRef.value.contains(target))
-  if (!inCompany) companyOpen.value = false
+  if (companyRef.value && !companyRef.value.contains(target)) companyOpen.value = false
 }
 
 function onKey(event: KeyboardEvent) {
@@ -138,16 +136,13 @@ async function openNote(notice: Notice) {
     <div v-else class="app">
       <CloudBackground />
       <header class="top glass">
-        <RouterLink to="/" class="brand">
-          <span class="mark">КС</span>
-          <span>
-            <strong>Компонент Сервис</strong>
-            <small>внутренняя CRM</small>
-          </span>
-        </RouterLink>
-        <div ref="companyRef" class="company menu">
-          <button type="button" class="company-btn" aria-haspopup="listbox" :aria-expanded="companyOpen" @click="companyOpen = !companyOpen">
-            <span>{{ currentCompany.name }}</span>
+        <div ref="companyRef" class="brand menu">
+          <button type="button" class="brand-btn" aria-haspopup="listbox" :aria-expanded="companyOpen" @click="companyOpen = !companyOpen">
+            <span class="mark">КС</span>
+            <span class="brand-text">
+              <strong>{{ currentCompany.name }}</strong>
+              <small>внутренний CRM</small>
+            </span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
           </button>
           <AnimatePresence>
@@ -297,36 +292,6 @@ async function openNote(notice: Notice) {
       </LayoutGroup>
 
       <nav class="dock glass" aria-label="Переключение видов">
-        <div ref="dockCompanyRef" class="dock-company menu">
-          <button type="button" class="dock-btn" :aria-expanded="companyOpen" @click="companyOpen = !companyOpen">
-            {{ currentCompany.name }}
-          </button>
-          <AnimatePresence>
-            <motion.div
-              v-if="companyOpen"
-              class="pop opaque dock-pop"
-              role="listbox"
-              aria-label="Компания"
-              :initial="{ opacity: 0, y: 8 }"
-              :animate="{ opacity: 1, y: 0 }"
-              :exit="{ opacity: 0, y: 6 }"
-            >
-              <button
-                v-for="item in companies"
-                :key="item.id"
-                type="button"
-                class="hit company-hit"
-                role="option"
-                :aria-selected="item.id === companyId"
-                :class="{ on: item.id === companyId }"
-                @click="chooseCompany(item.id)"
-              >
-                <span class="check">{{ item.id === companyId ? '✓' : '' }}</span>
-                <b>{{ item.name }}</b>
-              </button>
-            </motion.div>
-          </AnimatePresence>
-        </div>
         <RouterLink v-for="item in nav" :key="item.to" :to="item.to" class="dock-btn" exact-active-class="on">
           <Icon :name="item.icon" />
           <span>{{ item.name }}</span>
@@ -353,9 +318,30 @@ async function openNote(notice: Notice) {
   border-radius: 999px;
 }
 .brand, .user { display: flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; }
-.brand strong, .brand small, .user strong, .user small { display: block; }
-.brand small, .user small { color: var(--muted); font-size: 12px; }
-.brand strong, .user strong { font-weight: 700; font-size: 14px; }
+.user strong, .user small { display: block; }
+.user small { color: var(--muted); font-size: 12px; }
+.user strong { font-weight: 700; font-size: 14px; }
+.brand-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 280px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  text-align: left;
+}
+.brand-text { display: flex; flex-direction: column; min-width: 0; }
+.brand-text strong {
+  font-weight: 700;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.brand-text small { color: var(--muted); font-size: 12px; }
+.brand-btn svg { width: 16px; height: 16px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .mark, .ava {
   width: 36px; height: 36px; border-radius: 50%;
   display: grid; place-items: center; font-weight: 800; font-size: 13px;
@@ -463,29 +449,11 @@ async function openNote(notice: Notice) {
 }
 .dock-btn { width: auto; height: auto; grid-auto-flow: column; gap: 6px; padding: 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 650; flex: 0 0 auto; }
 .dock-btn i { position: static; }
-.company-btn, .dock-company .dock-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 240px;
-  border: 0;
-  background: var(--field);
-  color: inherit;
-  border-radius: 999px;
-  padding: 8px 12px;
-  font-weight: 650;
-}
-.company-btn span, .dock-company .dock-btn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.company-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .company-pop { left: 0; min-width: 260px; }
 .company-hit { flex-direction: row; align-items: center; }
 .check { width: 16px; color: var(--accent); font-weight: 800; }
 .sign-out { padding: 0 4px; }
-.dock-company { display: none; position: relative; }
-.dock-pop { right: 0; bottom: calc(100% + 8px); top: auto; width: 260px; }
 @media (max-width: 900px) {
-  .company { display: none; }
-  .dock-company { display: block; }
-  .brand strong, .brand small { display: none; }
+  .brand-btn { max-width: 46vw; }
 }
 </style>
