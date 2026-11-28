@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { motion } from 'motion-v'
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 import CountUp from '../components/CountUp.vue'
 import { formatRub, formatScore } from '../data/format'
 import { calls, managerTone, profile } from '../data/mock'
 import { crm, noticeVisible, setSetting, type Settings } from '../data/store'
-import { session } from '../port/session'
+import { logout, session } from '../port/session'
 import { accent, accents, applyTheme, mode, modes } from '../theme'
 
 const mine = computed(() => crm.deals.filter((deal) => deal.managerId === profile.id))
@@ -16,6 +17,12 @@ const avg = computed(() => {
   return myCalls.value.reduce((sum, call) => sum + call.score, 0) / myCalls.value.length
 })
 const unread = computed(() => crm.notices.filter((item) => noticeVisible(item) && !item.read).length)
+const router = useRouter()
+
+async function signOut() {
+  await logout()
+  await router.push('/login')
+}
 
 const toggles: Array<{ key: keyof Settings; label: string; hint: string }> = [
   { key: 'lead', label: 'Новые лиды', hint: 'показывать в колокольчике' },
@@ -48,6 +55,7 @@ const toggles: Array<{ key: keyof Settings; label: string; hint: string }> = [
           <p>{{ session.demo ? 'демо' : profile.role }}</p>
           <p class="note">{{ session.demo ? (session.demoEmail || 'без почты') : profile.email }} · {{ profile.phone }}</p>
         </div>
+        <button type="button" class="leave" @click="signOut">Выйти</button>
       </section>
       <div class="stats">
         <article class="glass kpi"><p>Мои сделки</p><b><CountUp :value="mine.length" /></b></article>
@@ -144,6 +152,17 @@ const toggles: Array<{ key: keyof Settings; label: string; hint: string }> = [
 .split { grid-template-columns: 1fr 1fr; margin-bottom: 14px; }
 .profile, .panel, .kpi { padding: 16px; border-radius: 26px; }
 .profile { display: flex; gap: 14px; align-items: center; }
+.leave {
+  margin-left: auto;
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--field) 82%, transparent);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 10px 18px;
+  font-weight: 700;
+  backdrop-filter: blur(10px);
+}
 .ava { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 20px; }
 h2 { font-weight: 700; }
 .kpi p { color: var(--muted); font-size: 13px; }
@@ -169,5 +188,9 @@ small { color: var(--muted); }
 .toggles b, .toggles small { display: block; }
 @media (max-width: 1100px) {
   .top, .split, .stats { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 720px) {
+  .profile { flex-wrap: wrap; }
+  .leave { margin-left: 0; }
 }
 </style>

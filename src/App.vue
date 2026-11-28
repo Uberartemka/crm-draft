@@ -13,7 +13,7 @@ import { applyCompany, companies, companyId, currentCompany, type CompanyId } fr
 import { closeSales, crm, markAllRead, markRead, noticeVisible } from './data/store'
 import { isMockMode } from './port/mode'
 import { refreshNotices } from './port/live'
-import { logout, session } from './port/session'
+import { session } from './port/session'
 import { accent, accents, applyTheme, mode, modes } from './theme'
 
 const route = useRoute()
@@ -120,11 +120,6 @@ async function go(to: string) {
 function chooseCompany(id: CompanyId) {
   applyCompany(id)
   companyOpen.value = false
-}
-
-async function signOut() {
-  await logout()
-  await router.push('/login')
 }
 
 async function openNote(notice: Notice) {
@@ -271,7 +266,6 @@ async function openNote(notice: Notice) {
               <small>{{ profileRole }}</small>
             </span>
           </RouterLink>
-          <button type="button" class="link sign-out" @click="signOut">Выйти</button>
         </div>
       </header>
 
@@ -461,7 +455,6 @@ async function openNote(notice: Notice) {
 .company-pop { left: 0; min-width: 260px; }
 .company-hit { flex-direction: row; align-items: center; }
 .check { width: 16px; color: var(--accent); font-weight: 800; }
-.sign-out { padding: 0 4px; }
 @media (max-width: 900px) {
   .brand-btn { max-width: 46vw; }
 }
