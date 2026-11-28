@@ -38,7 +38,7 @@ const people = ['Не назначен', ...managers.map((person) => person.name
 const section = ref<SectionId>('main')
 const working = ref('')
 const official = ref('')
-const owner = ref('Паринов')
+const owner = ref('Никитин')
 const coowners = ref<ManagerId[]>([])
 const coOpen = ref(false)
 const coFocus = ref(0)
@@ -159,7 +159,7 @@ function seed(current: Deal) {
   section.value = 'main'
   working.value = current.company.replace(/^ООО |^АО |^ЗАО |^ИП /g, '').replace(/[«»]/g, '')
   official.value = current.company
-  owner.value = current.id === 'L-2401' ? 'Паринов' : managerById(current.managerId).name
+  owner.value = current.id === 'L-2401' ? 'Никитин' : managerById(current.managerId).name
   coowners.value = [...current.coExecutorIds]
   coOpen.value = false
   extraContacts.value = 'бухгалтерия, учебный добавочный 214'
@@ -170,7 +170,7 @@ function seed(current: Deal) {
   holding.value = 'ЭКОНИВА'
   contacts.value = [
     { id: 'c1', name: 'Без имени', role: '', phone: '+7 (800) 250-10-36', email: '' },
-    { id: 'c2', name: 'Андрей Викторович', role: 'Закупщик', phone: '+7 (900) 111-20-36', email: 'andrey@demo.crm' },
+    { id: 'c2', name: 'Елена Волкова', role: 'Закупщик', phone: '+7 (900) 111-20-36', email: 'e.volkova@example.ru' },
   ]
   inn.value = current.id === 'L-2401' ? '9900000802' : '9900001042'
   kpp.value = '990001001'
@@ -179,16 +179,16 @@ function seed(current: Deal) {
   delivery.value = 'Доставка'
   contractOn.value = current.stage === 'invoice' || current.stage === 'ship'
   calls.value = [
-    { id: 'j1', when: '24.11.2026 11:20', type: 'Исходящий', who: 'Денис Паринов', about: 'Первый выход на снабжение, запросили спецификацию.', listen: false },
-    { id: 'j2', when: '25.11.2026 16:05', type: 'Входящий', who: 'Денис Паринов', about: 'Уточнили количество DEMO-6204.', listen: false },
-    { id: 'j3', when: '26.11.2026 10:40', type: 'Исходящий', who: 'Денис Паринов', about: 'клиент попросил перезвонить в четверг...', listen: true },
-    { id: 'j4', when: '27.11.2026 15:15', type: 'Исходящий', who: 'Денис Паринов', about: 'Зафиксировали следующий шаг по карточке.', listen: false },
+    { id: 'j1', when: '24.11.2026 11:20', type: 'Исходящий', who: 'Сергей Никитин', about: 'Первый выход на снабжение, запросили спецификацию.', listen: false },
+    { id: 'j2', when: '25.11.2026 16:05', type: 'Входящий', who: 'Сергей Никитин', about: 'Уточнили количество DEMO-6204.', listen: false },
+    { id: 'j3', when: '26.11.2026 10:40', type: 'Исходящий', who: 'Сергей Никитин', about: 'клиент попросил перезвонить в четверг...', listen: true },
+    { id: 'j4', when: '27.11.2026 15:15', type: 'Исходящий', who: 'Сергей Никитин', about: 'Зафиксировали следующий шаг по карточке.', listen: false },
   ]
   comments.value = [
-    { id: 'm1', author: 'Мария Часовских', initials: 'МЧ', at: '17.11.2026, 09:12', text: 'телефон недоступен, оставила заявку на повторный дозвон.' },
-    { id: 'm2', author: 'Денис Паринов', initials: 'ДП', at: '24.11.2026, 11:40', text: 'Дозвонился. Просит цену на учебную партию до конца недели.' },
-    { id: 'm3', author: 'Денис Паринов', initials: 'ДП', at: '26.11.2026, 18:02', text: 'Снабжение не торопит, КП смотрят внутри.' },
-    { id: 'm4', author: 'Денис Паринов', initials: 'ДП', at: '27.11.2026, 16:20', text: 'встреча 4 декабря в 10 утра' },
+    { id: 'm1', author: 'Ольга Морозова', initials: 'ОМ', at: '17.11.2026, 09:12', text: 'телефон недоступен, оставила заявку на повторный дозвон.' },
+    { id: 'm2', author: 'Сергей Никитин', initials: 'СН', at: '24.11.2026, 11:40', text: 'Дозвонился. Просит цену на учебную партию до конца недели.' },
+    { id: 'm3', author: 'Сергей Никитин', initials: 'СН', at: '26.11.2026, 18:02', text: 'Снабжение не торопит, КП смотрят внутри.' },
+    { id: 'm4', author: 'Сергей Никитин', initials: 'СН', at: '27.11.2026, 16:20', text: 'встреча 4 декабря в 10 утра' },
   ]
   files.value = ['спецификация-demo-6204.pdf', 'счёт-учебный.xlsx']
   portalLink.value = ''
@@ -329,7 +329,7 @@ function addTask(title?: string) {
 function sendComment() {
   const text = commentDraft.value.trim()
   if (!text) return
-  comments.value.push({ id: `m-${Date.now()}`, author: 'Алексей Колядин', initials: 'АК', at: '28.11.2026, сейчас', text })
+  comments.value.push({ id: `m-${Date.now()}`, author: 'Андрей Соколов', initials: 'АС', at: '28.11.2026, сейчас', text })
   commentDraft.value = ''
 }
 

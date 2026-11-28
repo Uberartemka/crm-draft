@@ -1,8 +1,8 @@
 export const managers = [
-  { id: 'kol', name: 'Колядин', full: 'Алексей Колядин', role: 'Старший менеджер', initials: 'АК' },
-  { id: 'dun', name: 'Дунаев', full: 'Виктор Дунаев', role: 'Менеджер', initials: 'ВД' },
-  { id: 'par', name: 'Паринов', full: 'Сергей Паринов', role: 'Менеджер', initials: 'СП' },
-  { id: 'cha', name: 'Часовских', full: 'Марина Часовских', role: 'Менеджер', initials: 'МЧ' },
+  { id: 'kol', name: 'Соколов', full: 'Андрей Соколов', role: 'Старший менеджер', initials: 'АС' },
+  { id: 'dun', name: 'Лебедев', full: 'Дмитрий Лебедев', role: 'Менеджер', initials: 'ДЛ' },
+  { id: 'par', name: 'Никитин', full: 'Сергей Никитин', role: 'Менеджер', initials: 'СН' },
+  { id: 'cha', name: 'Морозова', full: 'Ольга Морозова', role: 'Менеджер', initials: 'ОМ' },
 ] as const
 
 export type ManagerId = (typeof managers)[number]['id']
@@ -22,12 +22,12 @@ export function managerById(id: ManagerId) {
 
 export const profile = {
   id: 'kol' as ManagerId,
-  name: 'Колядин',
-  full: 'Алексей Колядин',
+  name: 'Соколов',
+  full: 'Андрей Соколов',
   role: 'Старший менеджер',
-  email: 'a.kolyadin@demo.crm',
+  email: 'a.sokolov@example.ru',
   phone: '+7 900 000-01-01',
-  initials: 'АК',
+  initials: 'АС',
 }
 
 export const stages = [
@@ -153,22 +153,22 @@ export const boardTasks: BoardTask[] = [
   {
     id: 't1', title: 'Подготовить КП на DEMO-6204', kind: 'quote', status: 'todo', dealId: 'L-2401', due: '02.12.2026 18:00', managerId: 'par', urgent: true,
     description: 'Собрать учебное КП на DEMO-6204 2RS, 40 шт. Цена и срок — вымышленные.',
-    priority: 'urgent', createdAt: '2026-10-12T09:30', creatorName: 'Колядин', timeSpentMinutes: 90, estimatedMinutes: 240,
+    priority: 'urgent', createdAt: '2026-10-12T09:30', creatorName: 'Соколов', timeSpentMinutes: 90, estimatedMinutes: 240,
     checklist: [{
       id: 'g1', title: 'КП',
       items: [
         { id: 'i1', text: 'Сверить остаток DEMO-6204', isDone: true, position: 0 },
-        { id: 'i2', text: 'Согласовать цену с Париновым', isDone: false, position: 1 },
+        { id: 'i2', text: 'Согласовать цену с Никитиным', isDone: false, position: 1 },
       ],
     }],
-    comments: [{ id: 'c1', content: 'Клиент ждёт файл до среды. @Паринов', createdAt: '2026-11-27T11:20', authorName: 'Колядин' }],
+    comments: [{ id: 'c1', content: 'Клиент ждёт файл до среды. @Никитин', createdAt: '2026-11-27T11:20', authorName: 'Соколов' }],
     participants: [{ managerId: 'dun', role: 'accomplice' }],
     attachments: [{ id: 'f1', name: 'DEMO-6204-черновик.pdf', sizeBytes: 184320 }],
   },
   {
     id: 't2', title: 'Повторить звонок после обеда', kind: 'call', status: 'late', dealId: 'L-2401', due: '27.11.2026 15:00', managerId: 'cha', urgent: true,
     description: 'Не дозвонились утром. Повторить после 15:00.',
-    priority: 'high', createdAt: '2026-11-26T09:00', creatorName: 'Колядин', timeSpentMinutes: 15, estimatedMinutes: 30,
+    priority: 'high', createdAt: '2026-11-26T09:00', creatorName: 'Соколов', timeSpentMinutes: 15, estimatedMinutes: 30,
     checklist: [{ id: 'g2', title: 'Звонок', items: [{ id: 'i3', text: 'Уточнить, кто принимает решение', isDone: false, position: 0 }] }],
     comments: [],
     participants: [{ managerId: 'kol', role: 'watcher' }],
@@ -186,7 +186,7 @@ export const boardTasks: BoardTask[] = [
   {
     id: 't12', title: 'Отправить счёт повторно', kind: 'invoice', status: 'late', dealId: 'L-2410', due: '25.11.2026 12:00', managerId: 'dun', urgent: true,
     description: 'Первое письмо ушло в учебный ящик.',
-    priority: 'urgent', createdAt: '2026-11-20T14:00', creatorName: 'Дунаев', timeSpentMinutes: 20, estimatedMinutes: 40,
+    priority: 'urgent', createdAt: '2026-11-20T14:00', creatorName: 'Лебедев', timeSpentMinutes: 20, estimatedMinutes: 40,
     checklist: [], comments: [], participants: [], attachments: [],
   },
   { id: 't13', title: 'Закрыть дополнительные отгрузки', kind: 'call', status: 'done', dealId: 'L-2411', due: '24.11.2026', managerId: 'par' , urgent: false },
@@ -286,12 +286,12 @@ export interface Activity {
 }
 
 export const activity: Activity[] = [
-  { id: 'a1', dealId: 'L-2401', title: 'Счёт по DEMO-6204 отмечен к отправке', source: 'Колядин', status: 'plan', time: '11:16' },
+  { id: 'a1', dealId: 'L-2401', title: 'Счёт по DEMO-6204 отмечен к отправке', source: 'Соколов', status: 'plan', time: '11:16' },
   { id: 'a2', dealId: 'L-2401', title: 'Разбор звонка Tele2 готов', source: 'Tele2', status: 'review', time: '10:44' },
-  { id: 'a3', dealId: 'L-2403', title: 'КП для «Демо-Привод 17» собрано', source: 'Паринов', status: 'done', time: '10:05' },
-  { id: 'a4', dealId: 'L-2407', title: 'Клиент недоволен сроком роликов', source: 'Паринов', status: 'risk', time: '09:41' },
-  { id: 'a5', dealId: 'L-2402', title: 'Ячейка B-14 сверена, 40 шт на месте', source: 'Часовских', status: 'done', time: '09:20' },
-  { id: 'a6', dealId: 'L-2409', title: 'Договор Д-2026-2409 ждёт подпись', source: 'Колядин', status: 'plan', time: 'вчера' },
+  { id: 'a3', dealId: 'L-2403', title: 'КП для «Демо-Привод 17» собрано', source: 'Никитин', status: 'done', time: '10:05' },
+  { id: 'a4', dealId: 'L-2407', title: 'Клиент недоволен сроком роликов', source: 'Никитин', status: 'risk', time: '09:41' },
+  { id: 'a5', dealId: 'L-2402', title: 'Ячейка B-14 сверена, 40 шт на месте', source: 'Морозова', status: 'done', time: '09:20' },
+  { id: 'a6', dealId: 'L-2409', title: 'Договор Д-2026-2409 ждёт подпись', source: 'Соколов', status: 'plan', time: 'вчера' },
 ]
 
 export const statusText: Record<Activity['status'], string> = {
@@ -370,8 +370,8 @@ export interface CalEvent {
 export const calendarEvents: CalEvent[] = [
   { id: 'e1', date: '2026-11-24', time: '11:00', title: 'Встреча · АО «Пример-Механика»', kind: 'meet', managerId: 'cha' },
   { id: 'e2', date: '2026-11-26', time: '16:30', title: 'Звонок · ИП «Фиктивные Шарики»', kind: 'call', managerId: 'kol' },
-  { id: 'e3', date: '2026-11-28', time: '15:40', endTime: '16:10', title: 'Звонок · ООО «Мок-Подшипник Север»', kind: 'call', managerId: 'kol', location: 'Телефон +7 900 000-10-21', description: 'Уточнить учебный счёт на DEMO-6204, 40 штук.', participants: ['Колядин', 'Иван Моков'], leadId: 'L-2401' },
-  { id: 'e4', date: '2026-11-28', time: '17:10', endTime: '18:00', title: 'Встреча · ООО «Демо-Привод 17»', kind: 'meet', managerId: 'par', location: 'Переговорная, учебный офис', description: 'Показать КП на сальники. Цифры вымышлены.', participants: ['Паринов', 'Пётр Выдумкин'], leadId: 'L-2403' },
+  { id: 'e3', date: '2026-11-28', time: '15:40', endTime: '16:10', title: 'Звонок · ООО «Мок-Подшипник Север»', kind: 'call', managerId: 'kol', location: 'Телефон +7 900 000-10-21', description: 'Уточнить учебный счёт на DEMO-6204, 40 штук.', participants: ['Соколов', 'Иван Моков'], leadId: 'L-2401' },
+  { id: 'e4', date: '2026-11-28', time: '17:10', endTime: '18:00', title: 'Встреча · ООО «Демо-Привод 17»', kind: 'meet', managerId: 'par', location: 'Переговорная, учебный офис', description: 'Показать КП на сальники. Цифры вымышлены.', participants: ['Никитин', 'Пётр Выдумкин'], leadId: 'L-2403' },
   { id: 'e5', date: '2026-12-02', time: '10:00', title: 'Встреча · АО «Пример-Механика»', kind: 'meet', managerId: 'cha' },
   { id: 'e6', date: '2026-12-04', time: '12:20', title: 'Повторный звонок · ООО «Тестовая Опора»', kind: 'call', managerId: 'kol' },
   { id: 'e7', date: '2026-10-29', time: '09:30', title: 'Звонок · ЗАО «Облачный Сепаратор»', kind: 'call', managerId: 'cha' },

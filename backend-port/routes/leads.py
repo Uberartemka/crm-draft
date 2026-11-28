@@ -63,7 +63,7 @@ def _stored_debts(cursor, lead_ids: list[int]) -> dict[int, float]:
 # Остальные даты — договор, следующий контакт, заказ, дедлайн поставщика,
 # связь с 1С, выдача со склада. Счётчик отгрузок — parsed_leads.shipments
 # (n на кнопке), не число строк lead_shipments и не lead_shipments_1c.
-# Статус «действующий» уже есть в базе. Мария — пользователь id 17.
+# Статус «действующий» уже есть в базе. Ольга Морозова — пользователь id 17.
 MARIA_USER_ID = 17
 ACTIVE_CLIENT_STATUS = "действующий"
 REASON_SHIPMENTS = "было уже три отгрузки"
@@ -104,7 +104,7 @@ def _graduation_title(name: str, reasons: list[str]) -> str:
 
 
 def _active_recipient_ids(cursor, assigned_to: int | None) -> list[int]:
-    """Админы, Мария и ответственный. UNION не повторяет одного человека."""
+    """Админы, Ольга Морозова и ответственный. UNION не повторяет одного человека."""
     cursor.execute(
         q(
             """SELECT id FROM users WHERE role = 'admin'

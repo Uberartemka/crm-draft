@@ -139,7 +139,7 @@ function fromBoard(task: BoardTask): Panel {
     assigneeLabel: managerById(task.managerId).name,
     leadId: task.dealId,
     company: companyOf(task.dealId),
-    creatorName: task.creatorName ?? 'Колядин',
+    creatorName: task.creatorName ?? 'Соколов',
     createdAt: task.createdAt ?? '2026-11-20T10:00',
     timeHours: hoursOf(task.timeSpentMinutes),
     estimatedMinutes: task.estimatedMinutes ?? null,
@@ -563,7 +563,7 @@ async function sendComment() {
     id: `c-${Date.now()}`,
     content,
     createdAt: '2026-11-28T12:00',
-    authorName: 'Колядин',
+    authorName: 'Соколов',
   })
   newComment.value = ''
   sync()
