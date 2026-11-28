@@ -21,8 +21,8 @@ const seller = computed(() => {
     }
   }
   return {
-    name: 'Компонент Сервис',
-    legal: 'ООО «Компонент Сервис»',
+    name: 'CRM',
+    legal: 'ООО «Учебная поставка»',
     details: 'ИНН 3666000000, КПП 366601001<br>г. Воронеж, ул. Промышленная, д. 1',
     sign: 'Руководитель, подпись и расшифровка',
     accountant: true,
@@ -102,7 +102,7 @@ function money(value: number): string {
   <article class="a4-sheet">
     <header class="head">
       <div class="brand">
-        <span class="logo" aria-hidden="true">КС</span>
+        <span class="logo" aria-hidden="true">CRM</span>
         <div>
           <b>{{ seller.name }}</b>
           <span>Подшипники для промышленности</span>
@@ -229,7 +229,7 @@ function money(value: number): string {
 .brand { display: flex; gap: 12px; align-items: center; }
 .logo {
   width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center;
-  background: #1c1e22; color: #dcc08e; font-weight: 700; letter-spacing: 0.04em;
+  background: #1c1e22; color: #dcc08e; font-weight: 700; letter-spacing: -0.04em; font-size: 11px;
 }
 .brand b { display: block; font-size: 15px; font-weight: 600; }
 .brand span { font-size: 11.5px; color: #6b7078; }

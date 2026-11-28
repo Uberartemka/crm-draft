@@ -743,7 +743,7 @@ const ships = computed(() => {
                       <p v-if="portalLink" class="link-box">{{ portalLink }}</p>
                     </div>
                     <div class="links">
-                      <button type="button" class="btn-ghost" @click="portalNote = 'КСБРГ'">КСБРГ</button>
+                      <button type="button" class="btn-ghost" @click="portalNote = 'Портал'">Портал</button>
                       <button type="button" class="btn-ghost" @click="portalNote = 'HHB'">HHB</button>
                     </div>
                     <p v-if="portalNote">{{ portalNote }}</p>

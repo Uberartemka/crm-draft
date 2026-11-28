@@ -63,7 +63,7 @@ const attention = computed(() => {
 watch(
   () => route.meta.title,
   (title) => {
-    document.title = `${title ?? 'CRM'} — Компонент Сервис`
+    document.title = `${title ?? 'CRM'}`
   },
   { immediate: true },
 )
@@ -140,7 +140,7 @@ async function openNote(notice: Notice) {
       <header class="top glass">
         <div ref="companyRef" class="brand menu">
           <button type="button" class="brand-btn" aria-haspopup="listbox" :aria-expanded="companyOpen" @click="companyOpen = !companyOpen">
-            <span class="mark">КС</span>
+            <span class="mark">CRM</span>
             <span class="brand-text">
               <strong>{{ currentCompany.name }}</strong>
               <small>внутренний CRM</small>
@@ -359,6 +359,7 @@ async function openNote(notice: Notice) {
   display: grid; place-items: center; font-weight: 800; font-size: 13px;
   background: var(--field);
 }
+.mark { width: auto; min-width: 36px; padding: 0 7px; border-radius: 12px; font-size: 12px; letter-spacing: 0; }
 .search { position: relative; flex: 1; min-width: 0; }
 .search svg { position: absolute; left: 14px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--muted); }
 .search input {

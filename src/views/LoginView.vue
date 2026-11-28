@@ -19,7 +19,7 @@ async function submit() {
 <template>
   <main class="login">
     <form class="card" @submit.prevent="submit">
-      <p class="mark">КС</p>
+      <p class="mark">CRM</p>
       <h1>Вход</h1>
       <label>Email
         <input v-model="email" type="email" autocomplete="username" />
@@ -68,6 +68,8 @@ async function submit() {
   place-items: center;
   background: var(--field);
   font-weight: 800;
+  font-size: 13px;
+  letter-spacing: -0.04em;
 }
 h1 { font-size: 28px; letter-spacing: -0.03em; }
 label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 13px; }
