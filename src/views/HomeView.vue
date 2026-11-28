@@ -3,12 +3,13 @@ import { motion } from 'motion-v'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import CountUp from '../components/CountUp.vue'
+import FlowChart from '../components/FlowChart.vue'
 import Icon from '../components/Icon.vue'
 import PillChart from '../components/PillChart.vue'
 import SemiGauge from '../components/SemiGauge.vue'
-import { formatClock } from '../data/format'
 import { activity, managerById, nextCall, ranges, statusText, teamFocus, type Activity, type RangeKey } from '../data/mock'
-import { crm, openLead, toggleTracker } from '../data/store'
+import { salesPeriods, salesSlices, type SalesPeriod } from '../data/sales'
+import { crm, openLead, openSales, setSalesPeriod } from '../data/store'
 import { leadLayout } from '../leadLayout'
 
 const router = useRouter()
@@ -27,6 +28,25 @@ const cards = computed(() => [
   { key: 'closed', label: 'Закрыто', value: snap.value.closed, trend: snap.value.trends.closed, solid: false, to: '/tasks' },
   { key: 'waiting', label: 'Ожидают', value: snap.value.waiting, trend: snap.value.trends.waiting, solid: false, to: '/calendar' },
 ])
+
+const salesPoints = computed(() => salesSlices[crm.salesPeriod].points)
+
+function onFlowClick(event: MouseEvent) {
+  const target = event.target
+  if (target instanceof Element && target.closest('button')) return
+  openSales()
+}
+
+function onFlowKey(event: KeyboardEvent) {
+  if (event.target !== event.currentTarget) return
+  if (event.key !== 'Enter' && event.key !== ' ') return
+  event.preventDefault()
+  openSales()
+}
+
+function pickPeriod(id: SalesPeriod) {
+  setSalesPeriod(id)
+}
 
 function tone(status: Activity['status']): string {
   if (status === 'done') return 'teal'
@@ -133,12 +153,32 @@ function tone(status: Activity['status']): string {
         <h2>Конверсия воронки</h2>
         <SemiGauge :key="range" :value="snap.conv" caption="от звонка до отгрузки" />
       </motion.section>
-      <motion.section class="panel solid tracker" :initial="{ opacity: 0, y: 16 }" :animate="{ opacity: 1, y: 0 }" :transition="{ delay: 0.4 }">
-        <h2>На линии сегодня</h2>
-        <p class="clock">{{ formatClock(crm.trackerSeconds) }}</p>
-        <button type="button" class="round" :aria-label="crm.trackerRunning ? 'Пауза' : 'Старт'" @click="toggleTracker">
-          <Icon :name="crm.trackerRunning ? 'pause' : 'play'" />
-        </button>
+      <motion.section
+        class="glass panel flow-card"
+        tabindex="0"
+        aria-label="Открыть статистику по продажам"
+        :layout-id="crm.salesOpen ? undefined : 'sales-stats'"
+        :crossfade="false"
+        :while-hover="{ y: -3 }"
+        :initial="{ opacity: 0, y: 16 }"
+        :animate="{ opacity: 1, y: 0 }"
+        :transition="{ opacity: { duration: 0.45, delay: 0.4 }, y: { duration: 0.25 }, layout: leadLayout.layout }"
+        @click="onFlowClick"
+        @keydown="onFlowKey"
+      >
+        <header class="panel-hd">
+          <h2>Продажи</h2>
+          <div class="seg" role="group" aria-label="Период продаж" @click.stop>
+            <button
+              v-for="item in salesPeriods"
+              :key="item.id"
+              type="button"
+              :class="{ on: crm.salesPeriod === item.id }"
+              @click="pickPeriod(item.id)"
+            >{{ item.title }}</button>
+          </div>
+        </header>
+        <FlowChart :points="salesPoints" chart-id="home" />
       </motion.section>
     </div>
 
@@ -169,7 +209,7 @@ function tone(status: Activity['status']): string {
 .kpis, .mid, .low { display: grid; gap: 14px; margin-bottom: 14px; }
 .kpis { grid-template-columns: 1.15fr 1fr 1fr 1fr; }
 .mid { grid-template-columns: 1.35fr 0.85fr 0.95fr; }
-.low { grid-template-columns: 1fr 0.8fr; }
+.low { grid-template-columns: 0.82fr 1.18fr; }
 .kpi, .panel { padding: 16px 16px 14px; border-radius: 26px; }
 .kpi-top, .panel-hd, .team li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .kpi-top p, .panel h2 { font-weight: 650; }
@@ -183,8 +223,8 @@ function tone(status: Activity['status']): string {
 .team small { color: var(--muted); font-size: 12px; }
 .team li span:nth-child(2) { flex: 1; min-width: 0; }
 .ava { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; }
-.clock { margin: 12px 0; font-size: 36px; font-weight: 650; letter-spacing: -0.04em; }
-.round { width: 46px; height: 46px; border-radius: 50%; border: 0; background: color-mix(in srgb, var(--solid-ink) 16%, transparent); color: var(--solid-ink); display: grid; place-items: center; }
+.flow-card { cursor: pointer; }
+.flow-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .search { max-width: 240px; }
 table { width: 100%; border-collapse: collapse; margin-top: 8px; }
 th { text-align: left; font-size: 13px; font-weight: 600; color: var(--muted); padding: 0 8px 8px; }

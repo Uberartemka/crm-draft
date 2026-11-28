@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import { deals, notices, type Notice, type NoticeKind, type StageId } from './mock'
+import type { SalesPeriod } from './sales'
 
 export interface Settings {
   lead: boolean
@@ -34,6 +35,8 @@ export const crm = reactive({
   trackerRunning: false,
   trackerSeconds: 1 * 3600 + 24 * 60 + 8,
   openLeadId: null as string | null,
+  salesOpen: false,
+  salesPeriod: 'month' as SalesPeriod,
 })
 
 export function openLead(id: string): void {
@@ -42,6 +45,18 @@ export function openLead(id: string): void {
 
 export function closeLead(): void {
   crm.openLeadId = null
+}
+
+export function openSales(): void {
+  crm.salesOpen = true
+}
+
+export function closeSales(): void {
+  crm.salesOpen = false
+}
+
+export function setSalesPeriod(period: SalesPeriod): void {
+  crm.salesPeriod = period
 }
 
 export function removeDeal(id: string): void {

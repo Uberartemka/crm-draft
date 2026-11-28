@@ -5,8 +5,9 @@ import { useRoute, useRouter } from 'vue-router'
 import CloudBackground from './components/CloudBackground.vue'
 import Icon from './components/Icon.vue'
 import LeadCard from './components/LeadCard.vue'
+import SalesStats from './components/SalesStats.vue'
 import { attentionItems, managerById, type Notice } from './data/mock'
-import { crm, markAllRead, markRead, noticeVisible } from './data/store'
+import { closeSales, crm, markAllRead, markRead, noticeVisible } from './data/store'
 import { accent, accents, applyTheme, mode, modes } from './theme'
 
 const route = useRoute()
@@ -48,6 +49,11 @@ watch(
     document.title = `${title ?? 'CRM'} — Компонент Сервис`
   },
   { immediate: true },
+)
+
+watch(
+  () => route.path,
+  () => closeSales(),
 )
 
 function onDocClick(event: MouseEvent) {
@@ -215,6 +221,7 @@ async function openNote(notice: Notice) {
           </router-view>
         </main>
         <LeadCard />
+        <SalesStats />
       </LayoutGroup>
 
       <nav class="dock glass" aria-label="Переключение видов">
