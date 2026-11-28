@@ -38,7 +38,9 @@ const railOpen = ref(false)
 const railRef = ref<HTMLElement | null>(null)
 const railTop = ref(120)
 let railTimer = 0
+let pointerInside = false
 let removeContextMenu = () => {}
+let stopRouteWatch = () => {}
 
 function placeRail() {
   const el = railRef.value
@@ -50,18 +52,33 @@ function openRail() {
   window.clearTimeout(railTimer)
   railOpen.value = true
 }
-function scheduleRailClose() {
+function onPointerEnter() {
+  pointerInside = true
+  openRail()
+}
+function onPointerLeave() {
+  pointerInside = false
   window.clearTimeout(railTimer)
   railTimer = window.setTimeout(() => {
-    const rail = document.querySelector('.rail')
-    if (rail?.contains(document.activeElement)) return
     railOpen.value = false
   }, 120)
 }
 function onRailBlur(event: FocusEvent) {
   const next = event.relatedTarget
   if (event.currentTarget instanceof Node && next instanceof Node && event.currentTarget.contains(next)) return
-  scheduleRailClose()
+  if (pointerInside) return
+  onPointerLeave()
+}
+function settleRail() {
+  const rail = railRef.value
+  if (!rail) return
+  const active = document.activeElement
+  if (active instanceof HTMLElement && rail.contains(active)) active.blur()
+  pointerInside = rail.matches(':hover')
+  if (!pointerInside) {
+    window.clearTimeout(railTimer)
+    railOpen.value = false
+  }
 }
 
 const nav = [
@@ -127,6 +144,9 @@ onMounted(() => {
   window.addEventListener('resize', placeRail)
   void nextTick(() => placeRail())
   removeContextMenu = installContextMenu(router)
+  stopRouteWatch = router.afterEach(() => {
+    requestAnimationFrame(settleRail)
+  })
   if (!isMockMode()) {
     void refreshNotices().then((rows) => {
       crm.notices = rows.map((item) => ({
@@ -148,6 +168,7 @@ onBeforeUnmount(() => {
   window.clearTimeout(railTimer)
   window.removeEventListener('resize', placeRail)
   removeContextMenu()
+  stopRouteWatch()
 })
 
 async function go(to: string) {
@@ -319,8 +340,8 @@ async function openNote(notice: Notice) {
         :class="{ open: railOpen }"
         :style="{ top: `${railTop}px` }"
         aria-label="Разделы"
-        @mouseenter="openRail"
-        @mouseleave="scheduleRailClose"
+        @pointerenter="onPointerEnter"
+        @pointerleave="onPointerLeave"
         @focusin="openRail"
         @focusout="onRailBlur"
       >
