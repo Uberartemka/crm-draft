@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { AnimatePresence, LayoutGroup, motion, MotionConfig } from 'motion-v'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CloudBackground from './components/CloudBackground.vue'
 import Icon from './components/Icon.vue'
@@ -35,8 +35,16 @@ const themeRef = ref<HTMLElement | null>(null)
 const companyRef = ref<HTMLElement | null>(null)
 const companyOpen = ref(false)
 const railOpen = ref(false)
+const railRef = ref<HTMLElement | null>(null)
+const railTop = ref(120)
 let railTimer = 0
 let removeContextMenu = () => {}
+
+function placeRail() {
+  const el = railRef.value
+  if (!el) return
+  railTop.value = Math.max(8, Math.round((window.innerHeight - el.offsetHeight) / 2))
+}
 
 function openRail() {
   window.clearTimeout(railTimer)
@@ -116,6 +124,8 @@ function onKey(event: KeyboardEvent) {
 onMounted(() => {
   document.addEventListener('click', onDocClick)
   window.addEventListener('keydown', onKey)
+  window.addEventListener('resize', placeRail)
+  void nextTick(() => placeRail())
   removeContextMenu = installContextMenu(router)
   if (!isMockMode()) {
     void refreshNotices().then((rows) => {
@@ -136,6 +146,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('click', onDocClick)
   window.removeEventListener('keydown', onKey)
   window.clearTimeout(railTimer)
+  window.removeEventListener('resize', placeRail)
   removeContextMenu()
 })
 
@@ -303,8 +314,10 @@ async function openNote(notice: Notice) {
       </header>
 
       <nav
+        ref="railRef"
         class="rail glass"
         :class="{ open: railOpen }"
+        :style="{ top: `${railTop}px` }"
         aria-label="Разделы"
         @mouseenter="openRail"
         @mouseleave="scheduleRailClose"
@@ -438,27 +451,41 @@ async function openNote(notice: Notice) {
   position: fixed;
   z-index: 7;
   left: 16px;
-  top: 50%;
-  width: 220px;
-  transform: translateY(-50%);
+  top: 0;
+  width: 58px;
+  transform: none;
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 8px;
-  border-radius: 999px;
-  clip-path: inset(0 174px 0 0 round 999px);
-  transition: clip-path 260ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+  border: 0;
+  border-radius: 29px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.6));
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 14px 28px rgba(110, 140, 170, 0.16);
+  transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .rail.open {
-  clip-path: inset(0 0 0 0 round 28px);
+  width: 220px;
   border-radius: 28px;
+}
+:global([data-mode='dark']) .rail {
+  background: linear-gradient(180deg, rgba(14, 24, 40, 0.75), rgba(14, 24, 40, 0.6));
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 14px 28px rgba(0, 0, 0, 0.35);
 }
 .rail-btn {
   position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  width: 100%;
+  width: 204px;
+  flex: 0 0 auto;
   height: 42px;
   padding: 0 12px;
   border-radius: 999px;
@@ -469,7 +496,19 @@ async function openNote(notice: Notice) {
 }
 .rail-btn .name { font-size: 14px; font-weight: 650; transition: opacity 180ms ease; }
 .rail:not(.open) .name { opacity: 0; }
+.rail-btn svg, .rail-btn .name, .rail-btn .badge { position: relative; z-index: 1; }
 .rail-btn.on { background: var(--dock-on); color: var(--ink); }
+.rail:not(.open) .rail-btn.on { background: transparent; }
+.rail:not(.open) .rail-btn.on::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 42px;
+  height: 42px;
+  border-radius: 21px;
+  background: var(--dock-on);
+}
 .badge {
   margin-left: auto;
   min-width: 16px;
