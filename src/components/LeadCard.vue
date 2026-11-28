@@ -2,8 +2,10 @@
 import { AnimatePresence, motion } from 'motion-v'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { managerById, managers, stages, type Deal, type StageId } from '../data/mock'
+import { formatDay, leadNumber } from '../data/format'
+import { managerById, managerTone, managers, stages, type Deal, type ManagerId, type StageId } from '../data/mock'
 import { closeLead, crm, moveDeal, removeDeal } from '../data/store'
+import { leadLayout } from '../leadLayout'
 import Icon from './Icon.vue'
 import MonthCalendar from './MonthCalendar.vue'
 
@@ -31,7 +33,9 @@ const section = ref<SectionId>('main')
 const working = ref('')
 const official = ref('')
 const owner = ref('Паринов')
-const coowner = ref('Не назначен')
+const coowners = ref<ManagerId[]>([])
+const coOpen = ref(false)
+const coFocus = ref(0)
 const extraContacts = ref('')
 const need = ref('')
 const industry = ref('Производство')
@@ -40,7 +44,7 @@ const region = ref('Воронежская область')
 const holding = ref('ЭКОНИВА')
 const newHolding = ref(false)
 const holdingDraft = ref('')
-const contacts = ref<Array<{ id: string; name: string; role: string; phone: string }>>([])
+const contacts = ref<Array<{ id: string; name: string; role: string; phone: string; email: string }>>([])
 const editingContact = ref<string | null>(null)
 const inn = ref('9900000802')
 const kpp = ref('990001001')
@@ -66,6 +70,22 @@ const transfer = ref<string>('call')
 const saved = ref('')
 const confirmDelete = ref(false)
 const showShips = ref(false)
+const veil = ref(false)
+let veilTimer = 0
+
+watch(
+  () => crm.openLeadId,
+  (id) => {
+    window.clearTimeout(veilTimer)
+    if (id) {
+      veil.value = true
+      return
+    }
+    veilTimer = window.setTimeout(() => {
+      veil.value = false
+    }, 180)
+  },
+)
 
 const suggestions = ['ООО «Мок-Подшипник Север»', 'АО «Выдуманный Вал»', 'ООО «Демо-Привод 17»', 'ЗАО «Облачный Сепаратор»']
 const found = computed(() => {
@@ -74,7 +94,12 @@ const found = computed(() => {
   return suggestions.filter((item) => item.toLowerCase().includes(q))
 })
 
-const numberLabel = computed(() => (deal.value?.id === 'L-2401' ? '802' : (deal.value?.id.replace(/\D/g, '') ?? '802')))
+const numberLabel = computed(() => (deal.value ? leadNumber(deal.value.id) : ''))
+const createdLabel = computed(() => (deal.value ? formatDay(deal.value.createdAt) : ''))
+const sheetTransition = {
+  opacity: { duration: 0.12, ease: 'easeOut' as const },
+  layout: leadLayout.layout,
+}
 const overdue = computed(() => commOn.value && new Date(commAt.value).getTime() < new Date('2026-11-28T15:00').getTime())
 const commDate = computed(() => commAt.value.slice(0, 10))
 const commLabel = computed(() => {
@@ -103,7 +128,8 @@ function seed(current: Deal) {
   working.value = current.company.replace(/^ООО |^АО |^ЗАО |^ИП /g, '').replace(/[«»]/g, '')
   official.value = current.company
   owner.value = current.id === 'L-2401' ? 'Паринов' : managerById(current.managerId).name
-  coowner.value = 'Часовских'
+  coowners.value = [...current.coExecutorIds]
+  coOpen.value = false
   extraContacts.value = 'бухгалтерия, учебный добавочный 214'
   need.value = `Нужны ${current.product}. Сумма в карточке учебная.`
   industry.value = 'Производство'
@@ -111,8 +137,8 @@ function seed(current: Deal) {
   region.value = 'Воронежская область'
   holding.value = 'ЭКОНИВА'
   contacts.value = [
-    { id: 'c1', name: 'Без имени', role: '', phone: '+7 (800) 250-10-36' },
-    { id: 'c2', name: 'Андрей Викторович', role: 'Закупщик', phone: current.phone.replace(/(\d{3})(\d{2})(\d{2})$/, '($1) $2-$3').includes('(') ? current.phone : '+7 (900) 111-20-36' },
+    { id: 'c1', name: 'Без имени', role: '', phone: '+7 (800) 250-10-36', email: '' },
+    { id: 'c2', name: 'Андрей Викторович', role: 'Закупщик', phone: '+7 (900) 111-20-36', email: 'andrey@demo.crm' },
   ]
   inn.value = current.id === 'L-2401' ? '9900000802' : '9900001042'
   kpp.value = '990001001'
@@ -136,7 +162,7 @@ function seed(current: Deal) {
     { id: 'm3', author: 'Денис Паринов', initials: 'ДП', at: '26.11.2026, 18:02', text: 'Снабжение не торопит, КП смотрят внутри.' },
     { id: 'm4', author: 'Денис Паринов', initials: 'ДП', at: '27.11.2026, 16:20', text: 'встреча 4 декабря в 10 утра' },
   ]
-  files.value = []
+  files.value = ['спецификация-demo-6204.pdf', 'счёт-учебный.xlsx']
   portalLink.value = ''
   portalNote.value = ''
   commKind.value = 'Звонок'
@@ -158,11 +184,45 @@ watch(deal, (value) => {
 
 function onKey(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !deal.value) return
+  if (coOpen.value) {
+    coOpen.value = false
+    return
+  }
   if (pickerOpen.value) {
     pickerOpen.value = false
     return
   }
   closeLead()
+}
+
+function toggleCo(id: ManagerId) {
+  coowners.value = coowners.value.includes(id)
+    ? coowners.value.filter((item) => item !== id)
+    : [...coowners.value, id]
+}
+
+function onCoKey(event: KeyboardEvent) {
+  if (!coOpen.value && (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ')) {
+    event.preventDefault()
+    coOpen.value = true
+    return
+  }
+  if (!coOpen.value) return
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    coFocus.value = (coFocus.value + 1) % managers.length
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    coFocus.value = (coFocus.value + managers.length - 1) % managers.length
+  } else if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    const person = managers[coFocus.value]
+    if (person) toggleCo(person.id)
+  } else if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    coOpen.value = false
+  }
 }
 
 function setCommDate(iso: string) {
@@ -177,7 +237,10 @@ function shortWhen(when: string): string {
   return `${day}.${month} ${time ?? ''}`.trim()
 }
 onMounted(() => window.addEventListener('keydown', onKey))
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+onBeforeUnmount(() => {
+  window.clearTimeout(veilTimer)
+  window.removeEventListener('keydown', onKey)
+})
 
 function addHolding() {
   const name = holdingDraft.value.trim()
@@ -189,7 +252,7 @@ function addHolding() {
 }
 
 function addContact() {
-  contacts.value.push({ id: `c-${Date.now()}`, name: 'Новый контакт', role: 'Снабжение', phone: '+7 (900) 000-00-00' })
+  contacts.value.push({ id: `c-${Date.now()}`, name: 'Новый контакт', role: 'Снабжение', phone: '+7 (900) 000-00-00', email: '' })
 }
 
 function addTask(title?: string) {
@@ -227,6 +290,9 @@ function save() {
   const current = deal.value
   if (!current) return
   current.company = official.value.trim() || current.company
+  current.coExecutorIds = [...coowners.value]
+  const chosen = managers.find((person) => person.name === owner.value)
+  if (chosen) current.managerId = chosen.id
   if (transfer.value === 'tender' || transfer.value === 'later') {
     current.park = transfer.value
   } else {
@@ -255,6 +321,7 @@ const ships = computed(() => {
 </script>
 
 <template>
+  <div v-if="veil" class="blur" />
   <AnimatePresence>
     <motion.div
       v-if="deal"
@@ -262,6 +329,7 @@ const ships = computed(() => {
       :initial="{ opacity: 0 }"
       :animate="{ opacity: 1 }"
       :exit="{ opacity: 0 }"
+      :transition="{ duration: 0.16, ease: 'easeOut' }"
       @click="closeLead"
     >
       <motion.section
@@ -270,20 +338,18 @@ const ships = computed(() => {
         aria-modal="true"
         :aria-labelledby="`lead-title-${deal.id}`"
         :layout-id="`lead-${deal.id}`"
-        :initial="{ opacity: 0, scale: 0.96, y: 18 }"
-        :animate="{ opacity: 1, scale: 1, y: 0 }"
-        :exit="{ opacity: 0, scale: 0.98, y: 12 }"
-        :transition="{ type: 'spring', stiffness: 340, damping: 32 }"
-        @click.stop="pickerOpen = false"
+        :crossfade="false"
+        :initial="{ opacity: 0 }"
+        :animate="{ opacity: 1 }"
+        :exit="{ opacity: 0 }"
+        :transition="sheetTransition"
+        @click.stop="pickerOpen = false; coOpen = false"
       >
         <header class="head">
           <div class="titles">
             <input v-model="working" class="title" :id="`lead-title-${deal.id}`" aria-label="Название лида" />
-            <p class="note">Лид №{{ numberLabel }} · создан 16.11.2026</p>
+            <p class="note">Лид №{{ numberLabel }} · создан {{ createdLabel }}</p>
           </div>
-          <select v-model="owner" class="field owner-select" aria-label="Ответственный">
-            <option v-for="person in people.slice(1)" :key="person">{{ person }}</option>
-          </select>
           <div class="head-actions">
             <button type="button" class="btn-ghost" @click="section = 'calls'"><Icon name="phone" /> Позвонить</button>
             <button type="button" class="btn-ghost" @click="showShips = !showShips">Реализации</button>
@@ -354,30 +420,84 @@ const ships = computed(() => {
               >
                 <template v-if="section === 'main'">
                   <h2>Основное</h2>
-                  <div class="grid">
-                    <label>Ответственный<select v-model="owner" class="field"><option v-for="person in people.slice(1)" :key="person">{{ person }}</option></select></label>
-                    <label>Соисполнитель<select v-model="coowner" class="field"><option v-for="person in people" :key="person">{{ person }}</option></select></label>
-                    <label class="wide">Доп. контакты<input v-model="extraContacts" class="field" /></label>
-                    <label>Отрасль<select v-model="industry" class="field"><option v-for="item in industries" :key="item">{{ item }}</option></select></label>
-                    <label>Город<input v-model="city" class="field" /></label>
-                    <label>Регион<input v-model="region" class="field" /></label>
-                    <label>
-                      Холдинг
+                  <div class="fields">
+                    <div class="field-row">
+                      <span class="field-label">Ответственный</span>
+                      <select v-model="owner" class="field"><option v-for="person in people.slice(1)" :key="person">{{ person }}</option></select>
+                    </div>
+                    <div class="field-row">
+                      <span class="field-label">Соисполнитель</span>
+                      <div class="multi" @click.stop>
+                        <div
+                          class="multi-box"
+                          role="combobox"
+                          tabindex="0"
+                          aria-label="Соисполнитель"
+                          aria-haspopup="listbox"
+                          :aria-expanded="coOpen"
+                          @click="coOpen = !coOpen"
+                          @keydown="onCoKey"
+                        >
+                          <span v-for="id in coowners" :key="id" class="person-chip">
+                            <i :style="{ background: managerTone[id].bg, color: managerTone[id].fg }">{{ managerById(id).initials }}</i>
+                            {{ managerById(id).name }}
+                            <button type="button" :aria-label="`Убрать ${managerById(id).name}`" @click.stop="toggleCo(id)">×</button>
+                          </span>
+                        </div>
+                        <ul v-if="coOpen" class="multi-list" role="listbox" aria-multiselectable="true" aria-label="Сотрудники">
+                          <li v-for="(person, index) in managers" :key="person.id" role="option" :aria-selected="coowners.includes(person.id)">
+                            <button
+                              type="button"
+                              :class="{ on: coowners.includes(person.id), focus: coFocus === index }"
+                              @click="toggleCo(person.id)"
+                            >
+                              <span class="mark">{{ coowners.includes(person.id) ? '✓' : '' }}</span>
+                              {{ person.full }}
+                            </button>
+                          </li>
+                        </ul>
+                      </div>
+                    </div>
+                    <div class="field-row">
+                      <span class="field-label">Доп. контакты</span>
+                      <input v-model="extraContacts" class="field" />
+                    </div>
+                    <div class="field-row">
+                      <span class="field-label">Отрасль</span>
+                      <select v-model="industry" class="field"><option v-for="item in industries" :key="item">{{ item }}</option></select>
+                    </div>
+                    <div class="field-row">
+                      <span class="field-label">Город</span>
+                      <input v-model="city" class="field" />
+                    </div>
+                    <div class="field-row">
+                      <span class="field-label">Регион</span>
+                      <input v-model="region" class="field" />
+                    </div>
+                    <div class="field-row">
+                      <span class="field-label">Холдинг</span>
                       <select v-model="holding" class="field"><option v-for="item in holdings" :key="item">{{ item }}</option></select>
-                    </label>
+                    </div>
                   </div>
                   <button type="button" class="btn-ghost add" @click="newHolding = !newHolding">Добавить новый холдинг</button>
                   <div v-if="newHolding" class="inline">
                     <input v-model="holdingDraft" class="field" aria-label="Холдинг" />
                     <button type="button" class="btn-primary" @click="addHolding">Добавить</button>
                   </div>
-                  <label class="stack">Потребность<textarea v-model="need" rows="4"></textarea></label>
+                  <div class="field-row">
+                    <span class="field-label">Потребность</span>
+                    <textarea v-model="need" rows="4"></textarea>
+                  </div>
                 </template>
 
                 <template v-else-if="section === 'contacts'">
                   <h2>Контакты</h2>
-                  <ul class="phone-list">
-                    <li v-for="contact in contacts" :key="contact.id" class="phone-row">
+                  <div class="contact-grid">
+                    <span class="field-label">Имя</span>
+                    <span class="field-label">Телефон</span>
+                    <span class="field-label">Почта</span>
+                    <span></span>
+                    <template v-for="contact in contacts" :key="contact.id">
                       <span class="who">
                         <template v-if="editingContact === contact.id">
                           <input v-model="contact.name" class="plain" aria-label="Имя" />
@@ -387,40 +507,56 @@ const ships = computed(() => {
                       </span>
                       <input v-if="editingContact === contact.id" v-model="contact.phone" class="plain phone" aria-label="Телефон" />
                       <span v-else class="phone">{{ contact.phone }}</span>
+                      <input v-if="editingContact === contact.id" v-model="contact.email" class="plain" aria-label="Почта" />
+                      <span v-else>{{ contact.email }}</span>
                       <span class="row-actions">
                         <button type="button" @click="editingContact = editingContact === contact.id ? null : contact.id">Изм.</button>
                         <button type="button" @click="section = 'calls'">Звонок</button>
                         <button type="button" @click="contacts = contacts.filter((item) => item.id !== contact.id)">Удалить</button>
                       </span>
-                    </li>
-                  </ul>
+                    </template>
+                  </div>
                   <button type="button" class="btn-ghost add" @click="addContact">+ Добавить контакт</button>
                 </template>
 
                 <template v-else-if="section === 'requisites'">
                   <h2>Реквизиты и 1С</h2>
-                  <label class="stack">Контрагент
-                    <input v-model="counterpartyQuery" class="field" aria-label="Контрагент" />
-                  </label>
-                  <ul v-if="found.length" class="suggest">
-                    <li v-for="item in found" :key="item"><button type="button" @click="official = item; counterpartyQuery = item">{{ item }}</button></li>
-                  </ul>
-                  <div class="grid">
-                    <label>ИНН<input v-model="inn" class="field mono" /></label>
-                    <label>КПП<input v-model="kpp" class="field mono" /></label>
-                  </div>
-                  <div class="split-line">
-                    <b>1С: Управление торговлей</b>
-                    <button type="button" class="btn-primary" @click="linked1c = true">🔗 Связать с 1С</button>
-                  </div>
-                  <p class="field-label">Доставка</p>
-                  <div class="seg">
-                    <button type="button" :class="{ on: delivery === 'Самовывоз' }" @click="delivery = 'Самовывоз'">Самовывоз</button>
-                    <button type="button" :class="{ on: delivery === 'Доставка' }" @click="delivery = 'Доставка'">Доставка</button>
-                  </div>
-                  <div class="split-line">
-                    <b>Договор</b>
-                    <button type="button" class="switch" :class="{ on: contractOn }" role="switch" :aria-checked="contractOn" @click="contractOn = !contractOn"><span></span></button>
+                  <div class="fields">
+                    <div class="field-row">
+                      <span class="field-label">Контрагент</span>
+                      <div>
+                        <input v-model="counterpartyQuery" class="field" aria-label="Контрагент" />
+                        <ul v-if="found.length" class="suggest">
+                          <li v-for="item in found" :key="item"><button type="button" @click="official = item; counterpartyQuery = item">{{ item }}</button></li>
+                        </ul>
+                      </div>
+                    </div>
+                    <div class="field-row">
+                      <span class="field-label">ИНН</span>
+                      <input v-model="inn" class="field mono" />
+                    </div>
+                    <div class="field-row">
+                      <span class="field-label">КПП</span>
+                      <input v-model="kpp" class="field mono" />
+                    </div>
+                    <div class="field-row">
+                      <span class="field-label">1С</span>
+                      <span class="value-line">
+                        <span>Управление торговлей</span>
+                        <button type="button" class="btn-primary" @click="linked1c = true">Связать с 1С</button>
+                      </span>
+                    </div>
+                    <div class="field-row">
+                      <span class="field-label">Доставка</span>
+                      <div class="seg">
+                        <button type="button" :class="{ on: delivery === 'Самовывоз' }" @click="delivery = 'Самовывоз'">Самовывоз</button>
+                        <button type="button" :class="{ on: delivery === 'Доставка' }" @click="delivery = 'Доставка'">Доставка</button>
+                      </div>
+                    </div>
+                    <div class="field-row">
+                      <span class="field-label">Договор</span>
+                      <button type="button" class="switch" :class="{ on: contractOn }" role="switch" :aria-checked="contractOn" @click="contractOn = !contractOn"><span></span></button>
+                    </div>
                   </div>
                   <button type="button" class="btn-ghost add" @click="addTask('Задача на договор')">＋ Задача на договор</button>
                 </template>
@@ -456,10 +592,6 @@ const ships = computed(() => {
 
                 <template v-else-if="section === 'tasks'">
                   <h2>Задачи по лиду</h2>
-                  <div class="inline">
-                    <input v-model="taskDraft" class="field" aria-label="Задача" @keydown.enter.prevent="addTask()" />
-                    <button type="button" class="btn-primary" @click="addTask()">Поставить задачу</button>
-                  </div>
                   <p v-if="tasks.length === 0" class="empty-box">По этому лиду задач пока нет.</p>
                   <ul v-else class="rows">
                     <li v-for="task in tasks" :key="task.id">
@@ -467,6 +599,10 @@ const ships = computed(() => {
                       <span class="note">{{ task.who }} · до {{ task.due }}</span>
                     </li>
                   </ul>
+                  <form class="task-add inline" @submit.prevent="addTask()">
+                    <input v-model="taskDraft" class="field" aria-label="Задача" />
+                    <button type="submit" class="btn-primary">Поставить задачу</button>
+                  </form>
                 </template>
 
                 <template v-else-if="section === 'comments'">
@@ -478,25 +614,35 @@ const ships = computed(() => {
                 </template>
 
                 <template v-else-if="section === 'files'">
-                  <h2>Вложения ({{ files.length }})</h2>
+                  <h2 class="with-icon">
+                    <svg class="clip clip-lg" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.4 11.1 12.1 20.4a5 5 0 0 1-7.1-7.1l9.2-9.2a3.5 3.5 0 0 1 5 5L9.9 18.4a2 2 0 0 1-2.8-2.8l8.5-8.5" /></svg>
+                    Вложения ({{ files.length }})
+                  </h2>
                   <label class="drop" :class="{ over: dragFile }" @dragover.prevent="dragFile = true" @dragleave="dragFile = false" @drop.prevent="onDropFile">
                     <input type="file" multiple aria-label="Файл" @change="onFile" />
                   </label>
                   <ul class="rows">
-                    <li v-for="file in files" :key="file"><b>{{ file }}</b></li>
+                    <li v-for="file in files" :key="file" class="file-row">
+                      <svg class="clip" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.4 11.1 12.1 20.4a5 5 0 0 1-7.1-7.1l9.2-9.2a3.5 3.5 0 0 1 5 5L9.9 18.4a2 2 0 0 1-2.8-2.8l8.5-8.5" /></svg>
+                      <b>{{ file }}</b>
+                    </li>
                   </ul>
                 </template>
 
                 <template v-else>
-                  <h2>Личный кабинет клиента</h2>
-                  <button type="button" class="btn-primary" @click="makePortalLink">Ссылка для входа</button>
-                  <p v-if="portalLink" class="link-box">{{ portalLink }}</p>
-                  <div class="links">
-                    <button type="button" class="btn-ghost" @click="portalNote = 'КСБРГ'">КСБРГ</button>
-                    <button type="button" class="btn-ghost" @click="portalNote = 'HHB'">HHB</button>
+                  <div class="stack-blocks">
+                    <h2>Личный кабинет клиента</h2>
+                    <div>
+                      <button type="button" class="btn-primary" @click="makePortalLink">Ссылка для входа</button>
+                      <p v-if="portalLink" class="link-box">{{ portalLink }}</p>
+                    </div>
+                    <div class="links">
+                      <button type="button" class="btn-ghost" @click="portalNote = 'КСБРГ'">КСБРГ</button>
+                      <button type="button" class="btn-ghost" @click="portalNote = 'HHB'">HHB</button>
+                    </div>
+                    <p v-if="portalNote">{{ portalNote }}</p>
+                    <p class="empty-box">Заявки из кабинета: Пока нет</p>
                   </div>
-                  <p v-if="portalNote">{{ portalNote }}</p>
-                  <p class="empty-box">Заявки из кабинета: Пока нет</p>
                 </template>
               </motion.div>
             </AnimatePresence>
@@ -526,17 +672,28 @@ const ships = computed(() => {
 </template>
 
 <style scoped>
-.backdrop {
+.blur {
   position: fixed;
   inset: 0;
   z-index: 40;
-  background: color-mix(in srgb, var(--bg-1) 28%, transparent);
+  pointer-events: none;
   backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transform: translateZ(0);
+}
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 41;
   display: grid;
   place-items: center;
   padding: 20px;
+  background: color-mix(in srgb, var(--bg-1) 28%, transparent);
+  backdrop-filter: none;
 }
 .sheet {
+  position: relative;
+  z-index: 1;
   width: min(1080px, 100%);
   height: min(860px, calc(100vh - 40px));
   display: flex;
@@ -549,6 +706,7 @@ const ships = computed(() => {
   box-shadow: var(--shadow);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  will-change: transform;
 }
 .head, .strip, footer {
   display: flex;
@@ -557,7 +715,8 @@ const ships = computed(() => {
   padding: 14px 16px;
 }
 .head, footer { background: var(--lead-bg); }
-.head { align-items: flex-start; border-bottom: 1px solid var(--lead-line); }
+.head { align-items: center; border-bottom: 1px solid var(--lead-line); }
+.head-actions { margin-left: auto; }
 .titles { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .titles label, .owner, .stack { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .title, .official {
@@ -610,6 +769,100 @@ const ships = computed(() => {
   border: 1px solid var(--lead-line);
   box-shadow: var(--shadow);
 }
+.fields { display: flex; flex-direction: column; gap: 14px; }
+.field-row {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  column-gap: 16px;
+  align-items: start;
+}
+.field-label { font-size: 12px; color: var(--muted); padding-top: 10px; }
+.fields .field, .fields textarea, .field-row textarea, .field-row .field { width: 100%; }
+.multi { position: relative; }
+.multi-box {
+  min-height: 42px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--lead-line);
+  background: var(--lead-bg);
+  cursor: pointer;
+}
+.person-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px 2px 2px;
+  border-radius: 999px;
+  background: var(--lead-side);
+  font-size: 13px;
+}
+.person-chip i {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+}
+.person-chip button { border: 0; background: transparent; padding: 0 2px; line-height: 1; }
+.multi-list {
+  position: absolute;
+  z-index: 4;
+  left: 0;
+  right: 0;
+  top: calc(100% + 6px);
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 14px;
+  background: var(--lead-bg);
+  border: 1px solid var(--lead-line);
+  box-shadow: var(--shadow);
+}
+.multi-list button {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  padding: 8px;
+  text-align: left;
+}
+.multi-list button.focus, .multi-list button:hover { background: var(--lead-side); }
+.mark { width: 16px; color: var(--accent); font-weight: 700; }
+.contact-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(150px, 1fr) minmax(0, 1.2fr) auto;
+  column-gap: 16px;
+  row-gap: 12px;
+  align-items: center;
+}
+.contact-grid .field-label { padding-top: 0; }
+.task-add { margin-top: 18px; }
+.with-icon { display: flex; align-items: center; gap: 8px; }
+.clip {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.clip-lg { width: 16px; height: 16px; }
+.value-line { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.stack-blocks { display: flex; flex-direction: column; gap: 18px; }
+.stack-blocks .link-box { margin-top: 10px; }
 .phone-list { list-style: none; margin: 0; padding: 0; }
 .phone-row {
   display: grid;
@@ -662,7 +915,6 @@ const ships = computed(() => {
 .call-dir.in { color: #0c8f78; }
 .call-dir.out { color: var(--accent); }
 .call-dir.miss { color: #ff4829; }
-.owner-select { width: 180px; }
 .late {
   background: #ff4829;
   color: white;
@@ -711,9 +963,9 @@ textarea { width: 100%; resize: vertical; }
 .add { margin-top: 10px; }
 .rows, .thread, .suggest { list-style: none; margin: 0; padding: 0; }
 .rows li, .thread li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--hairline); }
+.rows li.file-row { justify-content: flex-start; }
 .row-actions button, .link { border: 0; background: transparent; color: var(--accent); font-weight: 700; }
 .split-line { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 14px 0; padding-top: 12px; border-top: 1px solid var(--hairline); }
-.field-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
 .composer { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
 .file-btn { position: relative; overflow: hidden; align-self: flex-start; border: 1px solid var(--line); background: var(--field); border-radius: 999px; padding: 8px 12px; }
 .file-btn input { position: absolute; inset: 0; opacity: 0; }
@@ -763,9 +1015,11 @@ footer { border-top: 1px solid var(--lead-line); justify-content: space-between;
   .side nav { flex-direction: row; overflow-x: auto; }
   .side button { width: auto; white-space: nowrap; }
   .pane { min-height: 0; }
-  .head { flex-direction: column; }
-  .owner { width: 100%; }
-  .grid { grid-template-columns: 1fr; }
+  .head { flex-direction: column; align-items: stretch; }
+  .head-actions { margin-left: 0; }
+  .field-row { grid-template-columns: 1fr; row-gap: 6px; }
+  .field-label { padding-top: 0; }
+  .contact-grid { grid-template-columns: minmax(0, 1fr); }
   footer { align-items: flex-start; }
 }
 </style>

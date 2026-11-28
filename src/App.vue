@@ -22,6 +22,7 @@ const themeRef = ref<HTMLElement | null>(null)
 
 const nav = [
   { to: '/', name: 'Главная', icon: 'home' as const },
+  { to: '/leads', name: 'Лиды', icon: 'leads' as const },
   { to: '/tasks', name: 'Задачи', icon: 'tasks' as const },
   { to: '/calendar', name: 'Календарь', icon: 'cal' as const },
   { to: '/analysis', name: 'Анализ', icon: 'chart' as const },
@@ -337,9 +338,11 @@ async function openNote(notice: Notice) {
   transform: translateX(-50%);
   display: flex;
   gap: 4px;
+  max-width: calc(100vw - 24px);
+  overflow-x: auto;
   padding: 6px;
   border-radius: 999px;
 }
-.dock-btn { width: auto; height: auto; grid-auto-flow: column; gap: 6px; padding: 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 650; }
+.dock-btn { width: auto; height: auto; grid-auto-flow: column; gap: 6px; padding: 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 650; flex: 0 0 auto; }
 .dock-btn i { position: static; }
 </style>

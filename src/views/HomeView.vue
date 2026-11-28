@@ -9,6 +9,7 @@ import SemiGauge from '../components/SemiGauge.vue'
 import { formatClock } from '../data/format'
 import { activity, managerById, nextCall, ranges, statusText, teamFocus, type Activity, type RangeKey } from '../data/mock'
 import { crm, openLead, toggleTracker } from '../data/store'
+import { leadLayout } from '../leadLayout'
 
 const router = useRouter()
 const range = ref<RangeKey>('d30')
@@ -94,9 +95,10 @@ function tone(status: Activity['status']): string {
       <motion.section
         class="glass panel call-card"
         :layout-id="crm.openLeadId === 'L-2401' ? undefined : 'lead-L-2401'"
+        :crossfade="false"
         :initial="{ opacity: 0, y: 16 }"
         :animate="{ opacity: 1, y: 0 }"
-        :transition="{ duration: 0.45, delay: 0.24 }"
+        :transition="{ opacity: { duration: 0.45, delay: 0.24 }, y: { duration: 0.45, delay: 0.24 }, layout: leadLayout.layout }"
         @click="openLead('L-2401')"
       >
         <h2>Следующий звонок</h2>

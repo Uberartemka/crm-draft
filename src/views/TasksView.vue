@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router'
 import { formatRub } from '../data/format'
 import { managerById, stages, type StageId } from '../data/mock'
 import { crm, moveDeal, openLead } from '../data/store'
+import { leadLayout } from '../leadLayout'
 
 const route = useRoute()
 const board = ref<HTMLElement | null>(null)
@@ -101,6 +102,8 @@ watch(
           :key="deal.id"
           layout
           :layout-id="crm.openLeadId === deal.id ? undefined : `lead-${deal.id}`"
+          :crossfade="false"
+          :transition="leadLayout"
           drag
           :drag-constraints="board || undefined"
           :drag-snap-to-origin="true"
@@ -153,6 +156,7 @@ watch(
   gap: 6px;
   cursor: grab;
   touch-action: none;
+  will-change: transform;
 }
 .deal:active { cursor: grabbing; }
 .id, .meta { color: var(--muted); font-size: 12px; }

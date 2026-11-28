@@ -20,6 +20,7 @@ defineProps<{
     | 'clip'
     | 'key'
     | 'trash'
+    | 'leads'
 }>()
 </script>
 
@@ -92,6 +93,9 @@ defineProps<{
     </template>
     <template v-else-if="name === 'trash'">
       <path d="M5 7h14M9 7V5h6v2M8 7l.7 12h6.6L16 7" />
+    </template>
+    <template v-else-if="name === 'leads'">
+      <path d="M5 7h14M5 12h14M5 17h10" />
     </template>
     <template v-else-if="name === 'close'">
       <path d="M7 7l10 10M17 7 7 17" />
