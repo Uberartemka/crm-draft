@@ -9,9 +9,18 @@ import { liveTasks } from '../port/live'
 import { isMockMode } from '../port/mode'
 import type { TaskDetail, UserTask } from '../port/types'
 import Icon from './Icon.vue'
+import UserAvatar from './UserAvatar.vue'
 import OverlayBackdrop from './OverlayBackdrop.vue'
 
 type ApiStatus = 'todo' | 'in_progress' | 'blocked' | 'done'
+
+function isManager(id: string): boolean {
+  return managers.some((person) => person.id === id)
+}
+
+function asManager(id: string): ManagerId {
+  return id as ManagerId
+}
 
 interface Item { id: string; text: string; isDone: boolean }
 interface Group { id: string; title: string; items: Item[] }
@@ -789,7 +798,7 @@ onBeforeUnmount(() => {
             <button v-if="!shown.liveId" type="button" class="btn-ghost slim" @click="showInvite = !showInvite">＋ Пригласить</button>
           </div>
           <div class="chips">
-            <span v-if="shown.assigneeLabel" class="chip blue">{{ shown.assigneeLabel }} · отв.</span>
+            <span v-if="shown.assigneeLabel" class="chip blue"><UserAvatar v-if="isManager(shown.assigneeId)" :id="asManager(shown.assigneeId)" :size="18" /> {{ shown.assigneeLabel }} · отв.</span>
             <span v-for="person in shown.people" :key="`${person.id}-${person.role}`" class="chip gray">
               {{ person.name }} · {{ ROLE_LABELS[person.role] }}
               <button type="button" aria-label="Убрать" @click="kick(person)">×</button>

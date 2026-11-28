@@ -13,14 +13,15 @@ import { applyCompany, companies, companyId, currentCompany, type CompanyId } fr
 import { closeSales, crm, markAllRead, markRead, noticeVisible } from './data/store'
 import { isMockMode } from './port/mode'
 import { refreshNotices } from './port/live'
+import { totalUnread } from './port/chat'
 import { session } from './port/session'
+import UserAvatar from './components/UserAvatar.vue'
 import { accent, accents, applyTheme, mode, modes } from './theme'
 
 const route = useRoute()
 const router = useRouter()
 const me = managerById('kol')
 const profileName = computed(() => (session.demo ? (session.demoEmail || 'Демо') : (session.user?.name || me.name)))
-const profileInitials = computed(() => profileName.value.slice(0, 2).toUpperCase())
 const profileRole = computed(() => (session.demo ? 'демо' : (session.user?.role || me.role)))
 const query = ref('')
 const searchOpen = ref(false)
@@ -38,6 +39,7 @@ const nav = [
   { to: '/tasks', name: 'Задачи', icon: 'tasks' as const },
   { to: '/proposals', name: 'КП', icon: 'bill' as const },
   { to: '/realization', name: 'Реализация', icon: 'file' as const },
+  { to: '/chat', name: 'Чат', icon: 'chat' as const },
   { to: '/calendar', name: 'Календарь', icon: 'cal' as const },
   { to: '/analysis', name: 'Анализ', icon: 'chart' as const },
   { to: '/account', name: 'Кабинет', icon: 'user' as const },
@@ -47,6 +49,7 @@ const openDeals = computed(() => crm.deals.filter((deal) => deal.stage !== 'ship
 const openTasks = computed(() => crm.tasks.filter((task) => task.status !== 'done').length)
 const visibleNotes = computed(() => crm.notices.filter(noticeVisible))
 const unread = computed(() => visibleNotes.value.filter((item) => !item.read).length)
+const chatUnread = computed(() => totalUnread())
 const todayNotes = computed(() => visibleNotes.value.filter((item) => item.group === 'today'))
 const earlierNotes = computed(() => visibleNotes.value.filter((item) => item.group === 'earlier'))
 
@@ -222,6 +225,10 @@ async function openNote(notice: Notice) {
               </motion.div>
             </AnimatePresence>
           </div>
+          <RouterLink to="/chat" class="icon-btn chat-link" aria-label="Чат">
+            <Icon name="chat" />
+            <b v-if="chatUnread" class="count">{{ chatUnread }}</b>
+          </RouterLink>
           <div ref="bellRef" class="menu">
             <button type="button" class="icon-btn" aria-label="Уведомления" @click="notesOpen = !notesOpen">
               <Icon name="bell" />
@@ -260,7 +267,7 @@ async function openNote(notice: Notice) {
             </AnimatePresence>
           </div>
           <RouterLink to="/account" class="user">
-            <span class="ava">{{ profileInitials }}</span>
+            <UserAvatar id="kol" :size="36" />
             <span>
               <strong>{{ profileName }}</strong>
               <small>{{ profileRole }}</small>
@@ -274,6 +281,7 @@ async function openNote(notice: Notice) {
           <Icon :name="item.icon" />
           <span v-if="item.to === '/leads'" class="badge">{{ openDeals }}</span>
           <span v-else-if="item.to === '/tasks'" class="badge">{{ openTasks }}</span>
+          <span v-else-if="item.to === '/chat' && chatUnread" class="badge">{{ chatUnread }}</span>
         </RouterLink>
       </nav>
 
@@ -297,6 +305,7 @@ async function openNote(notice: Notice) {
           <span>{{ item.name }}</span>
           <i v-if="item.to === '/leads'">{{ openDeals }}</i>
           <i v-else-if="item.to === '/tasks'">{{ openTasks }}</i>
+          <i v-else-if="item.to === '/chat' && chatUnread">{{ chatUnread }}</i>
         </RouterLink>
       </nav>
     </div>
@@ -452,6 +461,8 @@ async function openNote(notice: Notice) {
 }
 .dock-btn { width: auto; height: auto; grid-auto-flow: column; gap: 6px; padding: 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 650; flex: 0 0 auto; }
 .dock-btn i { position: static; }
+.chat-link { position: relative; text-decoration: none; color: inherit; }
+.count { position: absolute; top: 2px; right: 0; min-width: 16px; height: 16px; border-radius: 999px; background: #2c6eaf; color: white; font-size: 10px; display: grid; place-items: center; }
 .company-pop { left: 0; min-width: 260px; }
 .company-hit { flex-direction: row; align-items: center; }
 .check { width: 16px; color: var(--accent); font-weight: 800; }

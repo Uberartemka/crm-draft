@@ -4,6 +4,7 @@ import { fetchMe, hasDemoSession, isSignedIn, session } from '../port/session'
 import AccountView from '../views/AccountView.vue'
 import AnalysisView from '../views/AnalysisView.vue'
 import CalendarView from '../views/CalendarView.vue'
+import ChatView from '../views/ChatView.vue'
 import DocumentView from '../views/DocumentView.vue'
 import HomeView from '../views/HomeView.vue'
 import LoginView from '../views/LoginView.vue'
@@ -26,6 +27,8 @@ export const router = createRouter({
     { path: '/documents/:id', component: DocumentView, meta: { title: 'Документ' } },
     { path: '/realization', component: RealizationView, meta: { title: 'Реализация' } },
     { path: '/calendar', component: CalendarView, meta: { title: 'Календарь' } },
+    { path: '/chat', component: ChatView, meta: { title: 'Чат' } },
+    { path: '/chat/:id', component: ChatView, meta: { title: 'Чат' } },
     { path: '/analysis', component: AnalysisView, meta: { title: 'Анализ' } },
     { path: '/account', component: AccountView, meta: { title: 'Кабинет' } },
     { path: '/:pathMatch(.*)*', redirect: '/' },

@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { motion } from 'motion-v'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import CountUp from '../components/CountUp.vue'
 import { formatRub, formatScore } from '../data/format'
-import { calls, managerTone, profile } from '../data/mock'
+import { calls, profile } from '../data/mock'
 import { crm, noticeVisible, setSetting, type Settings } from '../data/store'
 import { logout, session } from '../port/session'
+import { clearAvatar, saveAvatar } from '../data/avatar'
+import UserAvatar from '../components/UserAvatar.vue'
 import { accent, accents, applyTheme, mode, modes } from '../theme'
 
 const mine = computed(() => crm.deals.filter((deal) => deal.managerId === profile.id))
@@ -22,6 +24,79 @@ const router = useRouter()
 async function signOut() {
   await logout()
   await router.push('/login')
+}
+
+const cropUrl = ref('')
+const zoom = ref(1)
+const avatarError = ref('')
+const cropper = ref<HTMLCanvasElement | null>(null)
+let sourceImage: HTMLImageElement | null = null
+
+function readAvatar(file: File) {
+  avatarError.value = ''
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    avatarError.value = 'Нужен JPG, PNG или WebP'
+    return
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    avatarError.value = 'Файл больше 5 МБ'
+    return
+  }
+  const reader = new FileReader()
+  reader.onload = () => {
+    const image = new Image()
+    image.onload = () => {
+      sourceImage = image
+      cropUrl.value = String(reader.result)
+      drawCrop()
+    }
+    image.src = String(reader.result)
+  }
+  reader.readAsDataURL(file)
+}
+
+function onAvatarFile(event: Event) {
+  const input = event.target
+  if (input instanceof HTMLInputElement && input.files?.[0]) readAvatar(input.files[0])
+}
+
+function onAvatarDrop(event: DragEvent) {
+  const file = event.dataTransfer?.files?.[0]
+  if (file) readAvatar(file)
+}
+
+function drawCrop() {
+  const canvas = cropper.value
+  const image = sourceImage
+  if (!canvas || !image) return
+  const size = 240
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.clearRect(0, 0, size, size)
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2)
+  ctx.clip()
+  const scale = Math.max(size / image.width, size / image.height) * zoom.value
+  const width = image.width * scale
+  const height = image.height * scale
+  ctx.drawImage(image, (size - width) / 2, (size - height) / 2, width, height)
+  ctx.restore()
+}
+
+function saveCrop() {
+  const canvas = cropper.value
+  if (!canvas) return
+  saveAvatar('kol', canvas.toDataURL('image/jpeg', 0.9))
+  cropUrl.value = ''
+  sourceImage = null
+}
+
+function cancelCrop() {
+  cropUrl.value = ''
+  sourceImage = null
 }
 
 const toggles: Array<{ key: keyof Settings; label: string; hint: string }> = [
@@ -49,13 +124,25 @@ const toggles: Array<{ key: keyof Settings; label: string; hint: string }> = [
 
     <div class="top">
       <section class="glass profile">
-        <span class="ava" :style="{ background: managerTone.kol.bg, color: managerTone.kol.fg }">{{ session.demo ? (session.demoEmail || 'ДЕ').slice(0, 2).toUpperCase() : profile.initials }}</span>
+        <UserAvatar id="kol" :size="64" />
         <div>
           <h2>{{ session.demo ? (session.demoEmail || 'Демо') : profile.full }}</h2>
           <p>{{ session.demo ? 'демо' : profile.role }}</p>
           <p class="note">{{ session.demo ? (session.demoEmail || 'без почты') : profile.email }} · {{ profile.phone }}</p>
         </div>
         <button type="button" class="leave" @click="signOut">Выйти</button>
+        <div class="avatar-box" @dragover.prevent @drop.prevent="onAvatarDrop">
+          <p>Фото профиля</p>
+          <label class="btn-ghost">Загрузить<input type="file" accept="image/jpeg,image/png,image/webp" hidden @change="onAvatarFile" /></label>
+          <button type="button" class="btn-ghost" @click="clearAvatar('kol')">Удалить фото</button>
+          <p v-if="avatarError" class="warn">{{ avatarError }}</p>
+          <div v-if="cropUrl" class="crop">
+            <canvas ref="cropper" width="240" height="240"></canvas>
+            <label>Масштаб <input v-model.number="zoom" type="range" min="1" max="2.4" step="0.05" @input="drawCrop" /></label>
+            <button type="button" class="btn-primary" @click="saveCrop">Сохранить</button>
+            <button type="button" class="btn-ghost" @click="cancelCrop">Отмена</button>
+          </div>
+        </div>
       </section>
       <div class="stats">
         <article class="glass kpi"><p>Мои сделки</p><b><CountUp :value="mine.length" /></b></article>
@@ -151,7 +238,11 @@ const toggles: Array<{ key: keyof Settings; label: string; hint: string }> = [
 .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .split { grid-template-columns: 1fr 1fr; margin-bottom: 14px; }
 .profile, .panel, .kpi { padding: 16px; border-radius: 26px; }
-.profile { display: flex; gap: 14px; align-items: center; }
+.profile { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.avatar-box { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; width: 100%; }
+.crop { display: flex; flex-direction: column; gap: 8px; }
+.crop canvas { width: 160px; height: 160px; border-radius: 50%; background: var(--field); }
+.warn { color: #9a3d3d; width: 100%; }
 .leave {
   margin-left: auto;
   flex: 0 0 auto;

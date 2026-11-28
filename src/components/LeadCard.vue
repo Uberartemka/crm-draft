@@ -5,13 +5,16 @@ import { useRouter } from 'vue-router'
 import { formatDay, leadNumber } from '../data/format'
 import { managerById, managerTone, managers, stages, type Deal, type ManagerId, type StageId } from '../data/mock'
 import { openLinkedDocument } from '../data/documents'
+import { ensureLeadChat, shareProposal } from '../port/chat'
 import { proposalsForLead } from '../data/proposals'
 import { closeLead, crm, moveDeal, openTask, removeDeal, toggleTaskUrgent } from '../data/store'
 import { proposalsApi, type LeadProposalRow } from '../port/proposals'
 import { leadsApi } from '../port/api'
 import { isMockMode } from '../port/mode'
 import { leadLayout } from '../leadLayout'
+import ChatPane from './chat/ChatPane.vue'
 import Icon from './Icon.vue'
+import UserAvatar from './UserAvatar.vue'
 import MonthCalendar from './MonthCalendar.vue'
 import OverlayBackdrop from './OverlayBackdrop.vue'
 
@@ -37,9 +40,11 @@ const holdings = ['Не в холдинге', 'РУСАГРО', 'ЭКОНИВА'
 const people = ['Не назначен', ...managers.map((person) => person.name)]
 
 const section = ref<SectionId>('main')
+const chatOpen = ref(false)
 const working = ref('')
 const official = ref('')
 const owner = ref('Никитин')
+const ownerId = computed(() => managers.find((person) => person.name === owner.value)?.id)
 const coowners = ref<ManagerId[]>([])
 const coOpen = ref(false)
 const coFocus = ref(0)
@@ -72,6 +77,14 @@ function openProposal(query: Record<string, string>) {
 
 function docTitle(row: { id: number; seq_num?: number; doc_type?: string }): string {
   return row.doc_type === 'invoice' ? `СЧ-2026/${row.id}` : `KP-${row.seq_num || row.id}`
+}
+
+function shareDoc(row: { id: number; seq_num?: number; doc_type?: string }) {
+  const deal = shown.value
+  if (!deal) return
+  const chat = ensureLeadChat(deal.id, deal.company)
+  shareProposal(chat.id, row.id, docTitle(row), deal.id)
+  chatOpen.value = true
 }
 
 watch(section, () => {
@@ -408,6 +421,7 @@ const ships = computed(() => {
           </div>
           <div class="head-actions">
             <button type="button" class="btn-ghost" @click="section = 'calls'"><Icon name="phone" /> Позвонить</button>
+            <button type="button" class="btn-ghost" @click="chatOpen = !chatOpen"><Icon name="chat" /> Чат</button>
             <button type="button" class="btn-ghost" @click="showShips = !showShips">Реализации</button>
             <button type="button" class="icon-btn" aria-label="Удалить" @click="confirmDelete = !confirmDelete"><Icon name="trash" /></button>
             <button type="button" class="icon-btn" aria-label="Закрыть" @click="closeLead"><Icon name="close" /></button>
@@ -481,7 +495,10 @@ const ships = computed(() => {
                   <div class="fields">
                     <div class="field-row">
                       <span class="field-label">Ответственный</span>
-                      <select v-model="owner" class="field"><option v-for="person in people.slice(1)" :key="person">{{ person }}</option></select>
+                      <span class="owner-line">
+                        <UserAvatar v-if="ownerId" :id="ownerId" :size="28" />
+                        <select v-model="owner" class="field"><option v-for="person in people.slice(1)" :key="person">{{ person }}</option></select>
+                      </span>
                     </div>
                     <div class="field-row">
                       <span class="field-label">Соисполнитель</span>
@@ -678,12 +695,14 @@ const ships = computed(() => {
                       <span class="note">{{ doc.status === 'sent' ? 'Отправлено' : doc.status === 'draft' ? 'Черновик' : doc.status }} · {{ Math.round(doc.total_amount).toLocaleString('ru-RU') }} ₽</span>
                       <button v-if="doc.doc_type !== 'invoice'" type="button" class="btn-ghost" @click="openLinkedDocument(doc.id, 'kp', `lead-doc-${doc.id}-kp`)">Открыть КП</button>
                       <button v-if="doc.doc_type !== 'kp'" type="button" class="btn-ghost" @click="openLinkedDocument(doc.id, 'invoice', `lead-doc-${doc.id}-invoice`)">Открыть счёт</button>
+                      <button type="button" class="btn-ghost" @click="shareDoc(doc)">В чат</button>
                     </li>
                     <li v-for="doc in liveDocs" :key="`live-${doc.id}`">
                       <b>{{ docTitle(doc) }}</b>
                       <span class="note">{{ doc.status }} · {{ Math.round(doc.total_amount).toLocaleString('ru-RU') }} ₽</span>
                       <button v-if="doc.doc_type !== 'invoice'" type="button" class="btn-ghost" @click="openLinkedDocument(doc.id, 'kp', `lead-doc-${doc.id}-kp`)">Открыть КП</button>
                       <button v-if="doc.doc_type !== 'kp'" type="button" class="btn-ghost" @click="openLinkedDocument(doc.id, 'invoice', `lead-doc-${doc.id}-invoice`)">Открыть счёт</button>
+                      <button type="button" class="btn-ghost" @click="shareDoc(doc)">В чат</button>
                     </li>
                   </ul>
                   <div class="inline">
@@ -735,6 +754,14 @@ const ships = computed(() => {
             </AnimatePresence>
           </div>
         </div>
+
+        <aside v-if="chatOpen && shown" class="lead-chat" aria-label="Чат по лиду">
+          <header class="chat-head">
+            <b>Чат по лиду</b>
+            <button type="button" class="icon-btn" aria-label="Закрыть чат" @click="chatOpen = false">×</button>
+          </header>
+          <ChatPane mode="drawer" :lead-id="shown.id" :lead-title="shown.company" />
+        </aside>
 
         <footer>
           <div class="move">
@@ -1111,5 +1138,23 @@ footer { border-top: 1px solid var(--lead-line); justify-content: space-between;
   .field-label { padding-top: 0; }
   .contact-grid { grid-template-columns: minmax(0, 1fr); }
   footer { align-items: flex-start; }
+  .lead-chat { width: 100%; }
 }
+.owner-line { display: flex; gap: 8px; align-items: center; }
+.lead-chat {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(440px, 100%);
+  z-index: 6;
+  background: var(--lead-bg);
+  border-left: 1px solid var(--lead-line);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  overflow: auto;
+}
+.chat-head { display: flex; justify-content: space-between; align-items: center; }
 </style>
