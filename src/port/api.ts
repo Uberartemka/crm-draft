@@ -77,8 +77,10 @@ export interface ApiCalendarEvent {
   start: string
   end?: string | null
   all_day?: boolean
+  location?: string | null
   color?: string | null
   lead_id?: number | null
+  assigned_name?: string | null
 }
 
 export interface ApiCalendarInput {
@@ -101,4 +103,5 @@ export const calendarApi = {
   list: () => api.get<ApiCalendarEvent[]>('/api/events'),
   create: (data: ApiCalendarInput) => api.post<ApiCalendarEvent>('/api/events', data),
   update: (id: number, data: ApiCalendarInput) => api.patch<ApiCalendarEvent>(`/api/events/${id}`, data),
+  remove: (id: number) => api.delete(`/api/events/${id}`),
 }

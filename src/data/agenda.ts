@@ -1,5 +1,5 @@
 import { reactive, ref } from 'vue'
-import { calendarEvents, type CalEvent } from './mock'
+import { calendarEvents, managerById, type CalEvent } from './mock'
 import { crm } from './store'
 import { calendarApi, type ApiCalendarEvent, type ApiCalendarInput } from '../port/api'
 import { isMockMode } from '../port/mode'
@@ -12,11 +12,17 @@ export interface AgendaItem {
   id: string
   date: string
   time: string
+  endDate?: string
+  endTime?: string
+  allDay?: boolean
   title: string
   kind: AgendaKind
   color: AgendaColor
   taskId?: string
   leadId?: string
+  location?: string
+  description?: string
+  participants?: string[]
   apiId?: number
   source: 'calendar' | 'task' | 'created' | 'live'
 }
@@ -96,6 +102,8 @@ const colorOf = (kind: AgendaKind): AgendaColor => {
 }
 
 const overrides = reactive<Record<string, { date: string; time: string }>>({})
+const patches = reactive<Record<string, Partial<AgendaItem>>>({})
+const hidden = reactive<Record<string, boolean>>({})
 const created = reactive<AgendaItem[]>([])
 export const liveEvents = ref<AgendaItem[]>([])
 let liveLoaded = false
@@ -103,15 +111,30 @@ let liveLoaded = false
 function fromCalendar(item: CalEvent): AgendaItem {
   const moved = overrides[item.id]
   const kind: AgendaKind = item.kind === 'meet' ? 'meet' : 'call'
+  const person = managerById(item.managerId)
   return {
     id: item.id,
     date: moved?.date || item.date,
     time: moved?.time || item.time,
+    endDate: item.endDate || item.date,
+    endTime: item.endTime || addHour(moved?.time || item.time),
+    allDay: item.allDay,
     title: item.title,
     kind,
     color: colorOf(kind),
+    leadId: item.leadId,
+    location: item.location,
+    description: item.description,
+    participants: item.participants || [person.name],
     source: 'calendar',
+    ...patches[item.id],
   }
+}
+
+function addHour(time: string): string {
+  const [hour, minute] = time.split(':').map(Number)
+  const next = (hour + 1) % 24
+  return `${String(next).padStart(2, '0')}:${String(minute || 0).padStart(2, '0')}`
 }
 
 function fromTask(id: string, title: string, due: string): AgendaItem | null {
@@ -132,8 +155,15 @@ function fromApi(row: ApiCalendarEvent): AgendaItem {
     title: row.title,
     kind,
     color: (['blue', 'pink', 'violet', 'amber', 'green'].includes(row.color || '') ? row.color : colorOf(kind)) as AgendaColor,
+    endDate: (row.end || start).slice(0, 10),
+    endTime: row.end && row.end.length > 11 ? row.end.slice(11, 16) : undefined,
+    allDay: row.all_day,
+    location: row.location || undefined,
+    description: row.description || undefined,
+    participants: row.assigned_name ? [row.assigned_name] : [],
     leadId: row.lead_id ? String(row.lead_id) : undefined,
     source: 'live',
+    ...patches[`api-${row.id}`],
   }
 }
 
@@ -156,14 +186,15 @@ export function agendaItems(): AgendaItem[] {
     })
     return [...liveEvents.value.map((item) => {
       const moved = overrides[item.id]
-      return moved ? { ...item, date: moved.date, time: moved.time } : item
-    }), ...tasks, ...created]
+      const next = moved ? { ...item, date: moved.date, time: moved.time } : item
+      return { ...next, ...patches[item.id] }
+    }), ...tasks, ...created].filter((item) => !hidden[item.id])
   }
   const tasks = crm.tasks.flatMap((task) => {
     const row = fromTask(task.id, task.title, task.due)
     return row ? [row] : []
   })
-  return [...calendarEvents.map(fromCalendar), ...tasks, ...created]
+  return [...calendarEvents.map(fromCalendar), ...tasks, ...created].filter((item) => !hidden[item.id])
 }
 
 export function agendaOn(date: string): AgendaItem[] {
@@ -181,17 +212,19 @@ export async function ensureLiveAgenda(): Promise<void> {
   }
 }
 
-function toInput(item: Pick<AgendaItem, 'title' | 'kind' | 'date' | 'time' | 'color' | 'leadId'>): ApiCalendarInput {
+function toInput(item: Pick<AgendaItem, 'title' | 'kind' | 'date' | 'time' | 'endDate' | 'endTime' | 'allDay' | 'color' | 'leadId' | 'description' | 'location'>): ApiCalendarInput {
   const start = `${item.date}T${item.time || '09:00'}:00`
+  const end = `${item.endDate || item.date}T${item.endTime || item.time || '10:00'}:00`
   return {
     title: item.title,
     kind: item.kind,
     start,
-    end: start,
-    all_day: false,
+    end,
+    all_day: !!item.allDay,
     color: item.color,
     lead_id: item.leadId && /^\d+$/.test(item.leadId) ? Number(item.leadId) : null,
-    description: '',
+    description: item.description || '',
+    location: item.location || '',
     done: false,
     cancelled: false,
   }
@@ -226,6 +259,28 @@ export async function moveAgenda(item: AgendaItem, date: string, time = item.tim
     made.date = date
     made.time = time
   }
+}
+
+export async function updateAgenda(item: AgendaItem, patch: Partial<AgendaItem>): Promise<void> {
+  const next = { ...item, ...patch }
+  patches[item.id] = { ...patches[item.id], ...patch }
+  const made = created.find((entry) => entry.id === item.id)
+  if (made) Object.assign(made, patch)
+  const live = liveEvents.value.find((entry) => entry.id === item.id)
+  if (live) Object.assign(live, patch)
+  if (item.apiId && !isMockMode()) await calendarApi.update(item.apiId, toInput(next))
+}
+
+export async function removeAgenda(item: AgendaItem): Promise<void> {
+  hidden[item.id] = true
+  const index = created.findIndex((entry) => entry.id === item.id)
+  if (index >= 0) created.splice(index, 1)
+  liveEvents.value = liveEvents.value.filter((entry) => entry.id !== item.id)
+  if (item.apiId && !isMockMode()) await calendarApi.remove(item.apiId)
+}
+
+export async function duplicateAgenda(item: AgendaItem): Promise<void> {
+  await addAgenda({ ...item, title: `${item.title} (копия)` })
 }
 
 export const weekdayLabels = WEEKDAYS

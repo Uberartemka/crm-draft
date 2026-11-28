@@ -358,13 +358,20 @@ export interface CalEvent {
   title: string
   kind: 'call' | 'meet'
   managerId: ManagerId
+  endTime?: string
+  endDate?: string
+  allDay?: boolean
+  location?: string
+  description?: string
+  participants?: string[]
+  leadId?: string
 }
 
 export const calendarEvents: CalEvent[] = [
   { id: 'e1', date: '2026-11-24', time: '11:00', title: 'Встреча · АО «Пример-Механика»', kind: 'meet', managerId: 'cha' },
   { id: 'e2', date: '2026-11-26', time: '16:30', title: 'Звонок · ИП «Фиктивные Шарики»', kind: 'call', managerId: 'kol' },
-  { id: 'e3', date: '2026-11-28', time: '15:40', title: 'Звонок · ООО «Мок-Подшипник Север»', kind: 'call', managerId: 'kol' },
-  { id: 'e4', date: '2026-11-28', time: '17:10', title: 'Встреча · ООО «Демо-Привод 17»', kind: 'meet', managerId: 'par' },
+  { id: 'e3', date: '2026-11-28', time: '15:40', endTime: '16:10', title: 'Звонок · ООО «Мок-Подшипник Север»', kind: 'call', managerId: 'kol', location: 'Телефон +7 900 000-10-21', description: 'Уточнить учебный счёт на DEMO-6204, 40 штук.', participants: ['Колядин', 'Иван Моков'], leadId: 'L-2401' },
+  { id: 'e4', date: '2026-11-28', time: '17:10', endTime: '18:00', title: 'Встреча · ООО «Демо-Привод 17»', kind: 'meet', managerId: 'par', location: 'Переговорная, учебный офис', description: 'Показать КП на сальники. Цифры вымышлены.', participants: ['Паринов', 'Пётр Выдумкин'], leadId: 'L-2403' },
   { id: 'e5', date: '2026-12-02', time: '10:00', title: 'Встреча · АО «Пример-Механика»', kind: 'meet', managerId: 'cha' },
   { id: 'e6', date: '2026-12-04', time: '12:20', title: 'Повторный звонок · ООО «Тестовая Опора»', kind: 'call', managerId: 'kol' },
   { id: 'e7', date: '2026-10-29', time: '09:30', title: 'Звонок · ЗАО «Облачный Сепаратор»', kind: 'call', managerId: 'cha' },

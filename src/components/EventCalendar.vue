@@ -1,6 +1,11 @@
 <script setup lang="ts">
+import { motion } from 'motion-v'
 import { computed, onMounted, ref } from 'vue'
-import { crm, openLead, openTask } from '../data/store'
+import EventCard from './EventCard.vue'
+import { holidayOn } from '../data/holidays'
+import { leadLayout } from '../leadLayout'
+import { crm, openTask } from '../data/store'
+import { agendaItems, updateAgenda } from '../data/agenda'
 import {
   addAgenda,
   agendaOn,
@@ -26,6 +31,9 @@ const dragId = ref('')
 let dragging: AgendaItem | null = null
 const moreDate = ref('')
 const dialog = ref(false)
+const editing = ref<AgendaItem | null>(null)
+const openId = ref<string | null>(null)
+const opened = computed(() => agendaItems().find((item) => item.id === openId.value) ?? null)
 const form = ref({
   title: '',
   time: '10:00',
@@ -80,7 +88,7 @@ function openCreate(date: string, time = '10:00') {
 async function save() {
   const title = form.value.title.trim()
   if (!title) return
-  await addAgenda({
+  const payload = {
     title,
     date: form.value.date,
     time: form.value.time,
@@ -88,16 +96,34 @@ async function save() {
     color: form.value.color,
     leadId: form.value.leadId || undefined,
     taskId: form.value.taskId || undefined,
-  })
+  }
+  if (editing.value) await updateAgenda(editing.value, payload)
+  else await addAgenda(payload)
+  editing.value = null
   dialog.value = false
 }
 
 function onChip(item: AgendaItem) {
-  if (item.taskId) {
+  if (item.taskId && item.kind === 'task') {
     openTask(item.taskId)
     return
   }
-  if (item.leadId && crm.deals.some((deal) => deal.id === item.leadId)) openLead(item.leadId)
+  openId.value = item.id
+}
+
+function editItem(item: AgendaItem) {
+  editing.value = item
+  form.value = {
+    title: item.title,
+    time: item.time,
+    date: item.date,
+    kind: item.kind,
+    leadId: item.leadId || '',
+    taskId: item.taskId || '',
+    color: item.color,
+  }
+  openId.value = null
+  dialog.value = true
 }
 
 function dragStart(item: AgendaItem, event: DragEvent) {
@@ -158,17 +184,21 @@ onMounted(() => { void ensureLiveAgenda() })
           @drop.stop="dropOn(cell.date)"
         >
           <b>{{ cell.day }}</b>
-          <button
+          <small v-if="holidayOn(cell.date)" class="holiday">{{ holidayOn(cell.date)?.name }}</small>
+          <motion.button
             v-for="item in visible(agendaOn(cell.date))"
             :key="item.id"
             type="button"
             class="chip"
             :class="item.color"
             draggable="true"
+            :layout-id="item.kind === 'task' || openId === item.id ? undefined : `cal-event-${item.id}`"
+            :transition="leadLayout"
+            :crossfade="false"
             @click.stop="onChip(item)"
             @dragstart.stop="dragStart(item, $event)"
             @dragend="dragId = ''"
-          >{{ item.time }} {{ item.title }}</button>
+          >{{ item.time }} {{ item.title }}</motion.button>
           <button v-if="extra(agendaOn(cell.date))" type="button" class="more" @click.stop="moreDate = cell.date">+{{ extra(agendaOn(cell.date)) }} ещё</button>
         </div>
       </div>
@@ -187,7 +217,17 @@ onMounted(() => { void ensureLiveAgenda() })
           @dragover.prevent
           @drop.stop="dropOn(day)"
         >
-          <button v-for="item in agendaOn(day).filter((row) => row.time === '00:00')" :key="item.id" type="button" class="chip" :class="item.color" @click.stop="onChip(item)">{{ item.title }}</button>
+          <motion.button
+            v-for="item in agendaOn(day).filter((row) => row.time === '00:00')"
+            :key="item.id"
+            type="button"
+            class="chip"
+            :class="item.color"
+            :layout-id="item.kind === 'task' || openId === item.id ? undefined : `cal-event-${item.id}`"
+            :transition="leadLayout"
+            :crossfade="false"
+            @click.stop="onChip(item)"
+          >{{ item.title }}</motion.button>
         </div>
         <template v-for="hour in hours" :key="hour">
           <div class="tick">{{ hour }}:00</div>
@@ -199,17 +239,20 @@ onMounted(() => { void ensureLiveAgenda() })
             @dragover.prevent
             @drop.stop="dropOn(day, `${String(hour).padStart(2, '0')}:00`)"
           >
-            <button
+            <motion.button
               v-for="item in hourItems(day, hour)"
               :key="item.id"
               type="button"
               class="chip"
               :class="item.color"
               draggable="true"
+              :layout-id="item.kind === 'task' || openId === item.id ? undefined : `cal-event-${item.id}`"
+              :transition="leadLayout"
+              :crossfade="false"
               @click.stop="onChip(item)"
               @dragstart.stop="dragStart(item, $event)"
               @dragend="dragId = ''"
-            >{{ item.title }}</button>
+            >{{ item.title }}</motion.button>
           </div>
         </template>
       </div>
@@ -218,14 +261,24 @@ onMounted(() => { void ensureLiveAgenda() })
     <div v-if="moreDate" class="modal" @click.self="moreDate = ''">
       <div class="dialog" role="dialog" aria-label="События дня">
         <h2>{{ moreDate.split('-').reverse().join('.') }}</h2>
-        <button v-for="item in moreItems" :key="item.id" type="button" class="chip wide" :class="item.color" @click="onChip(item)">{{ item.time }} {{ item.title }}</button>
+        <motion.button
+          v-for="item in moreItems"
+          :key="item.id"
+          type="button"
+          class="chip wide"
+          :class="item.color"
+          :layout-id="item.kind === 'task' || openId === item.id ? undefined : `cal-event-${item.id}`"
+          :transition="leadLayout"
+          :crossfade="false"
+          @click="onChip(item)"
+        >{{ item.time }} {{ item.title }}</motion.button>
         <button type="button" class="btn-ghost" @click="moreDate = ''">Закрыть</button>
       </div>
     </div>
 
     <div v-if="dialog" class="modal" @click.self="dialog = false">
       <form class="dialog" role="dialog" aria-label="Новое событие" @submit.prevent="save">
-        <h2>Новое событие</h2>
+        <h2>{{ editing ? 'Изменить событие' : 'Новое событие' }}</h2>
         <label>Название<input v-model="form.title" class="field" required /></label>
         <label>Время<input v-model="form.time" class="field" type="time" /></label>
         <label>Дата<input v-model="form.date" class="field" type="date" /></label>
@@ -257,6 +310,7 @@ onMounted(() => { void ensureLiveAgenda() })
         </div>
       </form>
     </div>
+    <EventCard :item="opened" @close="openId = null" @edit="editItem" />
   </section>
 </template>
 
@@ -308,6 +362,7 @@ onMounted(() => { void ensureLiveAgenda() })
 .chip.amber { background: #fde7d4; color: #8a4e12; }
 .chip.green { background: #d4f4ee; color: #0c6b5e; }
 .more { border: 0; background: transparent; color: var(--muted); text-align: left; font-size: 12px; padding: 0; }
+.holiday { color: #8a3a4e; font-size: 10px; line-height: 1.2; font-weight: 650; }
 .hours { display: grid; min-width: 760px; }
 .col-h, .tick, .all, .corner { color: var(--muted); font-size: 12px; padding: 6px; }
 .col-h.today { color: var(--ink); font-weight: 750; }

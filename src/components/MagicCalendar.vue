@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { motion } from 'motion-v'
 import { computed, onMounted, ref } from 'vue'
+import SeasonParticles from './SeasonParticles.vue'
 import { agendaOn, ensureLiveAgenda, longDate, monthGrid, monthTitle, shiftMonth, weekdayLabels, type AgendaItem } from '../data/agenda'
+import { holidayOn } from '../data/holidays'
 import { openTask } from '../data/store'
 
 const today = '2026-11-28'
@@ -12,6 +14,7 @@ const selected = ref(today)
 const cells = computed(() => monthGrid(year.value, month.value))
 const selectedItems = computed(() => agendaOn(selected.value))
 const headline = computed(() => selectedItems.value[0])
+const selectedHoliday = computed(() => holidayOn(selected.value))
 
 function dots(date: string): string[] {
   return [...new Set(agendaOn(date).map((item) => item.color))].slice(0, 3)
@@ -67,6 +70,7 @@ onMounted(() => { void ensureLiveAgenda() })
 
 <template>
   <div class="magic" @keydown="onKey">
+    <SeasonParticles :month="month" />
     <header>
       <h2>{{ monthTitle(year, month).split(' ')[0] }} <span>{{ year }}</span></h2>
       <div class="nav">
@@ -94,14 +98,16 @@ onMounted(() => { void ensureLiveAgenda() })
         <motion.span v-if="cell.date === selected" class="blob" layout-id="magic-day" />
         <span class="num">{{ cell.day }}</span>
         <span class="dots">
+          <i v-if="holidayOn(cell.date)" class="holiday" :title="holidayOn(cell.date)?.name"></i>
           <i v-for="color in dots(cell.date)" :key="color" :class="color"></i>
         </span>
       </motion.button>
     </div>
     <footer>
-      <b>{{ selected.slice(8) }}</b>
+      <b :class="{ feast: selectedHoliday }">{{ selected.slice(8) }}</b>
       <div>
         <p>{{ longDate(selected) }}</p>
+        <p v-if="selectedHoliday" class="feast-name">{{ selectedHoliday.transfer ? '↻' : '★' }} {{ selectedHoliday.name }}</p>
         <button v-if="headline?.taskId" type="button" class="event" @click="openItem(headline)">{{ headline.title }}</button>
         <p v-else-if="headline" class="event static">{{ headline.title }}</p>
         <p v-else class="quiet">На этот день ничего нет</p>
@@ -111,7 +117,8 @@ onMounted(() => { void ensureLiveAgenda() })
 </template>
 
 <style scoped>
-.magic { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.magic { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.magic > :not(canvas) { position: relative; z-index: 1; }
 header, .nav, footer { display: flex; align-items: center; gap: 8px; }
 header { justify-content: space-between; }
 h2 { font-size: 22px; letter-spacing: -0.03em; }
@@ -153,6 +160,9 @@ h2 span { color: var(--muted); font-weight: 650; }
 .dots .violet { background: #8b6fd6; }
 .dots .amber { background: #f19242; }
 .dots .green { background: #13d8bc; }
+.dots .holiday { background: #d23b3b; width: 5px; height: 5px; }
+.feast, .feast-name { color: #1f8a4c; }
+.feast-name { font-weight: 750; font-size: 13px; }
 footer { border-top: 1px solid var(--hairline); padding-top: 10px; align-items: flex-start; }
 footer b { font-size: 36px; line-height: 1; letter-spacing: -0.04em; }
 footer p { margin: 0; color: var(--muted); font-size: 12px; }
