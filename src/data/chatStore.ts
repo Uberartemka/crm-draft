@@ -97,7 +97,10 @@ function seed(): Persisted {
     }),
     msg('sales', 'par', '«Демо-Привод 17» просит КП на сальники.', '2026-11-27T16:05:00', { leadId: 'L-2403' }),
     msg('sales', 'cha', 'Черновик уже в лиде, скидку не ставила.', '2026-11-27T16:22:00', { replyTo: 'sales-par-2026-11-27T16:05:00' }),
-    msg('warehouse', 'dun', 'Ячейка B-14: 40 шт DEMO-6204 на месте. Цифры учебные.', '2026-11-28T08:50:00', { pinned: true }),
+    msg('warehouse', 'dun', 'Ячейка B-14: 40 шт DEMO-6204 на месте. Цифры учебные.', '2026-11-28T08:50:00', {
+      pinned: true,
+      files: [{ id: 'f-vega', name: 'Счёт № 245 ООО Вега.pdf', mime: 'application/pdf', size: 90200, pages: 1 }],
+    }),
     msg('dm-cha', 'cha', 'Могу забрать звонок по «Нереальному Конвейеру», если ты на встрече.', '2026-11-28T10:02:00'),
     msg('dm-dun', 'dun', 'Отгрузку РЛ-8102 держим до подтверждения склада.', '2026-11-28T11:05:00', { files: [{ id: 'f1', name: 'остаток-учебный.pdf', mime: 'application/pdf', size: 184320 }] }),
     msg('lead-L-2401', 'cha', 'Клиент подтвердил 40 штук. Просит счёт на учебный ящик.', '2026-11-28T09:20:00'),
@@ -542,6 +545,74 @@ export interface SearchFilters {
   to?: string
   files?: boolean
   lead?: string
+}
+
+export function foldRu(value: string): string {
+  return value.toLowerCase().replace(/ё/g, 'е')
+}
+
+export interface NameHit {
+  key: string
+  title: string
+  subtitle: string
+  chatId?: string
+  peerId?: ManagerId
+}
+
+export interface MessageHit {
+  id: string
+  chatId: string
+  chatTitle: string
+  snippet: string
+  time: string
+}
+
+export interface FileHit {
+  id: string
+  messageId: string
+  chatId: string
+  chatTitle: string
+  name: string
+  mime: string
+  time: string
+}
+
+export function searchDirectory(query: string): { level: 1; names: NameHit[] } | { level: 2; messages: MessageHit[] } | { level: 3; files: FileHit[] } | null {
+  const q = foldRu(query.trim())
+  if (!q) return null
+  const names: NameHit[] = []
+  const seenPeople = new Set<ManagerId>()
+  for (const chat of visibleChats()) {
+    if (!foldRu(chat.title).includes(q)) continue
+    const peer = chat.kind === 'dm' ? chat.memberIds.find((id) => id !== ME) : undefined
+    if (peer) seenPeople.add(peer)
+    const last = [...chatState.messages].reverse().find((item) => item.chatId === chat.id && !item.deleted)
+    names.push({ key: chat.id, title: chat.title, subtitle: last?.text || chat.kind, chatId: chat.id, peerId: peer })
+  }
+  for (const person of managers) {
+    if (person.id === ME || seenPeople.has(person.id)) continue
+    if (!foldRu(person.full).includes(q) && !foldRu(person.role).includes(q)) continue
+    names.push({ key: `person-${person.id}`, title: person.full, subtitle: person.role, peerId: person.id })
+  }
+  if (names.length) return { level: 1, names }
+  const messages: MessageHit[] = []
+  for (const item of chatState.messages) {
+    if (item.deleted || !foldRu(item.text).includes(q)) continue
+    const chat = chatById(item.chatId)
+    if (!chat || !canAccess(chat)) continue
+    messages.push({ id: item.id, chatId: item.chatId, chatTitle: chat.title, snippet: item.text, time: item.createdAt.slice(11, 16) })
+  }
+  if (messages.length) return { level: 2, messages }
+  const files: FileHit[] = []
+  for (const item of chatState.messages) {
+    const chat = chatById(item.chatId)
+    if (!chat || !canAccess(chat)) continue
+    for (const file of item.files) {
+      if (!foldRu(file.name).includes(q)) continue
+      files.push({ id: file.id, messageId: item.id, chatId: item.chatId, chatTitle: chat.title, name: file.name, mime: file.mime, time: item.createdAt.slice(0, 10) })
+    }
+  }
+  return { level: 3, files }
 }
 
 export function searchMessages(query: string, filters: SearchFilters = {}, chatId?: string): ChatMessage[] {

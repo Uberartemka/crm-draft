@@ -11,7 +11,7 @@ import { openLead } from '../../data/store'
 import {
   ME, MAX_FILE, MAX_TEXT, chatById, chatState, cancelSelect, closeChat, createGroup, deleteMessage,
   dmWith, ensureLeadChat, forwardMessages, invitePerson, lastActivity, leaveChat, markChatRead, messagesOf,
-  personName, proposalPreview, reopenChat, retryMessage, searchMessages, stripStrayTags,
+  personName, proposalPreview, reopenChat, retryMessage, searchDirectory, searchMessages, stripStrayTags, foldRu,
   sendMessage, toggleReaction, unreadCount, visibleChats, type ChatFile, type ChatMessage, type Conversation,
 } from '../../port/chat'
 
@@ -37,6 +37,14 @@ const filesTab = ref(false)
 const searchOpen = ref(false)
 const query = ref('')
 const listQuery = ref('')
+const listNeedle = ref('')
+const spotlight = ref('')
+let listTimer = 0
+watch(listQuery, (value) => {
+  window.clearTimeout(listTimer)
+  listTimer = window.setTimeout(() => { listNeedle.value = value }, 150)
+})
+const finder = computed(() => searchDirectory(listNeedle.value))
 const filterAuthor = ref<ManagerId | ''>('')
 const filterFrom = ref('')
 const filterTo = ref('')
@@ -462,6 +470,22 @@ function onLeave() {
   chatState.activeId = ''
   void router.push('/chat')
 }
+function partsOf(text: string): Array<{ hit: boolean; text: string }> {
+  const q = foldRu(listNeedle.value.trim())
+  const folded = foldRu(text)
+  const index = q ? folded.indexOf(q) : -1
+  if (index < 0) return [{ hit: false, text }]
+  return [
+    { hit: false, text: text.slice(0, index) },
+    { hit: true, text: text.slice(index, index + q.length) },
+    { hit: false, text: text.slice(index + q.length) },
+  ].filter((part) => part.text)
+}
+function openFoundMessage(chatId: string, messageId: string) {
+  spotlight.value = messageId
+  choose(chatId)
+  void scrollTo(messageId)
+}
 function openListRow(row: ListRow) {
   if (row.chat) {
     choose(row.chat.id)
@@ -587,6 +611,7 @@ onUnmounted(() => {
       <input v-model="listQuery" class="field" placeholder="Поиск чатов" aria-label="Поиск чатов" />
       <button type="button" class="btn-ghost tiny" @click="searchOpen = true">Искать в сообщениях</button>
       <div class="roster">
+      <template v-if="!finder">
       <button
         v-for="row in listRows"
         :key="row.key"
@@ -609,6 +634,23 @@ onUnmounted(() => {
         </span>
         <span v-if="row.chat" class="x-btn" aria-label="Закрыть чат" @click.stop="hideChat(row.chat.id)">×</span>
       </button>
+      </template>
+      <template v-else-if="finder.level === 1">
+        <button v-for="hit in finder.names" :key="hit.key" type="button" class="row" @click="hit.chatId ? choose(hit.chatId) : openListRow({ key: hit.key, title: hit.title, subtitle: hit.subtitle, pinned: false, pinnedAt: '', activity: '', unread: 0, peerId: hit.peerId, mark: hit.title.slice(0, 1) })">
+          <span class="meta"><b><template v-for="(part, index) in partsOf(hit.title)" :key="index"><mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></b><small>{{ hit.subtitle }}</small></span>
+        </button>
+      </template>
+      <template v-else-if="finder.level === 2">
+        <button v-for="hit in finder.messages" :key="hit.id" type="button" class="row" @click="openFoundMessage(hit.chatId, hit.id)">
+          <span class="meta"><b>{{ hit.chatTitle }}</b><small><template v-for="(part, index) in partsOf(hit.snippet)" :key="index"><mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template> · {{ hit.time }}</small></span>
+        </button>
+      </template>
+      <template v-else>
+        <p v-if="!finder.files.length" class="empty">Ничего не нашли</p>
+        <button v-for="hit in finder.files" :key="hit.id" type="button" class="row" @click="openFoundMessage(hit.chatId, hit.messageId)">
+          <span class="meta"><b><template v-for="(part, index) in partsOf(hit.name)" :key="index"><mark v-if="part.hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></b><small>{{ hit.mime.includes('pdf') ? 'PDF' : 'Файл' }} · {{ hit.chatTitle }} · {{ hit.time }}</small></span>
+        </button>
+      </template>
       </div>
     </aside>
 
@@ -652,7 +694,7 @@ onUnmounted(() => {
             <article
               :id="`msg-${message.id}`"
               class="bubble"
-              :class="{ mine: message.authorId === ME, continued: grouped(index), tail: !hasNext(index) }"
+              :class="{ mine: message.authorId === ME, continued: grouped(index), tail: !hasNext(index), flash: spotlight === message.id }"
             >
               <UserAvatar v-if="!grouped(index)" :id="message.authorId" />
               <div class="sheet">
@@ -827,6 +869,7 @@ onUnmounted(() => {
 .bubble:not(.tail):not(.continued) .sheet { border-radius: 16px 16px 16px 6px; }
 .bubble.mine:not(.tail):not(.continued) .sheet { border-radius: 16px 16px 6px 16px; }
 .bubble.mine .sheet { background: color-mix(in srgb, #2c6eaf 16%, white); }
+.bubble.flash .sheet { outline: 2px solid var(--accent); }
 .bubble header { display: flex; gap: 8px; align-items: baseline; }
 .bubble time, .fwd, .quote { color: var(--muted); font-size: 12px; }
 .bubble p { margin: 0; white-space: pre-wrap; }

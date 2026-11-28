@@ -7,7 +7,7 @@ export {
   ME, MAX_FILE, MAX_GROUP, MAX_TEXT, addMember, addTaskFromMessage, beginSelect, canAccess, canDeleteMessage, cancelSelect, chatById, chatState,
   closeChat, createGroup, deleteChat, deleteMessage, dmWith, editMessage, ensureDm, ensureLeadChat, forwardMessages, invitePerson, lastActivity, leaveChat, reopenChat,
   markChatRead, messagesOf, patchChat, personName, pinMessage, proposalPreview, removeMember, stripStrayTags, toggleChatPin,
-  retryMessage, searchMessages, sendMessage, setRole, shareProposal, toggleReaction, totalUnread,
+  foldRu, retryMessage, searchDirectory, searchMessages, sendMessage, setRole, shareProposal, toggleReaction, totalUnread,
   unreadCount, visibleChats,
 } from '../data/chatStore'
 
