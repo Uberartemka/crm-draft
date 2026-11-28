@@ -21,6 +21,8 @@ const route = useRoute()
 const router = useRouter()
 const draft = ref('')
 const log = ref<HTMLElement | null>(null)
+const stickToBottom = ref(true)
+let logWatch: MutationObserver | null = null
 const replyId = ref('')
 const forwardOpen = ref(false)
 const popId = ref('')
@@ -189,11 +191,26 @@ function chunks(text: string): Array<{ kind: 'text' | 'mention' | 'kp'; value: s
     return { kind: 'text', value }
   })
 }
+function atBottom(node: HTMLElement): boolean {
+  return node.scrollHeight - node.scrollTop - node.clientHeight < 96
+}
+function pinBottom() {
+  const node = log.value
+  if (!node) return
+  node.scrollTop = node.scrollHeight
+}
+function onLogScroll() {
+  if (!log.value) return
+  stickToBottom.value = atBottom(log.value)
+}
 async function scrollTo(id?: string) {
   await nextTick()
-  const node = id ? document.getElementById(`msg-${id}`) : log.value
-  if (id && node) node.scrollIntoView({ block: 'center' })
-  else if (log.value) log.value.scrollTop = log.value.scrollHeight
+  if (!id) {
+    pinBottom()
+    return
+  }
+  document.getElementById(`msg-${id}`)?.scrollIntoView({ block: 'center' })
+  stickToBottom.value = false
 }
 function choose(id: string) {
   reopenChat(id)
@@ -519,7 +536,16 @@ watch(() => props.leadId, (id) => {
   }
 }, { immediate: true })
 
-watch(active, (chat) => { if (chat) markChatRead(chat.id) })
+watch(active, async (chat) => {
+  if (chat) markChatRead(chat.id)
+  stickToBottom.value = true
+  await nextTick()
+  pinBottom()
+})
+watch(rows, async () => {
+  await nextTick()
+  if (stickToBottom.value) pinBottom()
+})
 function onWindowKey(event: KeyboardEvent) {
   if (event.key !== 'Escape' || contextMenu.open) return
   if (chatState.selectMode) {
@@ -533,9 +559,22 @@ function onWindowKey(event: KeyboardEvent) {
 }
 onMounted(() => {
   void scrollTo()
+  const node = log.value
+  if (node) {
+    logWatch = new MutationObserver(() => {
+      if (stickToBottom.value) pinBottom()
+    })
+    logWatch.observe(node, { childList: true, subtree: true, attributes: true })
+    node.addEventListener('load', () => {
+      if (stickToBottom.value) pinBottom()
+    }, true)
+  }
   window.addEventListener('keydown', onWindowKey)
 })
-onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
+onUnmounted(() => {
+  logWatch?.disconnect()
+  window.removeEventListener('keydown', onWindowKey)
+})
 </script>
 
 <template>
@@ -547,6 +586,7 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
       </header>
       <input v-model="listQuery" class="field" placeholder="Поиск чатов" aria-label="Поиск чатов" />
       <button type="button" class="btn-ghost tiny" @click="searchOpen = true">Искать в сообщениях</button>
+      <div class="roster">
       <button
         v-for="row in listRows"
         :key="row.key"
@@ -567,6 +607,7 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
         <span v-if="row.chat" class="pin-btn" :aria-label="row.chat.pinned ? 'Открепить' : 'Закрепить чат'" @click.stop="toggleChatPin(row.chat.id)">📌</span>
         <span v-if="row.chat" class="x-btn" aria-label="Закрыть чат" @click.stop="hideChat(row.chat.id)">×</span>
       </button>
+      </div>
     </aside>
 
     <section v-if="active" class="main glass" :aria-label="active.title">
@@ -593,7 +634,7 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
           <small>{{ sizeLabel(file.size) }} · {{ file.mime || 'файл' }}</small>
         </button>
       </div>
-      <div v-else ref="log" class="log" role="log" @pointerdown="onLogDown" @pointermove="onLogMove" @pointerup="onLogUp" @pointercancel="onLogUp">
+      <div v-else ref="log" class="log" role="log" @scroll="onLogScroll" @pointerdown="onLogDown" @pointermove="onLogMove" @pointerup="onLogUp" @pointercancel="onLogUp">
         <button v-if="firstUnread" type="button" class="jump" @click="scrollTo(firstUnread)">К непрочитанным</button>
         <template v-for="(message, index) in rows" :key="message.id">
           <p v-if="showDay(index)" class="day">{{ day(message.createdAt) }}</p>
@@ -748,11 +789,12 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
 </template>
 
 <style scoped>
-.shell { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; min-height: calc(100vh - 180px); position: relative; }
+.shell { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; height: calc(100dvh - 124px); min-height: 0; position: relative; }
 .shell.drawer { grid-template-columns: 1fr; min-height: 70vh; width: min(440px, 100%); }
-.list, .main, .info { border-radius: 24px; padding: 12px; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.list, .main, .info { border-radius: 24px; padding: 12px; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
 .list header, .bar, .composer-tools, .filters, .member, .stack { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .list header, .bar { justify-content: space-between; }
+.roster { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
 .row, .hit, .pin { display: flex; gap: 8px; align-items: center; width: 100%; text-align: left; border: 0; background: transparent; color: inherit; border-radius: 14px; padding: 8px; }
 .row.on { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .meta { min-width: 0; display: flex; flex-direction: column; }
@@ -763,7 +805,7 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
 .presence.on { background: #1f9d55; }
 .mark { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: #d9e7f8; color: #1a4e86; font-weight: 800; }
 .main { min-width: 0; }
-.log { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 0; padding-bottom: 8px; }
+.log { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0; padding-bottom: 8px; }
 .day, .unread, .jump { align-self: center; font-size: 12px; color: var(--muted); border: 0; background: color-mix(in srgb, var(--lead-bg) 80%, transparent); border-radius: 99px; padding: 2px 8px; margin: 6px 0; }
 .msg-row { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; width: 100%; padding: 2px 4px; border-radius: 12px; }
 .msg-row.picking { grid-template-columns: minmax(0, 1fr) 28px; }
@@ -826,7 +868,7 @@ textarea, .field { width: 100%; border-radius: 14px; border: 1px solid var(--lin
 .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; overflow: auto; }
 .file { border: 1px solid var(--line); background: var(--field); border-radius: 12px; padding: 8px; text-align: left; }
 @media (max-width: 860px) {
-  .shell { grid-template-columns: 1fr; min-height: calc(100vh - 150px); }
+  .shell { grid-template-columns: 1fr; height: calc(100dvh - 110px); }
   .main { display: none; }
   .shell.has-thread .list { display: none; }
   .shell.has-thread .main { display: flex; }
