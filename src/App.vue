@@ -461,23 +461,17 @@ async function openNote(notice: Notice) {
   overflow: hidden;
   border: 0;
   border-radius: 29px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.6));
+  background: linear-gradient(180deg, var(--rail-top), var(--rail-bot));
+  color: var(--ink);
   box-shadow:
-    inset 0 0 0 1px var(--line),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    0 14px 28px rgba(110, 140, 170, 0.16);
+    inset 0 0 0 1px var(--rail-line),
+    inset 0 1px 0 var(--rail-sheen),
+    var(--shadow);
   transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .rail.open {
   width: 220px;
   border-radius: 28px;
-}
-:global([data-mode='dark']) .rail {
-  background: linear-gradient(180deg, rgba(14, 24, 40, 0.75), rgba(14, 24, 40, 0.6));
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    0 14px 28px rgba(0, 0, 0, 0.35);
 }
 .rail-btn {
   position: relative;
@@ -497,9 +491,12 @@ async function openNote(notice: Notice) {
 .rail-btn .name { font-size: 14px; font-weight: 650; transition: opacity 180ms ease; }
 .rail:not(.open) .name { opacity: 0; }
 .rail-btn svg, .rail-btn .name, .rail-btn .badge { position: relative; z-index: 1; }
-.rail-btn.on { background: var(--dock-on); color: var(--ink); }
-.rail:not(.open) .rail-btn.on { background: transparent; }
-.rail:not(.open) .rail-btn.on::before {
+.rail-btn.on { background: var(--rail-on); color: var(--ink); }
+.rail.open .rail-btn:hover:not(.on) { background: var(--rail-hover); color: var(--ink); }
+.rail:not(.open) .rail-btn.on,
+.rail:not(.open) .rail-btn:hover:not(.on) { background: transparent; }
+.rail:not(.open) .rail-btn.on::before,
+.rail:not(.open) .rail-btn:hover:not(.on)::before {
   content: '';
   position: absolute;
   left: 0;
@@ -507,8 +504,9 @@ async function openNote(notice: Notice) {
   width: 42px;
   height: 42px;
   border-radius: 21px;
-  background: var(--dock-on);
+  background: var(--rail-hover);
 }
+.rail:not(.open) .rail-btn.on::before { background: var(--rail-on); }
 .badge {
   margin-left: auto;
   min-width: 16px;
