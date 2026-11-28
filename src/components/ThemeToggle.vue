@@ -61,12 +61,12 @@ function toggle() {
 .rays {
   transform-box: view-box;
   transform-origin: 12px 12px;
-  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 360ms ease-in-out, opacity 360ms ease-in-out;
 }
 .bite {
   cx: 25;
   cy: -1;
-  transition: cx 360ms cubic-bezier(0.22, 1, 0.36, 1), cy 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: cx 360ms ease-in-out, cy 360ms ease-in-out;
 }
 .toggle.dark .rays {
   opacity: 0;
