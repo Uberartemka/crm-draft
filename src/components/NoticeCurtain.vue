@@ -20,7 +20,7 @@ useOverlay(() => props.open)
         <button type="button" class="grab" aria-label="Свернуть" @click="emit('close')"><i></i></button>
         <header>
           <h2>Уведомления</h2>
-          <button type="button" class="link" @click="emit('clear')">Очистить все</button>
+          <button type="button" class="link" @click.stop="emit('clear')">Очистить всё</button>
         </header>
         <div class="body">
           <p v-if="!today.length && !earlier.length" class="empty">Пока тихо</p>
@@ -54,9 +54,10 @@ useOverlay(() => props.open)
 
 <style scoped>
 .curtain { position: fixed; inset: 0; z-index: 50; }
-.hit { position: absolute; inset: 0; border: 0; background: transparent; }
+.hit { position: absolute; inset: 0; z-index: 0; border: 0; background: transparent; }
 .sheet {
   position: absolute;
+  z-index: 1;
   left: 0;
   right: 0;
   top: 0;

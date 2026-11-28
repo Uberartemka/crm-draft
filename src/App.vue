@@ -10,7 +10,7 @@ import TaskOverlay from './components/TaskOverlay.vue'
 import SalesStats from './components/SalesStats.vue'
 import { attentionItems, managerById, type Notice } from './data/mock'
 import { applyCompany, companies, companyId, currentCompany, type CompanyId } from './data/company'
-import { closeSales, crm, markAllRead, markRead, noticeVisible, openLead } from './data/store'
+import { clearNotices, closeSales, crm, markRead, noticeVisible, openLead } from './data/store'
 import { isMockMode } from './port/mode'
 import { refreshNotices } from './port/live'
 import { totalUnread } from './port/chat'
@@ -351,7 +351,7 @@ async function openNote(notice: Notice) {
         <DocumentOverlay />
         <SalesStats />
       </LayoutGroup>
-      <NoticeCurtain :open="notesOpen" :today="todayNotes" :earlier="earlierNotes" @close="notesOpen = false" @open="openNote" @clear="markAllRead" />
+      <NoticeCurtain :open="notesOpen" :today="todayNotes" :earlier="earlierNotes" @close="notesOpen = false" @open="openNote" @clear="clearNotices" />
       <ContextMenu />
     </div>
   </MotionConfig>

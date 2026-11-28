@@ -10,12 +10,27 @@ export interface Settings {
 }
 
 const SETTINGS_KEY = 'ks-settings'
+const NOTICES_KEY = 'ks-notices-v1'
 
 const defaultSettings: Settings = {
   lead: true,
   missed: true,
   task: true,
   analysis: true,
+}
+
+function loadNotices(): Notice[] {
+  try {
+    const raw = localStorage.getItem(NOTICES_KEY)
+    if (raw) return JSON.parse(raw) as Notice[]
+  } catch {
+    /* seed below */
+  }
+  return structuredClone(notices)
+}
+
+function persistNotices(): void {
+  localStorage.setItem(NOTICES_KEY, JSON.stringify(crm.notices))
 }
 
 function loadSettings(): Settings {
@@ -30,7 +45,7 @@ function loadSettings(): Settings {
 
 export const crm = reactive({
   deals: structuredClone(deals),
-  notices: structuredClone(notices),
+  notices: loadNotices(),
   tasks: structuredClone(boardTasks) as BoardTask[],
   settings: loadSettings(),
   trackerRunning: false,
@@ -107,17 +122,25 @@ export function pushNotice(notice: Pick<Notice, 'kind' | 'title' | 'text' | 'to'
     read: false,
     ...notice,
   })
+  persistNotices()
 }
 
 export function markRead(id: string): void {
   const notice = crm.notices.find((item) => item.id === id)
   if (notice) notice.read = true
+  persistNotices()
 }
 
 export function markAllRead(): void {
   for (const notice of crm.notices) {
     if (noticeVisible(notice)) notice.read = true
   }
+  persistNotices()
+}
+
+export function clearNotices(): void {
+  crm.notices.splice(0, crm.notices.length)
+  persistNotices()
 }
 
 export function moveDeal(id: string, stage: StageId, beforeId: string | null): void {
