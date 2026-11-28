@@ -3,13 +3,15 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { contextMenu } from '../../composables/contextMenu'
 import { useRoute, useRouter } from 'vue-router'
 import UserAvatar from '../UserAvatar.vue'
+import FilePreview from './FilePreview.vue'
+import ChatInfo from './ChatInfo.vue'
 import { managers, type ManagerId } from '../../data/mock'
 import { openLead } from '../../data/store'
 import {
-  ME, MAX_FILE, MAX_TEXT, addMember, chatById, chatState, cancelSelect, createGroup, deleteChat,
-  deleteMessage, ensureLeadChat, forwardMessages, leaveChat, markChatRead, messagesOf,
-  patchChat, personName, proposalPreview, removeMember, retryMessage, searchMessages,
-  sendMessage, setRole, toggleReaction, unreadCount, visibleChats, type ChatMessage, type Conversation,
+  ME, MAX_FILE, MAX_TEXT, chatById, chatState, cancelSelect, closeChat, createGroup, deleteMessage,
+  dmWith, ensureLeadChat, forwardMessages, invitePerson, lastActivity, leaveChat, markChatRead, messagesOf,
+  personName, proposalPreview, reopenChat, retryMessage, searchMessages,
+  sendMessage, toggleChatPin, toggleReaction, unreadCount, visibleChats, type ChatFile, type ChatMessage, type Conversation,
 } from '../../port/chat'
 
 const props = defineProps<{ mode?: 'page' | 'drawer'; leadId?: string; leadTitle?: string }>()
@@ -41,16 +43,86 @@ const groupOpen = ref(false)
 const groupName = ref('')
 const groupMembers = ref<ManagerId[]>(['cha'])
 const lightbox = ref('')
+const pending = ref<Array<ChatFile & { objectUrl?: string }>>([])
 const fileError = ref('')
 const dropOver = ref(false)
 
-const active = computed(() => chatById(props.leadId ? `lead-${props.leadId}` : chatState.activeId))
-const rows = computed(() => active.value ? messagesOf(active.value.id) : [])
-const chats = computed(() => {
+const active = computed(() => {
+  if (props.leadId) return chatById(`lead-${props.leadId}`)
+  if (chatState.activeId.startsWith('draft:')) {
+    const peer = chatState.activeId.slice(6) as ManagerId
+    const person = managers.find((item) => item.id === peer)
+    return {
+      id: chatState.activeId,
+      kind: 'dm' as const,
+      title: person?.full || peer,
+      memberIds: [ME, peer] as ManagerId[],
+      roles: {},
+      pinned: false,
+      archived: false,
+      muted: false,
+      lastRead: {},
+    }
+  }
+  return chatById(chatState.activeId)
+})
+const rows = computed(() => active.value && !active.value.id.startsWith('draft:') ? messagesOf(active.value.id) : [])
+interface ListRow {
+  key: string
+  title: string
+  subtitle: string
+  pinned: boolean
+  pinnedAt: string
+  activity: string
+  unread: number
+  chat?: Conversation
+  peerId?: ManagerId
+  mark: string
+  avatarId?: ManagerId
+}
+const listRows = computed(() => {
   const q = listQuery.value.trim().toLowerCase()
-  return visibleChats()
-    .filter((item) => !q || item.title.toLowerCase().includes(q))
-    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.id.localeCompare(a.id))
+  const covered = new Set<ManagerId>()
+  const rowsOut: ListRow[] = visibleChats().map((chat) => {
+    if (chat.kind === 'dm') {
+      const peer = chat.memberIds.find((id) => id !== ME)
+      if (peer) covered.add(peer)
+    }
+    return {
+      key: chat.id,
+      title: chat.title,
+      subtitle: preview(chat),
+      pinned: chat.pinned,
+      pinnedAt: chat.pinnedAt || '',
+      activity: lastActivity(chat),
+      unread: unreadCount(chat),
+      chat,
+      mark: chat.title.slice(0, 1),
+      avatarId: chat.kind === 'dm' ? chat.memberIds.find((id) => id !== ME) : undefined,
+    }
+  })
+  for (const person of managers) {
+    if (person.id === ME || covered.has(person.id)) continue
+    rowsOut.push({
+      key: `person-${person.id}`,
+      title: person.full,
+      subtitle: person.role,
+      pinned: false,
+      pinnedAt: '',
+      activity: '',
+      unread: 0,
+      peerId: person.id,
+      mark: person.initials.slice(0, 1),
+      avatarId: person.id,
+    })
+  }
+  const filtered = rowsOut.filter((row) => !q || `${row.title} ${row.subtitle}`.toLowerCase().includes(q))
+  const pinned = filtered.filter((row) => row.pinned).sort((a, b) => a.pinnedAt.localeCompare(b.pinnedAt))
+  const rest = filtered.filter((row) => !row.pinned).sort((a, b) => {
+    if (a.activity !== b.activity) return b.activity.localeCompare(a.activity)
+    return a.title.localeCompare(b.title, 'ru')
+  })
+  return [...pinned, ...rest]
 })
 const hasThread = computed(() => props.mode === 'drawer' || typeof route.params.id === 'string')
 const typingNames = computed(() => (chatState.typing[active.value?.id || ''] || []).map(personName).join(', '))
@@ -69,7 +141,6 @@ const mentionQuery = computed(() => {
 })
 const mentionHits = computed(() => mentionQuery.value == null ? [] : managers.filter((person) => person.full.toLowerCase().includes(mentionQuery.value || '')).slice(0, 5))
 const gallery = computed(() => rows.value.flatMap((item) => item.files.map((file) => ({ ...file, messageId: item.id }))))
-const pinned = computed(() => rows.value.filter((item) => item.pinned && !item.deleted))
 const firstUnread = computed(() => {
   const seen = active.value?.lastRead[ME] || ''
   return rows.value.find((item) => item.authorId !== ME && item.createdAt > seen)?.id || ''
@@ -77,8 +148,17 @@ const firstUnread = computed(() => {
 
 function preview(chat: Conversation): string {
   const last = messagesOf(chat.id).filter((item) => !item.deleted).at(-1)
-  if (!last) return 'Пока пусто'
+  if (!last) {
+    if (chat.kind === 'dm') {
+      const peer = chat.memberIds.find((id) => id !== ME)
+      return managers.find((item) => item.id === peer)?.role || 'Личный диалог'
+    }
+    return 'Нет сообщений'
+  }
   return last.text || last.files[0]?.name || 'Вложение'
+}
+function hasNext(index: number): boolean {
+  return grouped(index + 1)
 }
 function clock(value: string): string {
   const date = new Date(value)
@@ -94,7 +174,7 @@ function showDay(index: number): boolean {
 function grouped(index: number): boolean {
   const current = rows.value[index]
   const prev = rows.value[index - 1]
-  if (!prev || prev.authorId !== current.authorId || prev.deleted) return false
+  if (!current || !prev || prev.authorId !== current.authorId || prev.deleted) return false
   return new Date(current.createdAt).getTime() - new Date(prev.createdAt).getTime() < 5 * 60 * 1000
 }
 function chunks(text: string): Array<{ kind: 'text' | 'lead' | 'mention' | 'kp'; value: string }> {
@@ -105,13 +185,6 @@ function chunks(text: string): Array<{ kind: 'text' | 'lead' | 'mention' | 'kp';
     return { kind: 'text', value }
   })
 }
-function deliveryLabel(message: ChatMessage): string {
-  if (message.delivery === 'sending') return 'отправляется'
-  if (message.delivery === 'sent') return 'отправлено'
-  if (message.delivery === 'delivered') return 'доставлено'
-  if (message.delivery === 'read') return 'прочитано'
-  return 'не отправлено'
-}
 async function scrollTo(id?: string) {
   await nextTick()
   const node = id ? document.getElementById(`msg-${id}`) : log.value
@@ -119,6 +192,7 @@ async function scrollTo(id?: string) {
   else if (log.value) log.value.scrollTop = log.value.scrollHeight
 }
 function choose(id: string) {
+  reopenChat(id)
   chatState.activeId = id
   filesTab.value = false
   markChatRead(id)
@@ -143,8 +217,12 @@ function onKey(event: KeyboardEvent) {
 function submit() {
   if (!active.value) return
   const text = draft.value
-  const sent = sendMessage(active.value.id, text, { replyTo: replyId.value || undefined })
+  const files = pending.value.map(({ objectUrl: _objectUrl, ...file }) => file)
+  const sent = sendMessage(active.value.id, text, { replyTo: replyId.value || undefined, files })
   if (!sent && text.trim().length > MAX_TEXT) fileError.value = `Не больше ${MAX_TEXT} символов`
+  if (sent?.chatId.startsWith('dm-') && active.value.id.startsWith('draft:')) emit('open', sent.chatId)
+  for (const file of pending.value) if (file.objectUrl) URL.revokeObjectURL(file.objectUrl)
+  pending.value = []
   draft.value = ''
   replyId.value = ''
   void scrollTo()
@@ -154,20 +232,36 @@ function pickMention(name: string) {
 }
 function readFiles(list: FileList | File[]) {
   fileError.value = ''
-  const files = [...list]
-  for (const file of files) {
+  for (const file of [...list]) {
     if (file.size > MAX_FILE) {
       fileError.value = `${file.name}: файл больше 200 МБ`
       continue
     }
-    const reader = new FileReader()
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === 'string' && file.type.startsWith('image/') ? reader.result : undefined
-      if (active.value) sendMessage(active.value.id, file.name, { files: [{ id: `file-${Date.now()}`, name: file.name, mime: file.type || 'application/octet-stream', size: file.size, dataUrl }] }, false)
+    const objectUrl = URL.createObjectURL(file)
+    const entry: ChatFile & { objectUrl?: string } = {
+      id: `file-${Date.now()}-${file.name}`,
+      name: file.name,
+      mime: file.type || 'application/octet-stream',
+      size: file.size,
+      objectUrl,
     }
-    if (file.type.startsWith('image/') && file.size < 1_500_000) reader.readAsDataURL(file)
-    else if (active.value) sendMessage(active.value.id, '', { files: [{ id: `file-${Date.now()}-${file.name}`, name: file.name, mime: file.type || 'application/octet-stream', size: file.size }] }, false)
+    const ext = file.name.split('.').pop()?.toLowerCase() || ''
+    if (['txt', 'md', 'csv'].includes(ext) || file.type.startsWith('text/')) {
+      void file.text().then((text) => { entry.snippet = text.split(/\r?\n/).slice(0, 4).join('\n') })
+    }
+    const keep = file.type.startsWith('image/') || file.type === 'application/pdf' || ext === 'pdf'
+    if (keep && file.size < 8_000_000) {
+      const reader = new FileReader()
+      reader.onload = () => { if (typeof reader.result === 'string') entry.dataUrl = reader.result }
+      reader.readAsDataURL(file)
+    }
+    pending.value = [...pending.value, entry]
   }
+}
+function dropPending(id: string) {
+  const file = pending.value.find((item) => item.id === id)
+  if (file?.objectUrl) URL.revokeObjectURL(file.objectUrl)
+  pending.value = pending.value.filter((item) => item.id !== id)
 }
 function onPaste(event: ClipboardEvent) {
   const files = event.clipboardData?.files
@@ -180,46 +274,186 @@ function onDrop(event: DragEvent) {
   dropOver.value = false
   if (event.dataTransfer?.files?.length) readFiles(event.dataTransfer.files)
 }
-function openMessageMenu(event: MouseEvent) {
-  const article = event.currentTarget instanceof HTMLElement ? event.currentTarget.closest('article') : null
-  article?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY }))
-}
 function like(message: ChatMessage) {
-  if (message.deleted) return
+  if (message.deleted || chatState.selectMode) return
   toggleReaction(message.id, '👍')
   popId.value = message.id
   window.setTimeout(() => {
     if (popId.value === message.id) popId.value = ''
   }, 280)
 }
-function onBubbleDown(event: MouseEvent) {
-  if (event.detail > 1) event.preventDefault()
-}
 function toggleOne(id: string) {
   chatState.selected = chatState.selected.includes(id)
     ? chatState.selected.filter((item) => item !== id)
     : [...chatState.selected, id]
 }
-let selectAnchor = -1
-function onBubbleClick(event: MouseEvent, message: ChatMessage, index: number) {
-  if (event.detail > 1) return
-  if (event.shiftKey && selectAnchor >= 0) {
-    chatState.selectMode = true
-    const start = Math.min(selectAnchor, index)
-    const end = Math.max(selectAnchor, index)
-    chatState.selected = rows.value.slice(start, end + 1).map((item) => item.id)
+interface DragState {
+  pointerId: number
+  index: number
+  x: number
+  y: number
+  fromText: boolean
+  moved: boolean
+  painting: boolean
+  snapshot: string[]
+  pointerType: string
+}
+let drag: DragState | null = null
+let scrollDir = 0
+let lastPointerY = 0
+let scrolling = false
+function rowAt(clientY: number): number | null {
+  const nodes = log.value?.querySelectorAll<HTMLElement>('.msg-row')
+  if (!nodes) return null
+  for (const node of nodes) {
+    const rect = node.getBoundingClientRect()
+    if (clientY >= rect.top && clientY <= rect.bottom) return Number(node.dataset.index)
+  }
+  let nearest = -1
+  let best = Infinity
+  nodes.forEach((node) => {
+    const rect = node.getBoundingClientRect()
+    const mid = (rect.top + rect.bottom) / 2
+    const dist = Math.abs(clientY - mid)
+    if (dist < best) {
+      best = dist
+      nearest = Number(node.dataset.index)
+    }
+  })
+  return nearest >= 0 ? nearest : null
+}
+function paintRange() {
+  if (!drag) return
+  const current = rowAt(lastPointerY)
+  if (current == null) return
+  const start = Math.min(drag.index, current)
+  const end = Math.max(drag.index, current)
+  const next = new Set(drag.snapshot)
+  for (let i = start; i <= end; i += 1) {
+    const id = rows.value[i]?.id
+    if (!id) continue
+    if (drag.painting) next.add(id)
+    else next.delete(id)
+  }
+  chatState.selected = [...next]
+}
+function scrollTick() {
+  if (!scrollDir || !log.value || !drag?.moved) {
+    scrolling = false
     return
   }
-  if (event.metaKey || event.ctrlKey) {
-    chatState.selectMode = true
-    toggleOne(message.id)
-    selectAnchor = index
+  log.value.scrollTop += scrollDir * 16
+  paintRange()
+  requestAnimationFrame(scrollTick)
+}
+function onLogDown(event: PointerEvent) {
+  if (event.button !== 0) return
+  const row = event.target instanceof Element ? event.target.closest('.msg-row') : null
+  if (!(row instanceof HTMLElement)) return
+  const target = event.target instanceof Element ? event.target : null
+  if (target?.closest('a, input, textarea')) return
+  if (target?.closest('button') && !target.closest('.tick')) return
+  const index = Number(row.dataset.index)
+  const fromText = Boolean(event.target instanceof Element && event.target.closest('.copy'))
+  if (event.detail > 1) {
+    event.preventDefault()
     return
   }
-  if (chatState.selectMode) {
-    toggleOne(message.id)
-    selectAnchor = index
+  if (fromText && !chatState.selectMode && event.pointerType === 'mouse') return
+  const id = rows.value[index]?.id
+  if (!id) return
+  drag = {
+    pointerId: event.pointerId,
+    index,
+    x: event.clientX,
+    y: event.clientY,
+    fromText,
+    moved: false,
+    painting: !chatState.selected.includes(id),
+    snapshot: [...chatState.selected],
+    pointerType: event.pointerType,
   }
+  lastPointerY = event.clientY
+  if (chatState.selectMode) event.preventDefault()
+  ;(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId)
+}
+function onLogMove(event: PointerEvent) {
+  if (!drag || event.pointerId !== drag.pointerId) return
+  lastPointerY = event.clientY
+  const dist = Math.hypot(event.clientX - drag.x, event.clientY - drag.y)
+  if (!drag.moved && dist < 8) return
+  if (drag.pointerType !== 'mouse' && !chatState.selectMode) return
+  drag.moved = true
+  if (!chatState.selectMode) {
+    chatState.selectMode = true
+    drag.painting = true
+    drag.snapshot = []
+  }
+  event.preventDefault()
+  paintRange()
+  const box = log.value?.getBoundingClientRect()
+  if (!box) return
+  if (event.clientY < box.top + 48) scrollDir = -1
+  else if (event.clientY > box.bottom - 48) scrollDir = 1
+  else scrollDir = 0
+  if (scrollDir && !scrolling) {
+    scrolling = true
+    requestAnimationFrame(scrollTick)
+  }
+}
+function onLogUp(event: PointerEvent) {
+  if (!drag || event.pointerId !== drag.pointerId) return
+  const index = drag.index
+  const moved = drag.moved
+  const id = rows.value[index]?.id
+  drag = null
+  scrollDir = 0
+  if (moved || !id || event.detail > 1) return
+  if (!chatState.selectMode) return
+  toggleOne(id)
+}
+function memberCount(n: number): string {
+  const n10 = n % 10
+  const n100 = n % 100
+  const word = n10 === 1 && n100 !== 11 ? 'участник' : n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14) ? 'участника' : 'участников'
+  return `${n} ${word}`
+}
+function hideChat(id?: string) {
+  const target = id || active.value?.id || ''
+  if (target && !target.startsWith('draft:')) closeChat(target)
+  if (id && id !== active.value?.id) return
+  infoOpen.value = false
+  chatState.activeId = ''
+  void router.push('/chat')
+}
+function onInvite(userId: string) {
+  if (!active.value) return
+  const next = invitePerson(active.value.id, userId as ManagerId)
+  if (next && next.id !== active.value.id) {
+    infoOpen.value = false
+    choose(next.id)
+  }
+}
+function onLeave() {
+  if (!active.value) return
+  leaveChat(active.value.id)
+  infoOpen.value = false
+  chatState.activeId = ''
+  void router.push('/chat')
+}
+function openListRow(row: ListRow) {
+  if (row.chat) {
+    choose(row.chat.id)
+    return
+  }
+  if (!row.peerId) return
+  const existing = dmWith(row.peerId)
+  if (existing) {
+    choose(existing.id)
+    return
+  }
+  chatState.activeId = `draft:${row.peerId}`
+  emit('open', `draft-${row.peerId}`)
 }
 function copySelected() {
   const text = rows.value.filter((item) => chatState.selected.includes(item.id) && !item.deleted).map((item) => item.text).join('\n')
@@ -263,18 +497,6 @@ function onFileInput(event: Event) {
   const input = event.target
   if (input instanceof HTMLInputElement && input.files) readFiles(input.files)
 }
-function onRole(id: ManagerId, event: Event) {
-  const input = event.target
-  if (!(input instanceof HTMLSelectElement) || !active.value) return
-  const value = input.value
-  if (value === 'admin' || value === 'member') setRole(active.value.id, id, value)
-}
-function onAddMember(event: Event) {
-  const input = event.target
-  if (!(input instanceof HTMLSelectElement) || !active.value || !input.value) return
-  addMember(active.value.id, input.value as ManagerId)
-}
-
 watch(() => chatState.replyToId, (id) => {
   if (!id) return
   replyId.value = id
@@ -295,8 +517,15 @@ watch(() => props.leadId, (id) => {
 
 watch(active, (chat) => { if (chat) markChatRead(chat.id) })
 function onWindowKey(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || contextMenu.open || !chatState.selectMode) return
-  cancelSelect()
+  if (event.key !== 'Escape' || contextMenu.open) return
+  if (chatState.selectMode) {
+    cancelSelect()
+    return
+  }
+  if (searchOpen.value) { searchOpen.value = false; return }
+  if (forwardOpen.value) { forwardOpen.value = false; return }
+  if (groupOpen.value) { groupOpen.value = false; return }
+  if (active.value) hideChat()
 }
 onMounted(() => {
   void scrollTo()
@@ -314,29 +543,41 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
       </header>
       <input v-model="listQuery" class="field" placeholder="Поиск чатов" aria-label="Поиск чатов" />
       <button type="button" class="btn-ghost tiny" @click="searchOpen = true">Искать в сообщениях</button>
-      <button v-for="chat in chats" :key="chat.id" type="button" class="row" :class="{ on: chat.id === active?.id }" @click="choose(chat.id)">
-        <UserAvatar v-if="chat.kind === 'dm'" :id="chat.memberIds.find((id) => id !== ME) || ME" />
-        <span v-else class="mark">{{ chat.title.slice(0, 1) }}</span>
+      <button
+        v-for="row in listRows"
+        :key="row.key"
+        type="button"
+        class="row"
+        :class="{ on: row.chat?.id === active?.id || (row.peerId && active?.id === `draft:${row.peerId}`) }"
+        :data-ctx="row.chat ? 'chat' : 'person'"
+        :data-ctx-id="row.chat?.id || row.peerId"
+        @click="openListRow(row)"
+      >
+        <UserAvatar v-if="row.avatarId" :id="row.avatarId" />
+        <span v-else class="mark">{{ row.mark }}</span>
         <span class="meta">
-          <b>{{ chat.pinned ? '📌 ' : '' }}{{ chat.title }}</b>
-          <small>{{ preview(chat) }}</small>
+          <b><span v-if="row.pinned" class="pin" aria-hidden="true">📌 </span>{{ row.title }}</b>
+          <small>{{ row.subtitle }}</small>
         </span>
-        <i v-if="unreadCount(chat)">{{ unreadCount(chat) }}</i>
-        <span v-if="chat.kind === 'dm'" class="presence" :class="{ on: (chat.memberIds.find((id) => id !== ME) === 'cha' || chat.memberIds.find((id) => id !== ME) === 'kol') }"></span>
+        <i v-if="row.unread">{{ row.unread }}</i>
+        <span v-if="row.chat" class="pin-btn" :aria-label="row.chat.pinned ? 'Открепить' : 'Закрепить чат'" @click.stop="toggleChatPin(row.chat.id)">📌</span>
+        <span v-if="row.chat" class="x-btn" aria-label="Закрыть чат" @click.stop="hideChat(row.chat.id)">×</span>
       </button>
     </aside>
 
     <section v-if="active" class="main glass" :aria-label="active.title">
       <header class="bar">
         <button v-if="mode !== 'drawer'" type="button" class="back" @click="back">←</button>
-        <div>
-          <b>{{ active.title }}</b>
-          <small>{{ typingNames ? `${typingNames} печатает…` : active.memberIds.map(personName).join(', ') }}</small>
-        </div>
+        <button type="button" class="who" @click="infoOpen = true">
+          <UserAvatar v-if="active.kind === 'dm'" :id="active.memberIds.find((id) => id !== ME) || ME" :size="36" />
+          <span v-else class="mark">{{ active.title.slice(0, 1) }}</span>
+          <span>
+            <b>{{ active.title }}</b>
+            <small v-if="active.kind !== 'dm'">{{ memberCount(active.memberIds.length) }}</small>
+          </span>
+        </button>
         <button v-if="devMode" type="button" class="btn-ghost tiny" :class="{ on: chatState.offline }" @click="chatState.offline = !chatState.offline">обрыв сети</button>
-        <button type="button" class="btn-ghost tiny" @click="filesTab = !filesTab">{{ filesTab ? 'Лента' : 'Файлы' }}</button>
-        <button type="button" class="btn-ghost tiny" @click="infoOpen = !infoOpen">Участники</button>
-        <button type="button" class="btn-ghost tiny" @click="chatState.selectMode = !chatState.selectMode">Выбрать</button>
+        <button type="button" class="closer" aria-label="Закрыть чат" @click="hideChat()">×</button>
       </header>
       <p v-if="fileError" class="warn">{{ fileError }}</p>
       <div v-if="filesTab" class="gallery">
@@ -348,61 +589,62 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
           <small>{{ sizeLabel(file.size) }} · {{ file.mime || 'файл' }}</small>
         </button>
       </div>
-      <div v-else ref="log" class="log" role="log">
+      <div v-else ref="log" class="log" role="log" @pointerdown="onLogDown" @pointermove="onLogMove" @pointerup="onLogUp" @pointercancel="onLogUp">
         <button v-if="firstUnread" type="button" class="jump" @click="scrollTo(firstUnread)">К непрочитанным</button>
         <template v-for="(message, index) in rows" :key="message.id">
           <p v-if="showDay(index)" class="day">{{ day(message.createdAt) }}</p>
           <p v-if="message.id === firstUnread" class="unread">Непрочитанные</p>
-          <article
-            :id="`msg-${message.id}`"
-            class="bubble"
-            :class="{ mine: message.authorId === ME, group: grouped(index) }"
+          <div
+            class="msg-row"
+            :class="{ on: chatState.selected.includes(message.id), picking: chatState.selectMode }"
+            :data-index="index"
             data-ctx="message"
             :data-ctx-id="message.id"
-            @mousedown="onBubbleDown"
-            @click="onBubbleClick($event, message, index)"
-            @dblclick.prevent="like(message)"
+            @dblclick="like(message)"
           >
-            <label v-if="chatState.selectMode" class="check" @click.stop><input type="checkbox" :checked="chatState.selected.includes(message.id)" @change="chatState.selected = chatState.selected.includes(message.id) ? chatState.selected.filter((id) => id !== message.id) : [...chatState.selected, message.id]" /></label>
-            <UserAvatar v-if="!grouped(index)" :id="message.authorId" />
-            <div>
-              <header v-if="!grouped(index)">
-                <b>{{ personName(message.authorId) }}</b>
-                <time>{{ clock(message.createdAt) }}</time>
-              </header>
-              <button v-if="message.replyTo" type="button" class="quote" @click="scrollTo(message.replyTo)">{{ rows.find((item) => item.id === message.replyTo)?.text || 'Сообщение' }}</button>
-              <p v-if="message.forwardedFrom" class="fwd">Переслано от {{ message.forwardedFrom.name }}</p>
-              <p v-if="message.deleted" class="stub">Сообщение удалено</p>
-              <p v-else>
-                <template v-for="(part, partIndex) in chunks(message.text)" :key="partIndex">
-                  <button v-if="part.kind === 'lead'" type="button" class="chip" @click="openLead(part.value.slice(1))">{{ part.value }}</button>
-                  <button v-else-if="part.kind === 'kp'" type="button" class="chip" @click="router.push('/proposals')">{{ part.value }}</button>
-                  <mark v-else-if="part.kind === 'mention'">{{ part.value }}</mark>
-                  <template v-else>{{ part.value }}</template>
-                </template>
-                <small v-if="message.editedAt"> изменено</small>
-              </p>
-              <button v-if="message.proposalId" type="button" class="card" @click="router.push('/proposals')">
-                <b>{{ message.proposalLabel || proposalPreview(message.proposalId)?.label }}</b>
-                <small>{{ proposalPreview(message.proposalId)?.total }} {{ proposalPreview(message.proposalId)?.lead }}</small>
-              </button>
-              <div v-if="message.leadId" class="card">
-                <b>Лид {{ message.leadId }}</b>
-                <button type="button" @click="openLead(message.leadId)">Открыть</button>
-              </div>
-              <div class="files">
-                <button v-for="file in message.files" :key="file.id" type="button" @click="file.dataUrl ? lightbox = file.dataUrl : undefined">
-                  <img v-if="file.dataUrl" :src="file.dataUrl" alt="" />
-                  <span>{{ file.name }} · {{ sizeLabel(file.size) }}</span>
+            <article
+              :id="`msg-${message.id}`"
+              class="bubble"
+              :class="{ mine: message.authorId === ME, continued: grouped(index), tail: !hasNext(index) }"
+            >
+              <UserAvatar v-if="!grouped(index)" :id="message.authorId" />
+              <div class="sheet">
+                <header v-if="!grouped(index)">
+                  <b>{{ personName(message.authorId) }}</b>
+                </header>
+                <button v-if="message.replyTo" type="button" class="quote" @click="scrollTo(message.replyTo)">{{ rows.find((item) => item.id === message.replyTo)?.text || 'Сообщение' }}</button>
+                <p v-if="message.forwardedFrom" class="fwd">Переслано от {{ message.forwardedFrom.name }}</p>
+                <p v-if="message.deleted" class="stub">Сообщение удалено</p>
+                <p v-else-if="message.text" class="copy">
+                  <template v-for="(part, partIndex) in chunks(message.text)" :key="partIndex">
+                    <button v-if="part.kind === 'lead'" type="button" class="chip" @click="openLead(part.value.slice(1))">{{ part.value }}</button>
+                    <button v-else-if="part.kind === 'kp'" type="button" class="chip" @click="router.push('/proposals')">{{ part.value }}</button>
+                    <mark v-else-if="part.kind === 'mention'">{{ part.value }}</mark>
+                    <template v-else>{{ part.value }}</template>
+                  </template>
+                  <small v-if="message.editedAt"> изменено</small>
+                </p>
+                <button v-if="message.proposalId" type="button" class="card" @click="router.push('/proposals')">
+                  <b>{{ message.proposalLabel || proposalPreview(message.proposalId)?.label }}</b>
+                  <small>{{ proposalPreview(message.proposalId)?.total }} {{ proposalPreview(message.proposalId)?.lead }}</small>
                 </button>
+                <div v-if="message.leadId" class="card">
+                  <b>Лид {{ message.leadId }}</b>
+                  <button type="button" @click="openLead(message.leadId)">Открыть</button>
+                </div>
+                <div v-if="message.files.length" class="shots" :class="{ multi: message.files.filter((file) => file.mime.startsWith('image/')).length > 1 }">
+                  <FilePreview v-for="file in message.files" :key="file.id" :file="file" :selecting="chatState.selectMode" @open="lightbox = $event" />
+                </div>
+                <div v-if="thumb(message)" class="reactions">
+                  <span class="like" :class="{ pop: popId === message.id }" :title="thumb(message)?.userIds.map(personName).join(', ')">👍 {{ thumb(message)?.userIds.length }}</span>
+                </div>
+                <span class="stamp">{{ clock(message.createdAt) }}<template v-if="message.authorId === ME"> {{ message.delivery === 'read' ? '✓✓' : '✓' }}</template> <button v-if="message.delivery === 'failed'" type="button" @click="retryMessage(message.id)">Повторить</button></span>
               </div>
-              <div v-if="thumb(message)" class="reactions">
-                <span class="like" :class="{ pop: popId === message.id }" :title="thumb(message)?.userIds.map(personName).join(', ')">👍 {{ thumb(message)?.userIds.length }}</span>
-              </div>
-              <p v-if="message.authorId === ME" class="state">{{ deliveryLabel(message) }} <button v-if="message.delivery === 'failed'" type="button" @click="retryMessage(message.id)">Повторить</button></p>
-              <button v-if="!message.deleted" type="button" class="more" aria-label="Действия" @click.stop="openMessageMenu($event)">⋯</button>
-            </div>
-          </article>
+            </article>
+            <button v-if="chatState.selectMode" type="button" class="tick" :class="{ on: chatState.selected.includes(message.id) }" :aria-pressed="chatState.selected.includes(message.id)" aria-label="Выделить">
+              <svg v-if="chatState.selected.includes(message.id)" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.2 6.4 11 12.5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+            </button>
+          </div>
         </template>
         <p v-if="typingNames" class="typing">{{ typingNames }} печатает…</p>
       </div>
@@ -418,7 +660,13 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
         <div v-if="mentionHits.length" class="hints">
           <button v-for="person in mentionHits" :key="person.id" type="button" @click="pickMention(person.full)">@{{ person.full }}</button>
         </div>
-        <textarea v-model="draft" :maxlength="MAX_TEXT" rows="2" placeholder="Сообщение, @коллега, #L-2401. Enter — отправить" aria-label="Сообщение" @keydown="onKey" @paste="onPaste"></textarea>
+        <div v-if="pending.length" class="tray">
+          <div v-for="file in pending" :key="file.id" class="tray-item">
+            <FilePreview :file="file.objectUrl && file.mime.startsWith('image/') ? { ...file, dataUrl: file.objectUrl } : file" @open="lightbox = $event" />
+            <button type="button" class="tray-x" @click="dropPending(file.id)">×</button>
+          </div>
+        </div>
+        <textarea v-model="draft" :maxlength="MAX_TEXT" rows="2" placeholder="Сообщение, @коллега. Enter — отправить" aria-label="Сообщение" @keydown="onKey" @paste="onPaste"></textarea>
         <div class="composer-tools">
           <label class="btn-ghost tiny">Файл<input type="file" multiple hidden @change="onFileInput" /></label>
           <button class="btn-primary" type="submit">Отправить</button>
@@ -427,35 +675,18 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
       </form>
     </section>
 
-    <aside v-if="infoOpen && active" class="info glass">
-      <header><b>{{ active.title }}</b><button type="button" @click="infoOpen = false">×</button></header>
-      <label>Название<input v-model="active.title" class="field" @change="patchChat(active.id, { title: active.title })" /></label>
-      <p class="label">Участники</p>
-      <div v-for="id in active.memberIds" :key="id" class="member">
-        <UserAvatar :id="id" />
-        <span>{{ personName(id) }}</span>
-        <select v-if="active.kind === 'group' && active.roles[ME] === 'owner' && id !== ME" :value="active.roles[id] || 'member'" @change="onRole(id, $event)">
-          <option value="admin">админ</option>
-          <option value="member">участник</option>
-        </select>
-        <button v-if="active.kind === 'group' && id !== ME && active.roles[ME] !== 'member'" type="button" @click="removeMember(active.id, id)">убрать</button>
-      </div>
-      <label v-if="active.kind === 'group'">Добавить
-        <select class="field" @change="onAddMember">
-          <option value="">выбрать</option>
-          <option v-for="person in managers" :key="person.id" :value="person.id">{{ person.full }}</option>
-        </select>
-      </label>
-      <p class="label">Закреплённые</p>
-      <button v-for="item in pinned" :key="item.id" type="button" class="pin" @click="scrollTo(item.id)">{{ item.text }}</button>
-      <div class="stack">
-        <button type="button" @click="patchChat(active.id, { muted: !active.muted })">{{ active.muted ? 'Снять мут' : 'Без звука' }}</button>
-        <button type="button" @click="patchChat(active.id, { pinned: !active.pinned })">{{ active.pinned ? 'Открепить чат' : 'Закрепить чат' }}</button>
-        <button v-if="active.kind === 'group'" type="button" @click="patchChat(active.id, { archived: !active.archived })">{{ active.archived ? 'Вернуть' : 'В архив' }}</button>
-        <button v-if="active.kind === 'group' && active.roles[ME] !== 'owner'" type="button" @click="leaveChat(active.id)">Выйти из группы</button>
-        <button v-if="active.roles[ME] === 'owner'" type="button" @click="deleteChat(active.id); infoOpen = false">Удалить группу</button>
-      </div>
-    </aside>
+    <ChatInfo
+      v-if="infoOpen && active && !active.id.startsWith('draft:')"
+      :chat="active"
+      @close="infoOpen = false"
+      @write="infoOpen = false"
+      @search="infoOpen = false; searchOpen = true"
+      @mute="active.muted = !active.muted"
+      @dm="(id) => { infoOpen = false; const existing = dmWith(id); if (existing) choose(existing.id); else { chatState.activeId = `draft:${id}`; emit('open', `draft-${id}`) } }"
+      @invited="onInvite"
+      @left="onLeave"
+      @open="lightbox = $event"
+    />
 
     <div v-if="searchOpen" class="modal" @click.self="searchOpen = false">
       <div class="dialog" role="dialog" aria-label="Поиск">
@@ -521,19 +752,47 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
 .presence.on { background: #1f9d55; }
 .mark { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: #d9e7f8; color: #1a4e86; font-weight: 800; }
 .main { min-width: 0; }
-.log { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; }
-.day, .unread, .jump { align-self: center; font-size: 12px; color: var(--muted); border: 0; background: color-mix(in srgb, var(--lead-bg) 80%, transparent); border-radius: 99px; padding: 2px 8px; }
-.bubble { display: flex; gap: 8px; max-width: min(560px, 92%); position: relative; }
-.bubble.mine { align-self: flex-end; flex-direction: row-reverse; }
-.bubble.group { margin-top: -4px; }
-.bubble > div { background: color-mix(in srgb, var(--field) 88%, white); border: 1px solid var(--hairline); border-radius: 16px 16px 16px 6px; padding: 8px 10px; }
-.bubble.mine > div { background: color-mix(in srgb, #2c6eaf 16%, white); border-radius: 16px 16px 6px 16px; }
+.log { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 0; padding-bottom: 8px; }
+.day, .unread, .jump { align-self: center; font-size: 12px; color: var(--muted); border: 0; background: color-mix(in srgb, var(--lead-bg) 80%, transparent); border-radius: 99px; padding: 2px 8px; margin: 6px 0; }
+.msg-row { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; width: 100%; padding: 2px 4px; border-radius: 12px; }
+.msg-row.picking { grid-template-columns: minmax(0, 1fr) 28px; }
+.msg-row:hover, .msg-row.on { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.bubble { display: flex; gap: 8px; max-width: min(520px, 100%); justify-self: start; min-width: 0; }
+.bubble.mine { justify-self: end; flex-direction: row-reverse; }
+.bubble.continued { margin-top: 1px; }
+.sheet { background: color-mix(in srgb, var(--field) 88%, white); border: 1px solid var(--hairline); border-radius: 16px; padding: 6px 10px 4px; overflow: hidden; min-width: 0; }
+.bubble.tail:not(.continued) .sheet { border-radius: 16px 16px 16px 5px; }
+.bubble.mine.tail:not(.continued) .sheet { border-radius: 16px 16px 5px 16px; }
+.bubble.continued:not(.tail) .sheet { border-radius: 6px 16px 16px 6px; }
+.bubble.mine.continued:not(.tail) .sheet { border-radius: 16px 6px 6px 16px; }
+.bubble.continued.tail .sheet { border-radius: 6px 16px 16px 5px; }
+.bubble.mine.continued.tail .sheet { border-radius: 16px 6px 5px 16px; }
+.bubble:not(.tail):not(.continued) .sheet { border-radius: 16px 16px 16px 6px; }
+.bubble.mine:not(.tail):not(.continued) .sheet { border-radius: 16px 16px 6px 16px; }
+.bubble.mine .sheet { background: color-mix(in srgb, #2c6eaf 16%, white); }
 .bubble header { display: flex; gap: 8px; align-items: baseline; }
 .bubble time, .fwd, .quote { color: var(--muted); font-size: 12px; }
 .bubble p { margin: 0; white-space: pre-wrap; }
 .chip, mark { background: transparent; color: #2c6eaf; font-weight: 750; border: 0; padding: 0; }
 .card { display: flex; flex-direction: column; margin-top: 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--lead-bg); padding: 8px; text-align: left; }
-.reactions, .tools, .files { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.stamp { float: right; margin: 6px 0 0 10px; color: var(--muted); font-size: 11px; }
+.stamp button { border: 0; background: transparent; color: #9a3d3d; }
+.shots { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.shots.multi { display: grid; grid-template-columns: 1fr 1fr; }
+.reactions, .tools { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; clear: both; }
+.tick { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--muted) 65%, transparent); background: transparent; color: white; display: grid; place-items: center; justify-self: center; padding: 0; }
+.tick.on { background: var(--accent); border-color: var(--accent); }
+.tick svg { width: 14px; height: 14px; }
+.pin-btn, .x-btn { opacity: 0; border: 0; background: transparent; }
+.row:hover .pin-btn, .row:hover .x-btn, .pin-btn:focus-visible, .x-btn:focus-visible { opacity: 1; }
+.x-btn { color: var(--muted); font-size: 16px; }
+.who { display: flex; align-items: center; gap: 8px; border: 0; background: transparent; color: inherit; text-align: left; min-width: 0; }
+.who b, .who small { display: block; }
+.who small { color: var(--muted); font-size: 12px; font-weight: 500; }
+.closer { margin-left: auto; border: 0; background: transparent; font-size: 22px; line-height: 1; color: var(--muted); }
+.tray { display: flex; gap: 8px; flex-wrap: wrap; }
+.tray-item { position: relative; }
+.tray-x { position: absolute; top: 2px; right: 2px; border: 0; border-radius: 50%; width: 20px; height: 20px; background: var(--lead-bg); }
 .like { display: inline-flex; border: 1px solid var(--line); background: var(--lead-bg); border-radius: 99px; padding: 2px 8px; font-weight: 700; }
 .like.pop { animation: like-pop 0.28s ease-out; }
 @keyframes like-pop { 40% { transform: scale(1.35); } }
@@ -542,7 +801,6 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
 .danger { color: #9a3d3d; }
 @media (prefers-reduced-motion: reduce) { .like.pop { animation: none; } }
 .files img, .gallery img { width: 120px; height: 80px; object-fit: cover; border-radius: 8px; }
-.more { position: absolute; right: 6px; top: 2px; border: 0; background: transparent; color: var(--muted); }
 .composer { border-top: 1px solid var(--hairline); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 textarea, .field { width: 100%; border-radius: 14px; border: 1px solid var(--line); background: var(--field); color: inherit; padding: 8px 10px; font: inherit; }
 .composer-tools { justify-content: flex-end; }

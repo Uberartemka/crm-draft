@@ -5,8 +5,8 @@ import { chatState, type ChatMessage, type Conversation } from '../data/chatStor
 export type { ChatFile, ChatMessage, Conversation, Delivery, Role, SearchFilters } from '../data/chatStore'
 export {
   ME, MAX_FILE, MAX_GROUP, MAX_TEXT, addMember, addTaskFromMessage, beginSelect, canAccess, canDeleteMessage, cancelSelect, chatById, chatState,
-  createGroup, deleteChat, deleteMessage, editMessage, ensureLeadChat, forwardMessages, leaveChat,
-  markChatRead, messagesOf, patchChat, personName, pinMessage, proposalPreview, removeMember,
+  closeChat, createGroup, deleteChat, deleteMessage, dmWith, editMessage, ensureDm, ensureLeadChat, forwardMessages, invitePerson, lastActivity, leaveChat, reopenChat,
+  markChatRead, messagesOf, patchChat, personName, pinMessage, proposalPreview, removeMember, stripStrayTags, toggleChatPin,
   retryMessage, searchMessages, sendMessage, setRole, shareProposal, toggleReaction, totalUnread,
   unreadCount, visibleChats,
 } from '../data/chatStore'

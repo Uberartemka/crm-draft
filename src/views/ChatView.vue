@@ -9,7 +9,11 @@ const router = useRouter()
 let stop = () => {}
 
 watch(() => route.params.id, (id) => {
-  if (typeof id === 'string' && id) chatState.activeId = id
+  if (typeof id !== 'string' || !id) {
+    chatState.activeId = ''
+    return
+  }
+  chatState.activeId = id.startsWith('draft-') ? `draft:${id.slice('draft-'.length)}` : id
 }, { immediate: true })
 
 function open(id: string) {

@@ -2,12 +2,13 @@ import { reactive, watch } from 'vue'
 import { managers, type ManagerId } from './mock'
 import { crm, pushNotice } from './store'
 import { proposalsForLead } from './proposals'
+import { SAMPLE_NOTE, SAMPLE_PDF, SAMPLE_PNG } from './chatSamples'
 
 export const ME: ManagerId = 'kol'
 export const MAX_TEXT = 4000
 export const MAX_FILE = 200 * 1024 * 1024
 export const MAX_GROUP = 100
-const KEY = 'ks-chat-demo-v1'
+const KEY = 'ks-chat-demo-v2'
 
 export type ChatKind = 'channel' | 'dm' | 'lead' | 'group'
 export type Role = 'owner' | 'admin' | 'member'
@@ -19,6 +20,8 @@ export interface ChatFile {
   mime: string
   size: number
   dataUrl?: string
+  snippet?: string
+  pages?: number
 }
 
 export interface Reaction {
@@ -53,8 +56,10 @@ export interface Conversation {
   memberIds: ManagerId[]
   roles: Partial<Record<ManagerId, Role>>
   pinned: boolean
+  pinnedAt?: string
   archived: boolean
   muted: boolean
+  closed?: boolean
   avatar?: string
   lastRead: Partial<Record<ManagerId, string>>
 }
@@ -67,23 +72,29 @@ interface Persisted {
 function seed(): Persisted {
   const all = managers.map((person) => person.id)
   const chats: Conversation[] = [
-    { id: 'general', kind: 'channel', title: 'Общий', memberIds: all, roles: { kol: 'owner' }, pinned: true, archived: false, muted: false, lastRead: { kol: '2026-11-28T09:10:00' } },
+    { id: 'general', kind: 'channel', title: 'Общий', memberIds: all, roles: { kol: 'owner' }, pinned: true, pinnedAt: '2026-11-20T08:00:00', archived: false, muted: false, lastRead: { kol: '2026-11-28T09:10:00' } },
     { id: 'sales', kind: 'channel', title: 'Продажи', memberIds: all, roles: { kol: 'admin', cha: 'member' }, pinned: false, archived: false, muted: false, lastRead: { kol: '2026-11-27T16:00:00' } },
     { id: 'warehouse', kind: 'channel', title: 'Склад/Реализация', memberIds: all, roles: { dun: 'admin' }, pinned: false, archived: false, muted: false, lastRead: { kol: '2026-11-28T08:40:00' } },
     { id: 'dm-cha', kind: 'dm', title: 'Ольга Морозова', memberIds: ['kol', 'cha'], roles: {}, pinned: false, archived: false, muted: false, lastRead: { kol: '2026-11-28T09:00:00' } },
-    { id: 'dm-dun', kind: 'dm', title: 'Дмитрий Лебедев', memberIds: ['kol', 'dun'], roles: {}, pinned: true, archived: false, muted: false, lastRead: { kol: '2026-11-28T11:00:00' } },
-    { id: 'dm-par', kind: 'dm', title: 'Сергей Никитин', memberIds: ['kol', 'par'], roles: {}, pinned: false, archived: false, muted: false, lastRead: {} },
+    { id: 'dm-dun', kind: 'dm', title: 'Дмитрий Лебедев', memberIds: ['kol', 'dun'], roles: {}, pinned: true, pinnedAt: '2026-11-27T09:00:00', archived: false, muted: false, lastRead: { kol: '2026-11-28T11:00:00' } },
     { id: 'lead-L-2401', kind: 'lead', title: 'Чат · Мок-Подшипник Север', leadId: 'L-2401', memberIds: all, roles: { kol: 'admin' }, pinned: false, archived: false, muted: false, lastRead: { kol: '2026-11-28T09:20:00' } },
     { id: 'group-supply', kind: 'group', title: 'Снабжение учебное', memberIds: ['kol', 'cha', 'par'], roles: { kol: 'owner', cha: 'admin', par: 'member' }, pinned: false, archived: false, muted: false, lastRead: {} },
   ]
   const messages: ChatMessage[] = [
-    msg('general', 'cha', 'Доброе утро. По #L-2401 клиент ждёт счёт на DEMO-6204.', '2026-11-28T09:12:00', { reactions: [{ emoji: '👍', userIds: ['kol', 'dun'] }] }),
+    msg('general', 'cha', 'Доброе утро. Клиент ждёт счёт на DEMO-6204.', '2026-11-28T09:12:00', { reactions: [{ emoji: '👍', userIds: ['kol', 'dun'] }], leadId: 'L-2401' }),
     msg('general', 'kol', 'Вижу карточку, выставлю учебный счёт до обеда. @Ольга Морозова', '2026-11-28T09:18:00', { delivery: 'read' }),
     msg('general', 'dun', '@Андрей Соколов склад просит не обещать NU209 раньше вторника.', '2026-11-28T09:41:00', {
       replyTo: 'general-cha-2026-11-28T09:12:00',
-      files: [{ id: 'f-gen', name: 'остаток-учебный.pdf', mime: 'application/pdf', size: 184320 }],
+      files: [{ id: 'f-gen', name: 'остаток-учебный.pdf', mime: 'application/pdf', size: 584, dataUrl: SAMPLE_PDF, pages: 1 }],
     }),
-    msg('sales', 'par', '«Демо-Привод 17» просит КП на сальники, #L-2403.', '2026-11-27T16:05:00'),
+    msg('general', 'cha', 'Фото ячейки, учебное.', '2026-11-28T09:44:00', {
+      files: [{ id: 'f-img', name: 'ячейка.png', mime: 'image/png', size: 619, dataUrl: SAMPLE_PNG }],
+    }),
+    msg('general', 'kol', 'Спецификация к счёту.', '2026-11-28T09:46:00', {
+      delivery: 'read',
+      files: [{ id: 'f-doc', name: 'спецификация.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 24800, snippet: SAMPLE_NOTE }],
+    }),
+    msg('sales', 'par', '«Демо-Привод 17» просит КП на сальники.', '2026-11-27T16:05:00', { leadId: 'L-2403' }),
     msg('sales', 'cha', 'Черновик уже в лиде, скидку не ставила.', '2026-11-27T16:22:00', { replyTo: 'sales-par-2026-11-27T16:05:00' }),
     msg('warehouse', 'dun', 'Ячейка B-14: 40 шт DEMO-6204 на месте. Цифры учебные.', '2026-11-28T08:50:00', { pinned: true }),
     msg('dm-cha', 'cha', 'Могу забрать звонок по «Нереальному Конвейеру», если ты на встрече.', '2026-11-28T10:02:00'),
@@ -95,12 +106,21 @@ function seed(): Persisted {
   return { chats, messages }
 }
 
+export function stripStrayTags(text: string): string {
+  return text
+    .replace(/(@[\p{L}.-]+(?:\s[\p{L}.-]+)?)\s+#[\p{L}\d_-]+/gu, '$1')
+    .replace(/(^|[\s«"(])#L-?\d+\b/g, '$1')
+    .replace(/[ ]{2,}/g, ' ')
+    .replace(/\s+([,.])/g, '$1')
+    .trim()
+}
+
 function msg(chatId: string, authorId: ManagerId, text: string, createdAt: string, extra: Partial<ChatMessage> = {}): ChatMessage {
   return {
     id: extra.id || `${chatId}-${authorId}-${createdAt}`,
     chatId,
     authorId,
-    text,
+    text: stripStrayTags(text),
     createdAt,
     reactions: [],
     files: [],
@@ -130,7 +150,7 @@ function load(): Persisted {
     if (!raw) return seed()
     const parsed = JSON.parse(raw) as Persisted & { offline?: boolean }
     if (!parsed.chats?.length || !parsed.messages?.length) return seed()
-    parsed.messages = keepThumb(parsed.messages)
+    parsed.messages = keepThumb(parsed.messages).map((item) => ({ ...item, text: stripStrayTags(item.text || '') }))
     return { chats: parsed.chats, messages: parsed.messages }
   } catch {
     return seed()
@@ -184,7 +204,55 @@ export function canAccess(chat: Conversation, user: ManagerId = ME): boolean {
 }
 
 export function visibleChats(): Conversation[] {
-  return chatState.chats.filter((item) => !item.archived && canAccess(item))
+  return chatState.chats.filter((item) => !item.archived && !item.closed && canAccess(item))
+}
+
+export function closeChat(id: string): void {
+  const chat = chatById(id)
+  if (!chat) return
+  chat.closed = true
+  chat.pinned = false
+  chat.pinnedAt = undefined
+}
+
+export function reopenChat(id: string): void {
+  const chat = chatById(id)
+  if (chat) chat.closed = false
+}
+
+export function dmWith(peer: ManagerId): Conversation | undefined {
+  return chatState.chats.find((chat) => chat.kind === 'dm' && chat.memberIds.length === 2 && chat.memberIds.includes(ME) && chat.memberIds.includes(peer))
+}
+
+export function lastActivity(chat: Conversation): string {
+  const rows = chatState.messages.filter((item) => item.chatId === chat.id && !item.deleted)
+  return rows.reduce((max, item) => (item.createdAt > max ? item.createdAt : max), '')
+}
+
+export function toggleChatPin(id: string): void {
+  const chat = chatById(id)
+  if (!chat) return
+  chat.pinned = !chat.pinned
+  chat.pinnedAt = chat.pinned ? new Date().toISOString() : undefined
+}
+
+export function ensureDm(peer: ManagerId): Conversation {
+  const found = dmWith(peer)
+  if (found) return found
+  const person = managers.find((item) => item.id === peer)
+  const chat: Conversation = {
+    id: `dm-${peer}`,
+    kind: 'dm',
+    title: person?.full || peer,
+    memberIds: [ME, peer],
+    roles: {},
+    pinned: false,
+    archived: false,
+    muted: false,
+    lastRead: {},
+  }
+  chatState.chats.push(chat)
+  return chat
 }
 
 export function messagesOf(chatId: string): ChatMessage[] {
@@ -240,6 +308,7 @@ function scheduleReply(chatId: string): void {
   window.setTimeout(() => {
     chatState.typing[chatId] = []
     const at = new Date().toISOString()
+    reopenChat(chatId)
     chatState.messages.push(msg(chatId, peer, replies[Math.floor(Math.random() * replies.length)] || replies[0], at, { id: `reply-${at}` }))
     const mention = false
     if (chatId !== chatState.activeId) notify(chat, 'Новое сообщение', mention)
@@ -247,11 +316,18 @@ function scheduleReply(chatId: string): void {
 }
 
 export function sendMessage(chatId: string, text: string, extra: Partial<ChatMessage> = {}, simulate = true): ChatMessage | null {
-  const body = text.trim()
+  let targetId = chatId
+  if (targetId.startsWith('draft:')) {
+    const chat = ensureDm(targetId.slice(6) as ManagerId)
+    targetId = chat.id
+    chatState.activeId = chat.id
+  }
+  const body = stripStrayTags(text.trim())
   if (!body && !(extra.files && extra.files.length) && !extra.proposalId && !extra.leadId) return null
   if (body.length > MAX_TEXT) return null
   const at = new Date().toISOString()
-  const message = msg(chatId, ME, body.slice(0, MAX_TEXT), at, {
+  reopenChat(targetId)
+  const message = msg(targetId, ME, body.slice(0, MAX_TEXT), at, {
     id: `local-${Date.now()}`,
     delivery: chatState.offline ? 'failed' : 'sending',
     ...extra,
@@ -260,7 +336,7 @@ export function sendMessage(chatId: string, text: string, extra: Partial<ChatMes
   if (!chatState.offline) {
     window.setTimeout(() => { message.delivery = 'sent' }, 250)
     window.setTimeout(() => { if (message.delivery === 'sent') message.delivery = 'delivered' }, 700)
-    if (simulate) scheduleReply(chatId)
+    if (simulate) scheduleReply(targetId)
   }
   return message
 }
@@ -405,9 +481,26 @@ export function setRole(id: string, user: ManagerId, role: Role): void {
 
 export function leaveChat(id: string): void {
   const chat = chatById(id)
-  if (!chat || chat.kind === 'channel') return
-  if (chat.roles[ME] === 'owner') return
-  removeMember(id, ME)
+  if (!chat || chat.kind === 'dm' || chat.kind === 'channel') return
+  const at = new Date().toISOString()
+  chatState.messages.push(msg(id, ME, `${personName(ME)} покинул чат`, at, { id: `leave-${Date.now()}` }))
+  chat.memberIds = chat.memberIds.filter((item) => item !== ME)
+  delete chat.roles[ME]
+  chat.closed = true
+  chat.pinned = false
+  chat.pinnedAt = undefined
+}
+
+export function invitePerson(chatId: string, user: ManagerId): Conversation | null {
+  const chat = chatById(chatId)
+  if (!chat || user === ME || chat.memberIds.includes(user)) return chat ?? null
+  if (chat.kind === 'dm') {
+    const peers = chat.memberIds.filter((item) => item !== ME)
+    const title = peers.map((item) => personName(item).split(' ')[0]).join(', ') || 'Группа'
+    return createGroup(title, [...peers, user])
+  }
+  addMember(chat.id, user)
+  return chat
 }
 
 export function deleteChat(id: string): void {

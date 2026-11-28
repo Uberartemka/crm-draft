@@ -9,10 +9,12 @@ import {
   canDeleteMessage,
   chatById,
   chatState,
+  closeChat,
   deleteMessage,
   ensureLeadChat,
   pinMessage,
   shareProposal,
+  toggleChatPin,
 } from '../port/chat'
 
 export interface MenuItem {
@@ -186,6 +188,27 @@ function proposalItems(id: string): MenuItem[] {
   ]
 }
 
+function chatItems(id: string): MenuItem[] {
+  const chat = chatById(id)
+  if (!chat) return []
+  return [
+    { id: 'open', label: 'Открыть', run: () => { chatState.activeId = id; void router?.push(`/chat/${id}`) } },
+    { id: 'pin', label: chat.pinned ? 'Открепить' : 'Закрепить чат', run: () => toggleChatPin(id) },
+    { id: 'close', label: 'Закрыть чат', run: () => { closeChat(id); if (chatState.activeId === id) { chatState.activeId = ''; void router?.push('/chat') } } },
+  ]
+}
+
+function personItems(id: string): MenuItem[] {
+  return [{
+    id: 'open',
+    label: 'Открыть',
+    run: () => {
+      chatState.activeId = `draft:${id}`
+      void router?.push(`/chat/draft-${id}`)
+    },
+  }]
+}
+
 function dayItems(date: string): MenuItem[] {
   return [{
     id: 'add',
@@ -242,6 +265,8 @@ function itemsFor(target: Element): MenuItem[] {
     if (kind === 'proposal' && id) return proposalItems(id)
     if (kind === 'day' && date) return dayItems(date)
     if (kind === 'event' && id) return eventItems(id)
+    if (kind === 'chat' && id) return chatItems(id)
+    if (kind === 'person' && id) return personItems(id)
   }
   const anchor = target.closest('a[href]')
   if (anchor instanceof HTMLAnchorElement && anchor.href) return linkItems(anchor)
