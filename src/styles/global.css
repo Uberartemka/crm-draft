@@ -23,12 +23,12 @@
   --lead-bg: #ffffff;
   --lead-side: #f4f6f8;
   --lead-line: #e4e8ee;
-  --rail-top: rgba(255, 255, 255, 0.75);
-  --rail-bot: rgba(255, 255, 255, 0.6);
+  --rail-top: rgba(255, 255, 255, 0.96);
+  --rail-bot: rgba(255, 255, 255, 0.88);
   --rail-line: rgba(27, 40, 54, 0.18);
-  --rail-on: var(--dock-on);
-  --rail-hover: rgba(27, 40, 54, 0.06);
-  --rail-sheen: rgba(255, 255, 255, 0.35);
+  --rail-on: #ffffff;
+  --rail-hover: rgba(27, 40, 54, 0.07);
+  --rail-sheen: rgba(255, 255, 255, 0.55);
   color-scheme: light;
 }
 
@@ -52,12 +52,12 @@
   --lead-bg: #141c2b;
   --lead-side: #101826;
   --lead-line: #2a3548;
-  --rail-top: rgba(255, 255, 255, 0.1);
-  --rail-bot: rgba(255, 255, 255, 0.06);
-  --rail-line: rgba(255, 255, 255, 0.16);
-  --rail-on: rgba(255, 255, 255, 0.18);
-  --rail-hover: rgba(255, 255, 255, 0.08);
-  --rail-sheen: rgba(255, 255, 255, 0.14);
+  --rail-top: rgba(255, 255, 255, 0.28);
+  --rail-bot: rgba(255, 255, 255, 0.2);
+  --rail-line: rgba(255, 255, 255, 0.2);
+  --rail-on: rgba(255, 255, 255, 0.4);
+  --rail-hover: rgba(255, 255, 255, 0.32);
+  --rail-sheen: rgba(255, 255, 255, 0.22);
   color-scheme: dark;
 }
 
