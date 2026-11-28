@@ -346,19 +346,23 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.board { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.board {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  background: var(--lead-bg);
+  border: 1px solid var(--lead-line);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+  padding: 12px;
+}
 .bar, .title, .actions { display: flex; align-items: center; gap: 8px; }
 .bar { flex-wrap: wrap; }
 .title { margin: 0 auto; }
 .title button { border: 0; background: transparent; font-size: 20px; }
 .view { width: auto; }
-.month, .sheet-view {
-  background: var(--lead-bg);
-  border: 1px solid var(--lead-line);
-  border-radius: 20px;
-  box-shadow: var(--shadow);
-  overflow: auto;
-}
+.month, .sheet-view { overflow: auto; }
 .head, .cells { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .head span { text-align: center; color: var(--muted); font-size: 12px; padding: 8px 0; }
 .cell {
