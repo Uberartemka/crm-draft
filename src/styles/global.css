@@ -14,7 +14,8 @@
   --glass-top: rgba(255, 255, 255, 0.55);
   --glass-bot: rgba(255, 255, 255, 0.4);
   --line: rgba(255, 255, 255, 0.78);
-  --shadow: 0 18px 44px rgba(110, 140, 170, 0.14);
+  --shadow-color: rgba(110, 140, 170, 0.14);
+  --shadow: 0 18px 44px var(--shadow-color);
   --field: rgba(255, 255, 255, 0.45);
   --dock-on: rgba(255, 255, 255, 0.88);
   --cloud: rgba(255, 255, 255, 0.78);
@@ -43,7 +44,8 @@
   --glass-top: rgba(14, 24, 40, 0.55);
   --glass-bot: rgba(14, 24, 40, 0.4);
   --line: rgba(255, 255, 255, 0.16);
-  --shadow: 0 18px 44px rgba(0, 0, 0, 0.35);
+  --shadow-color: rgba(0, 0, 0, 0.35);
+  --shadow: 0 18px 44px var(--shadow-color);
   --field: rgba(255, 255, 255, 0.08);
   --dock-on: rgba(255, 255, 255, 0.14);
   --cloud: rgba(190, 210, 230, 0.16);
@@ -70,6 +72,79 @@
   --solid-ink: #f4fff8;
   --hatch-a: rgba(29, 115, 71, 0.5);
   --hatch-b: rgba(29, 115, 71, 0.12);
+}
+
+@property --bg-1 { syntax: '<color>'; inherits: true; initial-value: #d3e9f8; }
+@property --bg-2 { syntax: '<color>'; inherits: true; initial-value: #e8f3fb; }
+@property --bg-3 { syntax: '<color>'; inherits: true; initial-value: #fbf6ef; }
+@property --bg-4 { syntax: '<color>'; inherits: true; initial-value: #f6e3d4; }
+@property --sun { syntax: '<color>'; inherits: true; initial-value: #ffdcc4; }
+@property --ink { syntax: '<color>'; inherits: true; initial-value: #1b2836; }
+@property --muted { syntax: '<color>'; inherits: true; initial-value: #3e5166; }
+@property --glass-top { syntax: '<color>'; inherits: true; initial-value: #ffffff8c; }
+@property --glass-bot { syntax: '<color>'; inherits: true; initial-value: #ffffff66; }
+@property --line { syntax: '<color>'; inherits: true; initial-value: #ffffffc7; }
+@property --shadow-color { syntax: '<color>'; inherits: true; initial-value: #6e8caa24; }
+@property --field { syntax: '<color>'; inherits: true; initial-value: #ffffff73; }
+@property --dock-on { syntax: '<color>'; inherits: true; initial-value: #ffffffe0; }
+@property --cloud { syntax: '<color>'; inherits: true; initial-value: #ffffffc7; }
+@property --hairline { syntax: '<color>'; inherits: true; initial-value: #4664821f; }
+@property --track { syntax: '<color>'; inherits: true; initial-value: #ffffffbf; }
+@property --lead-bg { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --lead-side { syntax: '<color>'; inherits: true; initial-value: #f4f6f8; }
+@property --lead-line { syntax: '<color>'; inherits: true; initial-value: #e4e8ee; }
+@property --rail-top { syntax: '<color>'; inherits: true; initial-value: #fffffff5; }
+@property --rail-bot { syntax: '<color>'; inherits: true; initial-value: #ffffffe0; }
+@property --rail-line { syntax: '<color>'; inherits: true; initial-value: #1b28362e; }
+@property --rail-on { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --rail-hover { syntax: '<color>'; inherits: true; initial-value: #1b283612; }
+@property --rail-sheen { syntax: '<color>'; inherits: true; initial-value: #ffffff8c; }
+@property --accent { syntax: '<color>'; inherits: true; initial-value: #1d7347; }
+@property --accent-ink { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --bar { syntax: '<color>'; inherits: true; initial-value: #4aa36e; }
+@property --solid { syntax: '<color>'; inherits: true; initial-value: #165c38; }
+@property --solid-ink { syntax: '<color>'; inherits: true; initial-value: #f4fff8; }
+@property --hatch-a { syntax: '<color>'; inherits: true; initial-value: #1d734780; }
+@property --hatch-b { syntax: '<color>'; inherits: true; initial-value: #1d73471f; }
+
+html.theme-ready {
+  transition:
+    --bg-1 1000ms ease,
+    --bg-2 1000ms ease,
+    --bg-3 1000ms ease,
+    --bg-4 1000ms ease,
+    --sun 1000ms ease,
+    --ink 1000ms ease,
+    --muted 1000ms ease,
+    --glass-top 1000ms ease,
+    --glass-bot 1000ms ease,
+    --line 1000ms ease,
+    --shadow-color 1000ms ease,
+    --field 1000ms ease,
+    --dock-on 1000ms ease,
+    --cloud 1000ms ease,
+    --hairline 1000ms ease,
+    --track 1000ms ease,
+    --lead-bg 1000ms ease,
+    --lead-side 1000ms ease,
+    --lead-line 1000ms ease,
+    --rail-top 1000ms ease,
+    --rail-bot 1000ms ease,
+    --rail-line 1000ms ease,
+    --rail-on 1000ms ease,
+    --rail-hover 1000ms ease,
+    --rail-sheen 1000ms ease,
+    --accent 1000ms ease,
+    --accent-ink 1000ms ease,
+    --bar 1000ms ease,
+    --solid 1000ms ease,
+    --solid-ink 1000ms ease,
+    --hatch-a 1000ms ease,
+    --hatch-b 1000ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.theme-ready { transition: none; }
 }
 
 *,

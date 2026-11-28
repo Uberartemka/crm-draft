@@ -36,4 +36,9 @@ export function initTheme(): void {
   const savedAccent = localStorage.getItem(ACCENT_KEY)
   if (savedAccent !== 'forest') localStorage.setItem(ACCENT_KEY, 'forest')
   applyTheme(isMode(savedMode) ? savedMode : 'light', 'forest')
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      document.documentElement.classList.add('theme-ready')
+    })
+  })
 }

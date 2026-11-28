@@ -31,7 +31,7 @@
   background:
     radial-gradient(880px 520px at 8% -12%, var(--sun), transparent 70%),
     linear-gradient(180deg, var(--bg-1) 0%, var(--bg-2) 32%, var(--bg-3) 66%, var(--bg-4) 100%);
-  transition: background 0.45s ease;
+  transition: background 1000ms ease;
 }
 
 .sun {
