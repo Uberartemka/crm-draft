@@ -12,7 +12,7 @@ import {
   ME, MAX_FILE, MAX_TEXT, chatById, chatState, cancelSelect, closeChat, createGroup, deleteMessage,
   dmWith, ensureLeadChat, forwardMessages, invitePerson, lastActivity, leaveChat, markChatRead, messagesOf,
   personName, proposalPreview, reopenChat, retryMessage, searchMessages, stripStrayTags,
-  sendMessage, toggleChatPin, toggleReaction, unreadCount, visibleChats, type ChatFile, type ChatMessage, type Conversation,
+  sendMessage, toggleReaction, unreadCount, visibleChats, type ChatFile, type ChatMessage, type Conversation,
 } from '../../port/chat'
 
 const props = defineProps<{ mode?: 'page' | 'drawer'; leadId?: string; leadTitle?: string }>()
@@ -600,11 +600,13 @@ onUnmounted(() => {
         <UserAvatar v-if="row.avatarId" :id="row.avatarId" />
         <span v-else class="mark">{{ row.mark }}</span>
         <span class="meta">
-          <b><span v-if="row.pinned" class="pin" aria-hidden="true">📌 </span>{{ row.title }}</b>
+          <b>{{ row.title }}</b>
           <small>{{ row.subtitle }}</small>
         </span>
-        <i v-if="row.unread">{{ row.unread }}</i>
-        <span v-if="row.chat" class="pin-btn" :aria-label="row.chat.pinned ? 'Открепить' : 'Закрепить чат'" @click.stop="toggleChatPin(row.chat.id)">📌</span>
+        <span class="row-side">
+          <span v-if="row.pinned" class="pin-mark" aria-label="Закреплён">📌</span>
+          <i v-if="row.unread">{{ row.unread }}</i>
+        </span>
         <span v-if="row.chat" class="x-btn" aria-label="Закрыть чат" @click.stop="hideChat(row.chat.id)">×</span>
       </button>
       </div>
@@ -800,7 +802,9 @@ onUnmounted(() => {
 .meta { min-width: 0; display: flex; flex-direction: column; }
 .meta small, .bar small, .empty, .state, .stub { color: var(--muted); }
 .meta small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
-.row i { margin-left: auto; min-width: 18px; height: 18px; border-radius: 99px; background: #2c6eaf; color: white; font-style: normal; font-size: 11px; display: grid; place-items: center; }
+.row-side { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.pin-mark { font-size: 13px; line-height: 1; color: var(--muted); }
+.row i { min-width: 18px; height: 18px; border-radius: 99px; background: #2c6eaf; color: white; font-style: normal; font-size: 11px; display: grid; place-items: center; }
 .presence { width: 8px; height: 8px; border-radius: 50%; background: #b7b7b7; }
 .presence.on { background: #1f9d55; }
 .mark { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: #d9e7f8; color: #1a4e86; font-weight: 800; }
@@ -836,8 +840,8 @@ onUnmounted(() => {
 .tick { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--muted) 65%, transparent); background: transparent; color: white; display: grid; place-items: center; justify-self: center; padding: 0; }
 .tick.on { background: var(--accent); border-color: var(--accent); }
 .tick svg { width: 14px; height: 14px; }
-.pin-btn, .x-btn { opacity: 0; border: 0; background: transparent; }
-.row:hover .pin-btn, .row:hover .x-btn, .pin-btn:focus-visible, .x-btn:focus-visible { opacity: 1; }
+.x-btn { opacity: 0; border: 0; background: transparent; }
+.row:hover .x-btn, .x-btn:focus-visible { opacity: 1; }
 .x-btn { color: var(--muted); font-size: 16px; }
 .who { display: flex; align-items: center; gap: 8px; border: 0; background: transparent; color: inherit; text-align: left; min-width: 0; }
 .who b, .who small { display: block; }
