@@ -120,20 +120,25 @@ function tone(status: Activity['status']): string {
 
       <motion.section
         class="glass panel call-card"
-        :layout-id="crm.openLeadId === 'L-2401' ? undefined : 'lead-L-2401'"
-        :crossfade="false"
         :initial="{ opacity: 0, y: 16 }"
         :animate="{ opacity: 1, y: 0 }"
-        :transition="{ opacity: { duration: 0.45, delay: 0.24 }, y: { duration: 0.45, delay: 0.24 }, layout: leadLayout.layout }"
+        :transition="{ duration: 0.45, delay: 0.24, ease: 'easeOut' }"
         data-ctx="lead"
         data-ctx-id="L-2401"
         @click="openLead('L-2401')"
       >
-        <h2>Следующий звонок</h2>
-        <p class="call">{{ nextCall.company }}</p>
-        <p class="note">{{ nextCall.when }}</p>
-        <p>{{ nextCall.note }}</p>
-        <button type="button" class="btn-primary" @click.stop="openLead('L-2401')">Открыть лид</button>
+        <motion.div
+          class="call-morph"
+          :layout-id="crm.openLeadId === 'L-2401' ? undefined : 'lead-L-2401'"
+          :crossfade="false"
+          :transition="{ layout: leadLayout.layout }"
+        >
+          <h2>Следующий звонок</h2>
+          <p class="call">{{ nextCall.company }}</p>
+          <p class="note">{{ nextCall.when }}</p>
+          <p>{{ nextCall.note }}</p>
+          <button type="button" class="btn-primary" @click.stop="openLead('L-2401')">Открыть лид</button>
+        </motion.div>
       </motion.section>
 
       <motion.section
@@ -190,7 +195,7 @@ function tone(status: Activity['status']): string {
           <tr><th>Событие</th><th>Источник</th><th>Статус</th><th>Время</th></tr>
         </thead>
         <tbody>
-          <tr v-for="row in rows" :key="row.id" class="click" data-ctx="lead" :data-ctx-id="row.dealId" @click="openLead(row.dealId)">
+          <tr v-for="row in rows" :key="row.id" class="click" data-ctx="lead" :data-ctx-id="row.dealId" tabindex="0" @click="openLead(row.dealId)" @keydown.enter.prevent="openLead(row.dealId)">
             <td>{{ row.title }}</td>
             <td>{{ row.source }}</td>
             <td><span class="chip" :class="tone(row.status)">{{ statusText[row.status] }}</span></td>
@@ -214,6 +219,8 @@ function tone(status: Activity['status']): string {
 .value { margin: 14px 0 8px; font-size: 40px; font-weight: 650; letter-spacing: -0.04em; }
 .trend { font-size: 13px; opacity: 0.8; }
 .call { margin: 10px 0 4px; font-size: 20px; font-weight: 650; letter-spacing: -0.03em; }
+.call-card { cursor: pointer; }
+.call-morph { display: flex; flex-direction: column; align-items: flex-start; }
 .panel .btn-primary { margin-top: 14px; }
 .flow-card { cursor: pointer; }
 .flow-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
