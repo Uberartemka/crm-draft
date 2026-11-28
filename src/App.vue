@@ -10,13 +10,14 @@ import TaskOverlay from './components/TaskOverlay.vue'
 import SalesStats from './components/SalesStats.vue'
 import { attentionItems, managerById, type Notice } from './data/mock'
 import { applyCompany, companies, companyId, currentCompany, type CompanyId } from './data/company'
-import { closeSales, crm, markAllRead, markRead, noticeVisible } from './data/store'
+import { closeSales, crm, markAllRead, markRead, noticeVisible, openLead } from './data/store'
 import { isMockMode } from './port/mode'
 import { refreshNotices } from './port/live'
 import { totalUnread } from './port/chat'
 import { session } from './port/session'
 import UserAvatar from './components/UserAvatar.vue'
 import ContextMenu from './components/ContextMenu.vue'
+import NoticeCurtain from './components/NoticeCurtain.vue'
 import { installContextMenu } from './composables/contextMenu'
 import { accent, accents, applyTheme, mode, modes } from './theme'
 import OverlayVeil from './components/OverlayVeil.vue'
@@ -128,7 +129,8 @@ function onDocClick(event: MouseEvent) {
   const target = event.target
   if (!(target instanceof Node)) return
   if (searchRef.value && !searchRef.value.contains(target)) searchOpen.value = false
-  if (bellRef.value && !bellRef.value.contains(target)) notesOpen.value = false
+  const inCurtain = target instanceof Element && Boolean(target.closest('[data-curtain]'))
+  if (!inCurtain && bellRef.value && !bellRef.value.contains(target)) notesOpen.value = false
   if (themeRef.value && !themeRef.value.contains(target)) themeOpen.value = false
   if (companyRef.value && !companyRef.value.contains(target)) companyOpen.value = false
 }
@@ -189,6 +191,15 @@ function chooseCompany(id: CompanyId) {
 async function openNote(notice: Notice) {
   markRead(notice.id)
   notesOpen.value = false
+  await nextTick()
+  if (notice.leadId) {
+    openLead(notice.leadId)
+    return
+  }
+  if (notice.chatId) {
+    await router.push(`/chat/${notice.chatId}`)
+    return
+  }
   await router.push(notice.to)
 }
 </script>
@@ -294,39 +305,8 @@ async function openNote(notice: Notice) {
           <div ref="bellRef" class="menu">
             <button type="button" class="icon-btn" aria-label="Уведомления" @click="notesOpen = !notesOpen">
               <Icon name="bell" />
-              <i v-if="unread" class="dot"></i>
+              <b v-if="unread" class="count">{{ unread }}</b>
             </button>
-            <AnimatePresence>
-              <motion.div
-                v-if="notesOpen"
-                class="pop opaque notes"
-                :initial="{ opacity: 0, y: -8, scale: 0.98 }"
-                :animate="{ opacity: 1, y: 0, scale: 1 }"
-                :exit="{ opacity: 0, y: -6 }"
-              >
-                <header>
-                  <b>Уведомления</b>
-                  <button type="button" class="link" @click="markAllRead">Прочитать все</button>
-                </header>
-                <p v-if="visibleNotes.length === 0" class="empty">Категории выключены в кабинете.</p>
-                <template v-if="todayNotes.length">
-                  <p class="label">Сегодня</p>
-                  <button v-for="item in todayNotes" :key="item.id" type="button" class="hit" :class="{ read: item.read }" @click="openNote(item)">
-                    <b>{{ item.title }}</b>
-                    <small>{{ item.text }}</small>
-                    <small>{{ item.time }}</small>
-                  </button>
-                </template>
-                <template v-if="earlierNotes.length">
-                  <p class="label">Раньше</p>
-                  <button v-for="item in earlierNotes" :key="item.id" type="button" class="hit" :class="{ read: item.read }" @click="openNote(item)">
-                    <b>{{ item.title }}</b>
-                    <small>{{ item.text }}</small>
-                    <small>{{ item.time }}</small>
-                  </button>
-                </template>
-              </motion.div>
-            </AnimatePresence>
           </div>
           <RouterLink to="/account" class="user">
             <UserAvatar id="kol" :size="36" />
@@ -371,6 +351,7 @@ async function openNote(notice: Notice) {
         <DocumentOverlay />
         <SalesStats />
       </LayoutGroup>
+      <NoticeCurtain :open="notesOpen" :today="todayNotes" :earlier="earlierNotes" @close="notesOpen = false" @open="openNote" @clear="markAllRead" />
       <ContextMenu />
     </div>
   </MotionConfig>

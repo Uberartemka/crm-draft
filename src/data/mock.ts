@@ -416,7 +416,7 @@ export interface Notice {
 
 export const notices: Notice[] = [
   { id: 'n6', kind: 'lead', title: 'Вас упомянули', text: 'Дмитрий Лебедев в «Общий»: не обещать NU209 раньше вторника.', time: '5 мин', group: 'today', read: false, to: '/chat/general', chatId: 'general', actorId: 'dun' },
-  { id: 'n1', kind: 'lead', title: 'Новый лид', text: 'ООО «Песочный Мок» просит сальники. Карточка учебная.', time: '12 мин', group: 'today', read: false, to: '/leads?deal=L-2412', leadId: 'L-2412', actorId: 'cha' },
+  { id: 'n1', kind: 'lead', title: 'Новый лид', text: 'ООО «Нереальный Конвейер» просит ролики. Карточка учебная.', time: '12 мин', group: 'today', read: false, to: '/leads?deal=L-2407', leadId: 'L-2407', actorId: 'par' },
   { id: 'n2', kind: 'missed', title: 'Пропущенный звонок', text: 'Сергей Никитин не дозвонился: +7 900 000-30-02, ИП «Образец Деталь».', time: '34 мин', group: 'today', read: false, to: '/analysis', actorId: 'par' },
   { id: 'n3', kind: 'task', title: 'Задача на сегодня', text: 'Андрей Соколов: выставить счёт на DEMO-6204, 40 шт.', time: 'час назад', group: 'today', read: false, to: '/tasks?deal=L-2401', leadId: 'L-2401', actorId: 'kol' },
   { id: 'n4', kind: 'analysis', title: 'Разбор готов', text: 'Ольга Морозова: звонок в «Нереальный Конвейер», оценка 5,5. Есть риск.', time: 'вчера', group: 'earlier', read: false, to: '/analysis', actorId: 'cha' },
