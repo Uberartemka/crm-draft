@@ -5,7 +5,7 @@ import { useRouter } from 'vue-router'
 import CountUp from '../components/CountUp.vue'
 import FlowChart from '../components/FlowChart.vue'
 import Icon from '../components/Icon.vue'
-import PillChart from '../components/PillChart.vue'
+import FeedbackReminders from '../components/FeedbackReminders.vue'
 import SemiGauge from '../components/SemiGauge.vue'
 import MagicCalendar from '../components/MagicCalendar.vue'
 import { activity, nextCall, ranges, statusText, type Activity, type RangeKey } from '../data/mock'
@@ -106,16 +106,11 @@ function tone(status: Activity['status']): string {
 
     <div class="mid">
       <motion.section
-        class="glass panel"
         :initial="{ opacity: 0, y: 16 }"
         :animate="{ opacity: 1, y: 0 }"
         :transition="{ duration: 0.45, delay: 0.18 }"
       >
-        <header class="panel-hd">
-          <h2>Активность</h2>
-          <p class="note">сделки за {{ snap.label }}. Штрих — ещё не наступило.</p>
-        </header>
-        <PillChart :key="range" :bars="snap.bars" />
+        <FeedbackReminders />
       </motion.section>
 
       <motion.section
