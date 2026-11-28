@@ -5,6 +5,7 @@ import CountUp from '../components/CountUp.vue'
 import { formatRub, formatScore } from '../data/format'
 import { calls, managerTone, profile } from '../data/mock'
 import { crm, noticeVisible, setSetting, type Settings } from '../data/store'
+import { session } from '../port/session'
 import { accent, accents, applyTheme, mode, modes } from '../theme'
 
 const mine = computed(() => crm.deals.filter((deal) => deal.managerId === profile.id))
@@ -41,11 +42,11 @@ const toggles: Array<{ key: keyof Settings; label: string; hint: string }> = [
 
     <div class="top">
       <section class="glass profile">
-        <span class="ava" :style="{ background: managerTone.kol.bg, color: managerTone.kol.fg }">{{ profile.initials }}</span>
+        <span class="ava" :style="{ background: managerTone.kol.bg, color: managerTone.kol.fg }">{{ session.demo ? (session.demoEmail || 'ДЕ').slice(0, 2).toUpperCase() : profile.initials }}</span>
         <div>
-          <h2>{{ profile.full }}</h2>
-          <p>{{ profile.role }}</p>
-          <p class="note">{{ profile.email }} · {{ profile.phone }}</p>
+          <h2>{{ session.demo ? (session.demoEmail || 'Демо') : profile.full }}</h2>
+          <p>{{ session.demo ? 'демо' : profile.role }}</p>
+          <p class="note">{{ session.demo ? (session.demoEmail || 'без почты') : profile.email }} · {{ profile.phone }}</p>
         </div>
       </section>
       <div class="stats">

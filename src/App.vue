@@ -7,14 +7,19 @@ import Icon from './components/Icon.vue'
 import LeadCard from './components/LeadCard.vue'
 import SalesStats from './components/SalesStats.vue'
 import { attentionItems, managerById, type Notice } from './data/mock'
+import { applyCompany, companies, companyId, currentCompany, type CompanyId } from './data/company'
 import { closeSales, crm, markAllRead, markRead, noticeVisible } from './data/store'
 import { isMockMode } from './port/mode'
 import { refreshNotices } from './port/live'
+import { logout, session } from './port/session'
 import { accent, accents, applyTheme, mode, modes } from './theme'
 
 const route = useRoute()
 const router = useRouter()
 const me = managerById('kol')
+const profileName = computed(() => (session.demo ? (session.demoEmail || 'Демо') : (session.user?.name || me.name)))
+const profileInitials = computed(() => profileName.value.slice(0, 2).toUpperCase())
+const profileRole = computed(() => (session.demo ? 'демо' : (session.user?.role || me.role)))
 const query = ref('')
 const searchOpen = ref(false)
 const notesOpen = ref(false)
@@ -22,6 +27,9 @@ const themeOpen = ref(false)
 const searchRef = ref<HTMLElement | null>(null)
 const bellRef = ref<HTMLElement | null>(null)
 const themeRef = ref<HTMLElement | null>(null)
+const companyRef = ref<HTMLElement | null>(null)
+const dockCompanyRef = ref<HTMLElement | null>(null)
+const companyOpen = ref(false)
 
 const nav = [
   { to: '/', name: 'Главная', icon: 'home' as const },
@@ -65,6 +73,8 @@ function onDocClick(event: MouseEvent) {
   if (searchRef.value && !searchRef.value.contains(target)) searchOpen.value = false
   if (bellRef.value && !bellRef.value.contains(target)) notesOpen.value = false
   if (themeRef.value && !themeRef.value.contains(target)) themeOpen.value = false
+  const inCompany = (companyRef.value && companyRef.value.contains(target)) || (dockCompanyRef.value && dockCompanyRef.value.contains(target))
+  if (!inCompany) companyOpen.value = false
 }
 
 function onKey(event: KeyboardEvent) {
@@ -72,6 +82,7 @@ function onKey(event: KeyboardEvent) {
   searchOpen.value = false
   notesOpen.value = false
   themeOpen.value = false
+  companyOpen.value = false
 }
 
 onMounted(() => {
@@ -104,6 +115,16 @@ async function go(to: string) {
   await router.push(to)
 }
 
+function chooseCompany(id: CompanyId) {
+  applyCompany(id)
+  companyOpen.value = false
+}
+
+async function signOut() {
+  await logout()
+  await router.push('/login')
+}
+
 async function openNote(notice: Notice) {
   markRead(notice.id)
   notesOpen.value = false
@@ -124,6 +145,37 @@ async function openNote(notice: Notice) {
             <small>внутренняя CRM</small>
           </span>
         </RouterLink>
+        <div ref="companyRef" class="company menu">
+          <button type="button" class="company-btn" aria-haspopup="listbox" :aria-expanded="companyOpen" @click="companyOpen = !companyOpen">
+            <span>{{ currentCompany.name }}</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          </button>
+          <AnimatePresence>
+            <motion.div
+              v-if="companyOpen"
+              class="pop opaque company-pop"
+              role="listbox"
+              aria-label="Компания"
+              :initial="{ opacity: 0, y: -8 }"
+              :animate="{ opacity: 1, y: 0 }"
+              :exit="{ opacity: 0, y: -6 }"
+            >
+              <button
+                v-for="item in companies"
+                :key="item.id"
+                type="button"
+                class="hit company-hit"
+                role="option"
+                :aria-selected="item.id === companyId"
+                :class="{ on: item.id === companyId }"
+                @click="chooseCompany(item.id)"
+              >
+                <span class="check">{{ item.id === companyId ? '✓' : '' }}</span>
+                <b>{{ item.name }}</b>
+              </button>
+            </motion.div>
+          </AnimatePresence>
+        </div>
         <div ref="searchRef" class="search">
           <Icon name="search" />
           <input
@@ -214,12 +266,13 @@ async function openNote(notice: Notice) {
             </AnimatePresence>
           </div>
           <RouterLink to="/account" class="user">
-            <span class="ava">{{ me.initials }}</span>
+            <span class="ava">{{ profileInitials }}</span>
             <span>
-              <strong>{{ me.name }}</strong>
-              <small>{{ me.role }}</small>
+              <strong>{{ profileName }}</strong>
+              <small>{{ profileRole }}</small>
             </span>
           </RouterLink>
+          <button type="button" class="link sign-out" @click="signOut">Выйти</button>
         </div>
       </header>
 
@@ -244,6 +297,36 @@ async function openNote(notice: Notice) {
       </LayoutGroup>
 
       <nav class="dock glass" aria-label="Переключение видов">
+        <div ref="dockCompanyRef" class="dock-company menu">
+          <button type="button" class="dock-btn" :aria-expanded="companyOpen" @click="companyOpen = !companyOpen">
+            {{ currentCompany.name }}
+          </button>
+          <AnimatePresence>
+            <motion.div
+              v-if="companyOpen"
+              class="pop opaque dock-pop"
+              role="listbox"
+              aria-label="Компания"
+              :initial="{ opacity: 0, y: 8 }"
+              :animate="{ opacity: 1, y: 0 }"
+              :exit="{ opacity: 0, y: 6 }"
+            >
+              <button
+                v-for="item in companies"
+                :key="item.id"
+                type="button"
+                class="hit company-hit"
+                role="option"
+                :aria-selected="item.id === companyId"
+                :class="{ on: item.id === companyId }"
+                @click="chooseCompany(item.id)"
+              >
+                <span class="check">{{ item.id === companyId ? '✓' : '' }}</span>
+                <b>{{ item.name }}</b>
+              </button>
+            </motion.div>
+          </AnimatePresence>
+        </div>
         <RouterLink v-for="item in nav" :key="item.to" :to="item.to" class="dock-btn" exact-active-class="on">
           <Icon :name="item.icon" />
           <span>{{ item.name }}</span>
@@ -380,4 +463,29 @@ async function openNote(notice: Notice) {
 }
 .dock-btn { width: auto; height: auto; grid-auto-flow: column; gap: 6px; padding: 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 650; flex: 0 0 auto; }
 .dock-btn i { position: static; }
+.company-btn, .dock-company .dock-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  border: 0;
+  background: var(--field);
+  color: inherit;
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-weight: 650;
+}
+.company-btn span, .dock-company .dock-btn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.company-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.company-pop { left: 0; min-width: 260px; }
+.company-hit { flex-direction: row; align-items: center; }
+.check { width: 16px; color: var(--accent); font-weight: 800; }
+.sign-out { padding: 0 4px; }
+.dock-company { display: none; position: relative; }
+.dock-pop { right: 0; bottom: calc(100% + 8px); top: auto; width: 260px; }
+@media (max-width: 900px) {
+  .company { display: none; }
+  .dock-company { display: block; }
+  .brand strong, .brand small { display: none; }
+}
 </style>

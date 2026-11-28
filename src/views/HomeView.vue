@@ -8,6 +8,7 @@ import Icon from '../components/Icon.vue'
 import PillChart from '../components/PillChart.vue'
 import SemiGauge from '../components/SemiGauge.vue'
 import { activity, managerById, nextCall, ranges, statusText, teamFocus, type Activity, type RangeKey } from '../data/mock'
+import { companyFactor } from '../data/company'
 import { salesPeriods, salesSlices, type SalesPeriod } from '../data/sales'
 import { crm, openLead, openSales, setSalesPeriod } from '../data/store'
 import { leadLayout } from '../leadLayout'
@@ -29,7 +30,11 @@ const cards = computed(() => [
   { key: 'waiting', label: 'Ожидают', value: snap.value.waiting, trend: snap.value.trends.waiting, solid: false, to: '/calendar' },
 ])
 
-const salesPoints = computed(() => salesSlices[crm.salesPeriod].points)
+const salesPoints = computed(() => salesSlices[crm.salesPeriod].points.map((point) => ({
+  ...point,
+  fact: Math.round(point.fact * companyFactor.value),
+  plan: Math.round(point.plan * companyFactor.value),
+})))
 
 function onFlowClick(event: MouseEvent) {
   const target = event.target

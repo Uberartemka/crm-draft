@@ -18,6 +18,7 @@ import {
   type MonthPlan,
   type StatsRange,
 } from '../data/sales'
+import { companyFactor } from '../data/company'
 import { closeSales, crm } from '../data/store'
 import { leadLayout } from '../leadLayout'
 import FlowChart from './FlowChart.vue'
@@ -34,12 +35,29 @@ const draftOverall = ref(0)
 const draftManagers = reactive<Record<ManagerId, number>>({ kol: 0, dun: 0, par: 0, cha: 0 })
 const saved = ref<Record<string, MonthPlan>>({})
 
-const base = computed(() => statsSlice(range.value))
+const base = computed(() => {
+  const slice = statsSlice(range.value)
+  const scale = companyFactor.value
+  return {
+    ...slice,
+    points: slice.points.map((point) => ({
+      ...point,
+      fact: Math.round(point.fact * scale),
+      plan: Math.round(point.plan * scale),
+    })),
+  }
+})
 const baseFact = computed(() => seriesTotal(base.value.points, 'fact'))
 const basePlan = computed(() => seriesTotal(base.value.points, 'plan'))
 
 function planFor(year: number, month: number): MonthPlan {
-  return saved.value[monthKey(year, month)] ?? defaultMonthPlan(year, month)
+  const savedPlan = saved.value[monthKey(year, month)]
+  if (savedPlan) return savedPlan
+  const plan = defaultMonthPlan(year, month)
+  const scale = companyFactor.value
+  const managers = {} as MonthPlan['managers']
+  for (const [id, amount] of Object.entries(plan.managers)) managers[id as keyof MonthPlan['managers']] = Math.round(amount * scale)
+  return { overall: Math.round(plan.overall * scale), managers }
 }
 
 const rangeMonths = computed(() => monthsForRange(range.value))

@@ -1,27 +1,18 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { login } from '../port/session'
+import { demoLogin } from '../port/session'
 
 const route = useRoute()
 const router = useRouter()
-const username = ref('')
+const email = ref('')
 const password = ref('')
-const error = ref('')
-const pending = ref(false)
+const showPassword = ref(false)
 
 async function submit() {
-  error.value = ''
-  pending.value = true
-  try {
-    await login(username.value.trim(), password.value)
-    const next = typeof route.query.next === 'string' ? route.query.next : '/'
-    await router.replace(next)
-  } catch {
-    error.value = 'Неверный логин или пароль'
-  } finally {
-    pending.value = false
-  }
+  demoLogin(email.value)
+  const next = typeof route.query.next === 'string' ? route.query.next : '/'
+  await router.replace(next)
 }
 </script>
 
@@ -30,15 +21,22 @@ async function submit() {
     <form class="card" @submit.prevent="submit">
       <p class="mark">КС</p>
       <h1>Вход</h1>
-      <label>Логин
-        <input v-model="username" autocomplete="username" required />
+      <label>Email
+        <input v-model="email" type="email" autocomplete="username" />
       </label>
       <label>Пароль
-        <input v-model="password" type="password" autocomplete="current-password" required />
+        <span class="secret">
+          <input v-model="password" :type="showPassword ? 'text' : 'password'" autocomplete="current-password" />
+          <button type="button" class="eye" :aria-label="showPassword ? 'Скрыть пароль' : 'Показать пароль'" @click="showPassword = !showPassword">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
+              <circle cx="12" cy="12" r="2.5" />
+              <path v-if="showPassword" d="M4 20 20 4" />
+            </svg>
+          </button>
+        </span>
       </label>
-      <p v-if="error" class="error">{{ error }}</p>
-      <button class="btn-primary" type="submit" :disabled="pending">Войти</button>
-      <p class="note">Тот же вход, что на crmdot.ru: POST /api/auth/login, токен ksvrn_token.</p>
+      <button class="btn-primary" type="submit">Войти</button>
     </form>
   </main>
 </template>
@@ -74,12 +72,28 @@ async function submit() {
 h1 { font-size: 28px; letter-spacing: -0.03em; }
 label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 13px; }
 input {
+  width: 100%;
   border-radius: 12px;
   border: 1px solid var(--lead-line);
   background: var(--lead-bg);
   color: var(--ink);
   padding: 10px 12px;
 }
-.error { color: #b42318; }
-.note { color: var(--muted); font-size: 12px; }
+.secret { position: relative; display: block; }
+.secret input { padding-right: 42px; }
+.eye {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+}
+.eye svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.btn-primary { margin-top: 4px; }
 </style>

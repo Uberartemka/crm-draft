@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { isMockMode } from '../port/mode'
-import { fetchMe, isSignedIn, session } from '../port/session'
+import { fetchMe, hasDemoSession, isSignedIn, session } from '../port/session'
 import AccountView from '../views/AccountView.vue'
 import AnalysisView from '../views/AnalysisView.vue'
 import CalendarView from '../views/CalendarView.vue'
@@ -34,9 +34,10 @@ declare module 'vue-router' {
 }
 
 router.beforeEach(async (to) => {
-  if (isMockMode()) return true
+  const entered = hasDemoSession() || isSignedIn()
+  if (to.meta.public) return entered ? '/' : true
+  if (hasDemoSession() || isMockMode()) return hasDemoSession() ? true : { path: '/login', query: { next: to.fullPath } }
   if (!session.ready) await fetchMe()
-  if (to.meta.public) return isSignedIn() ? '/' : true
   if (!isSignedIn()) return { path: '/login', query: { next: to.fullPath } }
   return true
 })

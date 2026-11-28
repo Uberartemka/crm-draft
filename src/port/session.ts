@@ -3,16 +3,48 @@ import { authApi } from './api'
 import { TOKEN_KEY } from './client'
 import type { User } from './types'
 
+const DEMO_FLAG = 'ks-demo'
+const DEMO_EMAIL = 'ks-demo-email'
+
+function readDemo(): { demo: boolean; demoEmail: string } {
+  if (typeof localStorage === 'undefined') return { demo: false, demoEmail: '' }
+  return {
+    demo: localStorage.getItem(DEMO_FLAG) === '1',
+    demoEmail: localStorage.getItem(DEMO_EMAIL) || '',
+  }
+}
+
+const storedDemo = readDemo()
+
 /** Та же схема, что Pinia useAuthStore в src/stores/auth.ts: Bearer ksvrn_token. */
 export const session = reactive({
   user: null as User | null,
   token: typeof localStorage === 'undefined' ? null : localStorage.getItem(TOKEN_KEY),
   ready: false,
   error: '',
+  demo: storedDemo.demo,
+  demoEmail: storedDemo.demoEmail,
 })
 
 export function isSignedIn(): boolean {
   return Boolean(session.token && session.user)
+}
+
+export function hasDemoSession(): boolean {
+  return session.demo
+}
+
+/** Демо-вход: без запроса и без сохранения пароля. */
+export function demoLogin(email: string): void {
+  const value = email.trim()
+  session.demo = true
+  session.demoEmail = value
+  session.token = null
+  session.user = null
+  localStorage.setItem(DEMO_FLAG, '1')
+  localStorage.setItem(DEMO_EMAIL, value)
+  localStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem('ksvrn_user')
 }
 
 export async function login(username: string, password: string): Promise<void> {
@@ -49,9 +81,15 @@ export async function fetchMe(): Promise<void> {
 }
 
 export async function logout(): Promise<void> {
-  try { await authApi.logout() } catch { /* сеть или уже 401 */ }
+  if (session.token) {
+    try { await authApi.logout() } catch { /* сеть или уже 401 */ }
+  }
   session.user = null
   session.token = null
+  session.demo = false
+  session.demoEmail = ''
   localStorage.removeItem(TOKEN_KEY)
   localStorage.removeItem('ksvrn_user')
+  localStorage.removeItem(DEMO_FLAG)
+  localStorage.removeItem(DEMO_EMAIL)
 }
