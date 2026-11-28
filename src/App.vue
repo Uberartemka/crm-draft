@@ -19,7 +19,7 @@ import UserAvatar from './components/UserAvatar.vue'
 import ContextMenu from './components/ContextMenu.vue'
 import NoticeCurtain from './components/NoticeCurtain.vue'
 import { installContextMenu } from './composables/contextMenu'
-import { accent, accents, applyTheme, mode, modes } from './theme'
+import { applyTheme, mode, modes } from './theme'
 import OverlayVeil from './components/OverlayVeil.vue'
 import { useOverlay } from './composables/overlay'
 
@@ -276,7 +276,7 @@ async function openNote(notice: Notice) {
         <div class="tools">
           <div ref="themeRef" class="menu">
             <button type="button" class="icon-btn" aria-label="Тема" @click="themeOpen = !themeOpen">
-              <i class="theme-dot" :style="{ background: accents.find((item) => item.id === accent)?.swatch }"></i>
+              <i class="theme-dot"></i>
             </button>
             <AnimatePresence>
               <motion.div
@@ -287,12 +287,7 @@ async function openNote(notice: Notice) {
                 :exit="{ opacity: 0, y: -6 }"
               >
                 <p class="label">Свет</p>
-                <button v-for="item in modes" :key="item.id" type="button" class="hit" :class="{ on: mode === item.id }" @click="applyTheme(item.id, accent)">
-                  <b>{{ item.name }}</b>
-                </button>
-                <p class="label">Акцент</p>
-                <button v-for="item in accents" :key="item.id" type="button" class="hit" :class="{ on: accent === item.id }" @click="applyTheme(mode, item.id)">
-                  <i :style="{ background: item.swatch }"></i>
+                <button v-for="item in modes" :key="item.id" type="button" class="hit" :class="{ on: mode === item.id }" @click="applyTheme(item.id)">
                   <b>{{ item.name }}</b>
                 </button>
               </motion.div>
@@ -422,7 +417,7 @@ async function openNote(notice: Notice) {
   display: grid; place-items: center; position: relative;
 }
 .icon-btn svg, .rail-btn svg { width: 18px; height: 18px; flex: 0 0 auto; }
-.theme-dot { width: 14px; height: 14px; border-radius: 50%; display: block; }
+.theme-dot { width: 14px; height: 14px; border-radius: 50%; display: block; background: var(--accent); }
 .dot { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: #ff4829; }
 .pop { position: absolute; top: calc(100% + 8px); z-index: 9; padding: 8px; min-width: 280px; border-radius: 20px; }
 .opaque {

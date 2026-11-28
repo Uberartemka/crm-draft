@@ -6,9 +6,6 @@ export const modes = [
 ] as const
 
 export const accents = [
-  { id: 'ocean', name: 'Океан', hint: 'мягкий синий', swatch: '#2c6eaf' },
-  { id: 'ember', name: 'Рассвет', hint: 'персик, как жар', swatch: '#d4653a' },
-  { id: 'teal', name: 'Мята', hint: 'бирюза', swatch: '#0f7a68' },
   { id: 'forest', name: 'Лес', hint: 'зелень Fernly', swatch: '#1d7347' },
 ] as const
 
@@ -22,24 +19,21 @@ function isMode(value: string | null): value is ModeId {
   return modes.some((item) => item.id === value)
 }
 
-function isAccent(value: string | null): value is AccentId {
-  return accents.some((item) => item.id === value)
-}
-
 export const mode = ref<ModeId>('light')
-export const accent = ref<AccentId>('ocean')
+export const accent = ref<AccentId>('forest')
 
-export function applyTheme(nextMode: ModeId, nextAccent: AccentId): void {
+export function applyTheme(nextMode: ModeId, _nextAccent: AccentId = 'forest'): void {
   mode.value = nextMode
-  accent.value = nextAccent
+  accent.value = 'forest'
   document.documentElement.dataset.mode = nextMode
-  document.documentElement.dataset.accent = nextAccent
+  document.documentElement.dataset.accent = 'forest'
   localStorage.setItem(MODE_KEY, nextMode)
-  localStorage.setItem(ACCENT_KEY, nextAccent)
+  localStorage.setItem(ACCENT_KEY, 'forest')
 }
 
 export function initTheme(): void {
   const savedMode = localStorage.getItem(MODE_KEY)
   const savedAccent = localStorage.getItem(ACCENT_KEY)
-  applyTheme(isMode(savedMode) ? savedMode : 'light', isAccent(savedAccent) ? savedAccent : 'ocean')
+  if (savedAccent !== 'forest') localStorage.setItem(ACCENT_KEY, 'forest')
+  applyTheme(isMode(savedMode) ? savedMode : 'light', 'forest')
 }

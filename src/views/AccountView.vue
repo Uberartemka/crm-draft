@@ -9,7 +9,7 @@ import { crm, noticeVisible, setSetting, type Settings } from '../data/store'
 import { logout, session } from '../port/session'
 import { clearAvatar, saveAvatar } from '../data/avatar'
 import UserAvatar from '../components/UserAvatar.vue'
-import { accent, accents, applyTheme, mode, modes } from '../theme'
+import { applyTheme, mode, modes } from '../theme'
 
 const mine = computed(() => crm.deals.filter((deal) => deal.managerId === profile.id))
 const myCalls = computed(() => calls.filter((call) => call.managerId === profile.id && !call.missed))
@@ -176,7 +176,7 @@ const toggles: Array<{ key: keyof Settings; label: string; hint: string }> = [
     <div class="split">
       <section class="glass panel">
         <h2>Тема</h2>
-        <p class="note">Как у Fernly: сначала свет или ночь, потом акцент, который перекрашивает кнопки, графики и карточку.</p>
+        <p class="note">Светлая или ночная. Акцент один — лес, он перекрашивает кнопки, графики и карточку.</p>
         <div class="choices">
           <button
             v-for="item in modes"
@@ -184,23 +184,9 @@ const toggles: Array<{ key: keyof Settings; label: string; hint: string }> = [
             type="button"
             class="choice"
             :class="{ on: mode === item.id }"
-            @click="applyTheme(item.id, accent)"
+            @click="applyTheme(item.id)"
           >
             <b>{{ item.name }}</b>
-            <small>{{ item.hint }}</small>
-          </button>
-        </div>
-        <div class="swatches">
-          <button
-            v-for="item in accents"
-            :key="item.id"
-            type="button"
-            class="swatch"
-            :class="{ on: accent === item.id }"
-            @click="applyTheme(mode, item.id)"
-          >
-            <i :style="{ background: item.swatch }"></i>
-            <span>{{ item.name }}</span>
             <small>{{ item.hint }}</small>
           </button>
         </div>
