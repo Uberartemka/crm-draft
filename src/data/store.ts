@@ -33,7 +33,22 @@ export const crm = reactive({
   settings: loadSettings(),
   trackerRunning: false,
   trackerSeconds: 1 * 3600 + 24 * 60 + 8,
+  openLeadId: null as string | null,
 })
+
+export function openLead(id: string): void {
+  crm.openLeadId = id
+}
+
+export function closeLead(): void {
+  crm.openLeadId = null
+}
+
+export function removeDeal(id: string): void {
+  const index = crm.deals.findIndex((deal) => deal.id === id)
+  if (index >= 0) crm.deals.splice(index, 1)
+  if (crm.openLeadId === id) crm.openLeadId = null
+}
 
 const settingKey: Record<NoticeKind, keyof Settings> = {
   lead: 'lead',

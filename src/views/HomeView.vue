@@ -8,7 +8,7 @@ import PillChart from '../components/PillChart.vue'
 import SemiGauge from '../components/SemiGauge.vue'
 import { formatClock } from '../data/format'
 import { activity, managerById, nextCall, ranges, statusText, teamFocus, type Activity, type RangeKey } from '../data/mock'
-import { crm, toggleTracker } from '../data/store'
+import { crm, openLead, toggleTracker } from '../data/store'
 
 const router = useRouter()
 const range = ref<RangeKey>('d30')
@@ -92,16 +92,18 @@ function tone(status: Activity['status']): string {
       </motion.section>
 
       <motion.section
-        class="glass panel"
+        class="glass panel call-card"
+        :layout-id="crm.openLeadId === 'L-2401' ? undefined : 'lead-L-2401'"
         :initial="{ opacity: 0, y: 16 }"
         :animate="{ opacity: 1, y: 0 }"
         :transition="{ duration: 0.45, delay: 0.24 }"
+        @click="openLead('L-2401')"
       >
         <h2>Следующий звонок</h2>
         <p class="call">{{ nextCall.company }}</p>
         <p class="note">{{ nextCall.when }}</p>
         <p>{{ nextCall.note }}</p>
-        <button type="button" class="btn-primary" @click="router.push('/calendar')">К звонку</button>
+        <button type="button" class="btn-primary" @click.stop="openLead('L-2401')">Открыть лид</button>
       </motion.section>
 
       <motion.section
@@ -148,7 +150,7 @@ function tone(status: Activity['status']): string {
           <tr><th>Событие</th><th>Источник</th><th>Статус</th><th>Время</th></tr>
         </thead>
         <tbody>
-          <tr v-for="row in rows" :key="row.id">
+          <tr v-for="row in rows" :key="row.id" class="click" @click="openLead(row.dealId)">
             <td>{{ row.title }}</td>
             <td>{{ row.source }}</td>
             <td><span class="chip" :class="tone(row.status)">{{ statusText[row.status] }}</span></td>
@@ -185,6 +187,8 @@ function tone(status: Activity['status']): string {
 table { width: 100%; border-collapse: collapse; margin-top: 8px; }
 th { text-align: left; font-size: 13px; font-weight: 600; color: var(--muted); padding: 0 8px 8px; }
 td { padding: 11px 8px; border-top: 1px solid var(--hairline); }
+.click { cursor: pointer; }
+.call-card { cursor: pointer; }
 .table-card { margin-top: 0; }
 @media (max-width: 1360px) {
   .kpis, .mid, .low { grid-template-columns: 1fr 1fr; }

@@ -52,6 +52,7 @@ export interface Deal {
   phone: string
   next: string
   note: string
+  park?: 'tender' | 'later' | null
 }
 
 export const deals: Deal[] = [
@@ -146,15 +147,16 @@ export interface Activity {
   source: string
   status: 'done' | 'review' | 'plan' | 'risk'
   time: string
+  dealId: string
 }
 
 export const activity: Activity[] = [
-  { id: 'a1', title: 'Счёт по DEMO-6204 отмечен к отправке', source: 'Колядин', status: 'plan', time: '11:16' },
-  { id: 'a2', title: 'Разбор звонка Tele2 готов', source: 'Tele2', status: 'review', time: '10:44' },
-  { id: 'a3', title: 'КП для «Демо-Привод 17» собрано', source: 'Паринов', status: 'done', time: '10:05' },
-  { id: 'a4', title: 'Клиент недоволен сроком роликов', source: 'Паринов', status: 'risk', time: '09:41' },
-  { id: 'a5', title: 'Ячейка B-14 сверена, 40 шт на месте', source: 'Часовских', status: 'done', time: '09:20' },
-  { id: 'a6', title: 'Договор Д-2026-2409 ждёт подпись', source: 'Колядин', status: 'plan', time: 'вчера' },
+  { id: 'a1', dealId: 'L-2401', title: 'Счёт по DEMO-6204 отмечен к отправке', source: 'Колядин', status: 'plan', time: '11:16' },
+  { id: 'a2', dealId: 'L-2401', title: 'Разбор звонка Tele2 готов', source: 'Tele2', status: 'review', time: '10:44' },
+  { id: 'a3', dealId: 'L-2403', title: 'КП для «Демо-Привод 17» собрано', source: 'Паринов', status: 'done', time: '10:05' },
+  { id: 'a4', dealId: 'L-2407', title: 'Клиент недоволен сроком роликов', source: 'Паринов', status: 'risk', time: '09:41' },
+  { id: 'a5', dealId: 'L-2402', title: 'Ячейка B-14 сверена, 40 шт на месте', source: 'Часовских', status: 'done', time: '09:20' },
+  { id: 'a6', dealId: 'L-2409', title: 'Договор Д-2026-2409 ждёт подпись', source: 'Колядин', status: 'plan', time: 'вчера' },
 ]
 
 export const statusText: Record<Activity['status'], string> = {

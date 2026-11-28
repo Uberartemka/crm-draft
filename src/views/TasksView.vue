@@ -1,18 +1,14 @@
 <script setup lang="ts">
-import { AnimatePresence, motion } from 'motion-v'
-import { computed, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import DealDrawer from '../components/DealDrawer.vue'
+import { motion } from 'motion-v'
+import { ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { formatRub } from '../data/format'
 import { managerById, stages, type StageId } from '../data/mock'
-import { crm, moveDeal } from '../data/store'
+import { crm, moveDeal, openLead } from '../data/store'
 
 const route = useRoute()
-const router = useRouter()
 const board = ref<HTMLElement | null>(null)
 const hover = ref<StageId | null>(null)
-const selectedId = ref<string | null>(null)
-const selected = computed(() => crm.deals.find((deal) => deal.id === selectedId.value) ?? null)
 
 function cards(stage: StageId) {
   return crm.deals.filter((deal) => deal.stage === stage)
@@ -57,7 +53,7 @@ function onDragEnd(id: string, info: DragInfo) {
   const moved = Math.hypot(info.offset.x, info.offset.y) > 8
   hover.value = null
   if (!moved) {
-    open(id)
+    openLead(id)
     return
   }
   const target = stageAt(info.point.x, info.point.y, id)
@@ -65,25 +61,10 @@ function onDragEnd(id: string, info: DragInfo) {
   moveDeal(id, target.stage, target.beforeId === id ? null : target.beforeId)
 }
 
-function open(id: string) {
-  selectedId.value = id
-  void router.replace({ path: '/tasks', query: { deal: id } })
-}
-
-function close() {
-  selectedId.value = null
-  void router.replace('/tasks')
-}
-
-function onStage(stage: StageId) {
-  if (!selected.value) return
-  moveDeal(selected.value.id, stage, null)
-}
-
 watch(
   () => route.query.deal,
   (id) => {
-    selectedId.value = typeof id === 'string' ? id : null
+    if (typeof id === 'string') openLead(id)
   },
   { immediate: true },
 )
@@ -119,7 +100,7 @@ watch(
           v-for="deal in cards(stage.id)"
           :key="deal.id"
           layout
-          :layout-id="deal.id"
+          :layout-id="crm.openLeadId === deal.id ? undefined : `lead-${deal.id}`"
           drag
           :drag-constraints="board || undefined"
           :drag-snap-to-origin="true"
@@ -139,9 +120,6 @@ watch(
         </motion.article>
       </section>
     </div>
-    <AnimatePresence>
-      <DealDrawer v-if="selected" :key="selected.id" :deal="selected" @close="close" @stage="onStage" />
-    </AnimatePresence>
   </motion.div>
 </template>
 

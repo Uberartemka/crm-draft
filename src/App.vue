@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { AnimatePresence, motion, MotionConfig } from 'motion-v'
+import { AnimatePresence, LayoutGroup, motion, MotionConfig } from 'motion-v'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CloudBackground from './components/CloudBackground.vue'
 import Icon from './components/Icon.vue'
+import LeadCard from './components/LeadCard.vue'
 import { attentionItems, managerById, type Notice } from './data/mock'
 import { crm, markAllRead, markRead, noticeVisible } from './data/store'
 import { accent, accents, applyTheme, mode, modes } from './theme'
@@ -204,13 +205,16 @@ async function openNote(notice: Notice) {
         </RouterLink>
       </nav>
 
-      <main class="stage">
-        <router-view v-slot="{ Component }">
-          <AnimatePresence mode="wait">
-            <component :is="Component" v-if="Component" :key="route.path" />
-          </AnimatePresence>
-        </router-view>
-      </main>
+      <LayoutGroup>
+        <main class="stage">
+          <router-view v-slot="{ Component }">
+            <AnimatePresence mode="wait">
+              <component :is="Component" v-if="Component" :key="route.path" />
+            </AnimatePresence>
+          </router-view>
+        </main>
+        <LeadCard />
+      </LayoutGroup>
 
       <nav class="dock glass" aria-label="Переключение видов">
         <RouterLink v-for="item in nav" :key="item.to" :to="item.to" class="dock-btn" exact-active-class="on">

@@ -1,6 +1,25 @@
 <script setup lang="ts">
 defineProps<{
-  name: 'home' | 'tasks' | 'cal' | 'chart' | 'user' | 'bell' | 'search' | 'arrow' | 'close' | 'play' | 'pause'
+  name:
+    | 'home'
+    | 'tasks'
+    | 'cal'
+    | 'chart'
+    | 'user'
+    | 'bell'
+    | 'search'
+    | 'arrow'
+    | 'close'
+    | 'play'
+    | 'pause'
+    | 'phone'
+    | 'users'
+    | 'pin'
+    | 'file'
+    | 'chat'
+    | 'clip'
+    | 'key'
+    | 'trash'
 }>()
 </script>
 
@@ -43,6 +62,39 @@ defineProps<{
     </template>
     <template v-else-if="name === 'pause'">
       <path d="M9 6.5v11M15 6.5v11" />
+    </template>
+    <template v-else-if="name === 'phone'">
+      <path d="M8 4.5h2.6l1 2.6-1.6 1a8.5 8.5 0 0 0 4.3 4.3l1-1.6 2.6 1V18a1.4 1.4 0 0 1-1.5 1.4A13 13 0 0 1 4.6 6.4 1.4 1.4 0 0 1 6 5z" />
+    </template>
+    <template v-else-if="name === 'users'">
+      <circle cx="9" cy="8" r="2.4" />
+      <path d="M4.8 18c.8-2.2 2.4-3.2 4.2-3.2s3.4 1 4.2 3.2" />
+      <circle cx="16" cy="9" r="2" />
+      <path d="M15.2 14.8c1.6.3 2.8 1.3 3.5 3.2" />
+    </template>
+    <template v-else-if="name === 'pin'">
+      <path d="M12 21s6-5.2 6-10a6 6 0 1 0-12 0c0 4.8 6 10 6 10z" />
+      <circle cx="12" cy="11" r="1.6" />
+    </template>
+    <template v-else-if="name === 'file'">
+      <path d="M7 3.5h7l4.5 4.5V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z" />
+      <path d="M14 3.5V8h4.5" />
+    </template>
+    <template v-else-if="name === 'chat'">
+      <path d="M5 6.5h14v8.5H9.2L5 18.2V6.5z" />
+    </template>
+    <template v-else-if="name === 'clip'">
+      <path d="M8.5 12.5 14 7a3 3 0 0 1 4.2 4.2l-7.2 7.2a4 4 0 0 1-5.6-5.6l6.4-6.4" />
+    </template>
+    <template v-else-if="name === 'key'">
+      <circle cx="8" cy="14" r="3.2" />
+      <path d="M11 14h9l-2 2M17 14v2" />
+    </template>
+    <template v-else-if="name === 'trash'">
+      <path d="M5 7h14M9 7V5h6v2M8 7l.7 12h6.6L16 7" />
+    </template>
+    <template v-else-if="name === 'close'">
+      <path d="M7 7l10 10M17 7 7 17" />
     </template>
     <template v-else>
       <path d="M7 7l10 10M17 7 7 17" />
