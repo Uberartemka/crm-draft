@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useOverlay } from '../composables/overlay'
 import UserAvatar from './UserAvatar.vue'
 import type { Notice } from '../data/mock'
@@ -10,13 +11,69 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ close: []; open: [Notice]; clear: [] }>()
 useOverlay(() => props.open)
+
+const shown = ref(false)
+const on = ref(false)
+const sheetRef = ref<HTMLElement | null>(null)
+const origin = ref({ x: 210, y: -28, reach: 980 })
+let frame = 0
+
+function prefersMotion() {
+  return !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+function measure() {
+  const sheet = sheetRef.value
+  const bell = document.querySelector('button[aria-label="Уведомления"]')
+  if (!sheet || !(bell instanceof HTMLElement)) return
+  const panel = sheet.getBoundingClientRect()
+  const button = bell.getBoundingClientRect()
+  const x = button.left + button.width / 2 - panel.left
+  const y = button.top + button.height / 2 - panel.top
+  const reach = Math.ceil(Math.hypot(Math.max(x, panel.width - x), Math.max(y, panel.height - y)) + 28)
+  origin.value = { x, y, reach }
+}
+
+watch(() => props.open, async (open) => {
+  window.cancelAnimationFrame(frame)
+  if (open) {
+    shown.value = true
+    await nextTick()
+    measure()
+    if (!prefersMotion()) {
+      on.value = true
+      return
+    }
+    frame = requestAnimationFrame(() => {
+      on.value = true
+    })
+    return
+  }
+  on.value = false
+  if (!prefersMotion()) shown.value = false
+}, { immediate: true })
+
+function finished(event: TransitionEvent) {
+  if (event.propertyName !== 'clip-path' || on.value) return
+  shown.value = false
+}
+
+onBeforeUnmount(() => window.cancelAnimationFrame(frame))
 </script>
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="curtain" data-curtain>
+    <div v-if="shown" class="curtain" data-curtain>
       <button type="button" class="hit" aria-label="Закрыть уведомления" @click="emit('close')" />
-      <section class="sheet" role="dialog" aria-label="Уведомления">
+      <section
+        ref="sheetRef"
+        class="sheet"
+        :class="{ on }"
+        role="dialog"
+        aria-label="Уведомления"
+        :style="{ '--ox': `${origin.x}px`, '--oy': `${origin.y}px`, '--reach': `${origin.reach}px` }"
+        @transitionend="finished"
+      >
         <button type="button" class="grab" aria-label="Свернуть" @click="emit('close')"><i></i></button>
         <header>
           <h2>Уведомления</h2>
@@ -71,9 +128,18 @@ useOverlay(() => props.open)
   color: var(--ink);
   border: 1px solid var(--lead-line);
   box-shadow: var(--shadow);
-  animation: slide var(--overlay-duration) var(--overlay-ease);
+  clip-path: circle(0px at var(--ox) var(--oy));
+  transition: clip-path var(--overlay-duration) var(--overlay-ease);
 }
-@keyframes slide { from { transform: translateX(110%); } }
+.sheet.on { clip-path: circle(var(--reach) at var(--ox) var(--oy)); }
+.sheet > * {
+  opacity: 0;
+  transform: translateX(-16px);
+  transition:
+    opacity var(--overlay-duration) var(--overlay-ease),
+    transform var(--overlay-duration) var(--overlay-ease);
+}
+.sheet.on > * { opacity: 1; transform: none; }
 .grab { border: 0; background: transparent; padding: 8px 0 0; }
 .grab i { display: block; width: 36px; height: 4px; margin: 0 auto; border-radius: 99px; background: color-mix(in srgb, var(--muted) 55%, transparent); }
 header { display: flex; align-items: center; gap: 12px; padding: 4px 22px 8px; }
@@ -100,6 +166,6 @@ h2 { font-size: 20px; }
 .time { font-size: 12px; }
 .empty { text-align: center; color: var(--muted); padding: 24px; }
 @media (prefers-reduced-motion: reduce) {
-  .sheet { animation: none; }
+  .sheet, .sheet > * { transition: none; }
 }
 </style>
