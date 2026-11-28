@@ -16,6 +16,9 @@
   --cloud: rgba(255, 255, 255, 0.78);
   --hairline: rgba(70, 100, 130, 0.12);
   --track: rgba(255, 255, 255, 0.75);
+  --lead-bg: #ffffff;
+  --lead-side: #f4f6f8;
+  --lead-line: #e4e8ee;
   color-scheme: light;
 }
 
@@ -36,6 +39,9 @@
   --cloud: rgba(190, 210, 230, 0.16);
   --hairline: rgba(255, 255, 255, 0.1);
   --track: rgba(255, 255, 255, 0.14);
+  --lead-bg: #141c2b;
+  --lead-side: #101826;
+  --lead-line: #2a3548;
   color-scheme: dark;
 }
 

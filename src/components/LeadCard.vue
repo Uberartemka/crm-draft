@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { managerById, managers, stages, type Deal, type StageId } from '../data/mock'
 import { closeLead, crm, moveDeal, removeDeal } from '../data/store'
 import Icon from './Icon.vue'
+import MonthCalendar from './MonthCalendar.vue'
 
 type SectionId = 'main' | 'contacts' | 'requisites' | 'calls' | 'tasks' | 'comments' | 'files' | 'portal'
 
@@ -32,13 +33,13 @@ const official = ref('')
 const owner = ref('Паринов')
 const coowner = ref('Не назначен')
 const extraContacts = ref('')
+const need = ref('')
 const industry = ref('Производство')
 const city = ref('Воронеж')
 const region = ref('Воронежская область')
 const holding = ref('ЭКОНИВА')
 const newHolding = ref(false)
 const holdingDraft = ref('')
-const need = ref('Подшипники DEMO-6204 и ролики мок-NU209 для учебной линии. Объём и срок пока ориентир.')
 const contacts = ref<Array<{ id: string; name: string; role: string; phone: string }>>([])
 const editingContact = ref<string | null>(null)
 const inn = ref('9900000802')
@@ -47,10 +48,6 @@ const counterpartyQuery = ref('')
 const linked1c = ref(false)
 const delivery = ref<'Самовывоз' | 'Доставка'>('Доставка')
 const contractOn = ref(false)
-const callDir = ref<'Исходящий' | 'Входящий'>('Исходящий')
-const callSummary = ref('')
-const callTranscript = ref('')
-const audioName = ref('')
 const calls = ref<Array<{ id: string; when: string; type: string; who: string; about: string; listen: boolean }>>([])
 const tasks = ref<Array<{ id: string; title: string; due: string; who: string }>>([])
 const taskDraft = ref('')
@@ -62,8 +59,9 @@ const portalLink = ref('')
 const portalNote = ref('')
 const commKind = ref<'Встреча' | 'Звонок'>('Звонок')
 const commAt = ref('2026-11-27T21:00')
-const commEdit = ref(false)
 const commOn = ref(true)
+const pickerOpen = ref(false)
+const callFilter = ref<'all' | 'in' | 'out'>('all')
 const transfer = ref<string>('call')
 const saved = ref('')
 const confirmDelete = ref(false)
@@ -78,6 +76,20 @@ const found = computed(() => {
 
 const numberLabel = computed(() => (deal.value?.id === 'L-2401' ? '802' : (deal.value?.id.replace(/\D/g, '') ?? '802')))
 const overdue = computed(() => commOn.value && new Date(commAt.value).getTime() < new Date('2026-11-28T15:00').getTime())
+const commDate = computed(() => commAt.value.slice(0, 10))
+const commLabel = computed(() => {
+  const [date, time] = commAt.value.split('T')
+  if (!date) return 'Дата'
+  const [year, month, day] = date.split('-')
+  return `${day}.${month}.${year}${time ? `, ${time.slice(0, 5)}` : ''}`
+})
+const visibleCalls = computed(() =>
+  calls.value.filter((row) => {
+    if (callFilter.value === 'in') return row.type === 'Входящий'
+    if (callFilter.value === 'out') return row.type === 'Исходящий'
+    return true
+  }),
+)
 const moveOptions = [...stages.map((item) => item.id), 'tender', 'later'] as const
 
 function titleOf(id: string): string {
@@ -93,11 +105,11 @@ function seed(current: Deal) {
   owner.value = current.id === 'L-2401' ? 'Паринов' : managerById(current.managerId).name
   coowner.value = 'Часовских'
   extraContacts.value = 'бухгалтерия, учебный добавочный 214'
+  need.value = `Нужны ${current.product}. Сумма в карточке учебная.`
   industry.value = 'Производство'
   city.value = 'Воронеж'
   region.value = 'Воронежская область'
   holding.value = 'ЭКОНИВА'
-  need.value = `Нужны ${current.product}. Сумма в карточке учебная.`
   contacts.value = [
     { id: 'c1', name: 'Без имени', role: '', phone: '+7 (800) 250-10-36' },
     { id: 'c2', name: 'Андрей Викторович', role: 'Закупщик', phone: current.phone.replace(/(\d{3})(\d{2})(\d{2})$/, '($1) $2-$3').includes('(') ? current.phone : '+7 (900) 111-20-36' },
@@ -108,10 +120,6 @@ function seed(current: Deal) {
   linked1c.value = false
   delivery.value = 'Доставка'
   contractOn.value = current.stage === 'invoice' || current.stage === 'ship'
-  callDir.value = 'Исходящий'
-  callSummary.value = ''
-  callTranscript.value = ''
-  audioName.value = ''
   calls.value = [
     { id: 'j1', when: '24.11.2026 11:20', type: 'Исходящий', who: 'Денис Паринов', about: 'Первый выход на снабжение, запросили спецификацию.', listen: false },
     { id: 'j2', when: '25.11.2026 16:05', type: 'Входящий', who: 'Денис Паринов', about: 'Уточнили количество DEMO-6204.', listen: false },
@@ -133,8 +141,9 @@ function seed(current: Deal) {
   portalNote.value = ''
   commKind.value = 'Звонок'
   commAt.value = '2026-11-27T21:00'
-  commEdit.value = false
   commOn.value = true
+  pickerOpen.value = false
+  callFilter.value = 'all'
   transfer.value = current.park ?? current.stage
   saved.value = ''
   confirmDelete.value = false
@@ -148,7 +157,24 @@ watch(deal, (value) => {
 }, { immediate: true })
 
 function onKey(event: KeyboardEvent) {
-  if (event.key === 'Escape' && deal.value) closeLead()
+  if (event.key !== 'Escape' || !deal.value) return
+  if (pickerOpen.value) {
+    pickerOpen.value = false
+    return
+  }
+  closeLead()
+}
+
+function setCommDate(iso: string) {
+  const time = commAt.value.split('T')[1]?.slice(0, 5) || '21:00'
+  commAt.value = `${iso}T${time}`
+  pickerOpen.value = false
+}
+
+function shortWhen(when: string): string {
+  const [date, time] = when.split(' ')
+  const [day, month] = (date ?? '').split('.')
+  return `${day}.${month} ${time ?? ''}`.trim()
 }
 onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
@@ -164,21 +190,6 @@ function addHolding() {
 
 function addContact() {
   contacts.value.push({ id: `c-${Date.now()}`, name: 'Новый контакт', role: 'Снабжение', phone: '+7 (900) 000-00-00' })
-}
-
-function recordCall() {
-  if (!callSummary.value.trim()) return
-  calls.value.unshift({
-    id: `j-${Date.now()}`,
-    when: '28.11.2026 16:10',
-    type: callDir.value,
-    who: 'Денис Паринов',
-    about: callSummary.value.trim(),
-    listen: Boolean(audioName.value),
-  })
-  callSummary.value = ''
-  callTranscript.value = ''
-  audioName.value = ''
 }
 
 function addTask(title?: string) {
@@ -228,11 +239,6 @@ function save() {
   }, 2200)
 }
 
-function goCalendar() {
-  closeLead()
-  void router.push('/calendar')
-}
-
 function goAnalysis() {
   closeLead()
   void router.push('/analysis')
@@ -259,7 +265,7 @@ const ships = computed(() => {
       @click="closeLead"
     >
       <motion.section
-        class="sheet glass"
+        class="sheet"
         role="dialog"
         aria-modal="true"
         :aria-labelledby="`lead-title-${deal.id}`"
@@ -268,26 +274,16 @@ const ships = computed(() => {
         :animate="{ opacity: 1, scale: 1, y: 0 }"
         :exit="{ opacity: 0, scale: 0.98, y: 12 }"
         :transition="{ type: 'spring', stiffness: 340, damping: 32 }"
-        @click.stop
+        @click.stop="pickerOpen = false"
       >
         <header class="head">
           <div class="titles">
-            <label>
-              Рабочее название
-              <input v-model="working" class="title" :id="`lead-title-${deal.id}`" />
-            </label>
-            <label>
-              Официальное название — из DaData
-              <input v-model="official" class="official" />
-            </label>
+            <input v-model="working" class="title" :id="`lead-title-${deal.id}`" aria-label="Название лида" />
             <p class="note">Лид №{{ numberLabel }} · создан 16.11.2026</p>
           </div>
-          <label class="owner">
-            Ответственный
-            <select v-model="owner" class="field">
-              <option v-for="person in people.slice(1)" :key="person">{{ person }}</option>
-            </select>
-          </label>
+          <select v-model="owner" class="field owner-select" aria-label="Ответственный">
+            <option v-for="person in people.slice(1)" :key="person">{{ person }}</option>
+          </select>
           <div class="head-actions">
             <button type="button" class="btn-ghost" @click="section = 'calls'"><Icon name="phone" /> Позвонить</button>
             <button type="button" class="btn-ghost" @click="showShips = !showShips">Реализации</button>
@@ -305,15 +301,24 @@ const ships = computed(() => {
           <li v-for="row in ships" :key="row.id">{{ row.id }} · учебная отгрузка</li>
         </ul>
 
-        <div class="strip" :class="{ off: !commOn }">
+        <div class="strip" :class="{ off: !commOn }" @click.stop>
           <strong>След. коммуникация</strong>
           <div v-if="commOn" class="seg">
             <button type="button" :class="{ on: commKind === 'Встреча' }" @click="commKind = 'Встреча'">Встреча</button>
             <button type="button" :class="{ on: commKind === 'Звонок' }" @click="commKind = 'Звонок'">Звонок</button>
           </div>
-          <input v-if="commOn" v-model="commAt" class="field when" type="datetime-local" :disabled="!commEdit" />
-          <button v-if="commOn" type="button" class="btn-ghost" @click="commEdit = !commEdit">Изменить</button>
-          <button v-if="commOn" type="button" class="btn-ghost" @click="goCalendar">📅 в календаре</button>
+          <div v-if="commOn" class="when-wrap">
+            <button
+              type="button"
+              class="when-btn"
+              :aria-expanded="pickerOpen"
+              aria-haspopup="dialog"
+              @click="pickerOpen = !pickerOpen"
+            >{{ commLabel }}</button>
+            <div v-if="pickerOpen" class="picker" role="dialog" aria-label="Календарь" @click.stop>
+              <MonthCalendar :model-value="commDate" @update:model-value="setCommDate" />
+            </div>
+          </div>
           <span v-if="overdue" class="late">просрочено на 18 ч</span>
           <button v-if="commOn" type="button" class="btn-ghost" @click="commOn = false">снять</button>
           <button v-else type="button" class="btn-ghost" @click="commOn = true">Назначить</button>
@@ -349,7 +354,6 @@ const ships = computed(() => {
               >
                 <template v-if="section === 'main'">
                   <h2>Основное</h2>
-                  <p class="hint">Кто ведёт лид и откуда потребность.</p>
                   <div class="grid">
                     <label>Ответственный<select v-model="owner" class="field"><option v-for="person in people.slice(1)" :key="person">{{ person }}</option></select></label>
                     <label>Соисполнитель<select v-model="coowner" class="field"><option v-for="person in people" :key="person">{{ person }}</option></select></label>
@@ -364,7 +368,7 @@ const ships = computed(() => {
                   </div>
                   <button type="button" class="btn-ghost add" @click="newHolding = !newHolding">Добавить новый холдинг</button>
                   <div v-if="newHolding" class="inline">
-                    <input v-model="holdingDraft" class="field" placeholder="Название холдинга" />
+                    <input v-model="holdingDraft" class="field" aria-label="Холдинг" />
                     <button type="button" class="btn-primary" @click="addHolding">Добавить</button>
                   </div>
                   <label class="stack">Потребность<textarea v-model="need" rows="4"></textarea></label>
@@ -372,18 +376,17 @@ const ships = computed(() => {
 
                 <template v-else-if="section === 'contacts'">
                   <h2>Контакты</h2>
-                  <p class="hint">Телефоны в моноширинном виде, как в боевой карточке.</p>
-                  <ul class="rows">
-                    <li v-for="contact in contacts" :key="contact.id">
-                      <template v-if="editingContact === contact.id">
-                        <input v-model="contact.name" class="field" />
-                        <input v-model="contact.role" class="field" placeholder="Роль" />
-                        <input v-model="contact.phone" class="field mono" />
-                      </template>
-                      <template v-else>
-                        <b>{{ contact.name }}<span v-if="contact.role"> · {{ contact.role }}</span></b>
-                        <span class="mono">{{ contact.phone }}</span>
-                      </template>
+                  <ul class="phone-list">
+                    <li v-for="contact in contacts" :key="contact.id" class="phone-row">
+                      <span class="who">
+                        <template v-if="editingContact === contact.id">
+                          <input v-model="contact.name" class="plain" aria-label="Имя" />
+                          <input v-model="contact.role" class="plain" aria-label="Роль" />
+                        </template>
+                        <template v-else>{{ contact.name }}<span v-if="contact.role"> · {{ contact.role }}</span></template>
+                      </span>
+                      <input v-if="editingContact === contact.id" v-model="contact.phone" class="plain phone" aria-label="Телефон" />
+                      <span v-else class="phone">{{ contact.phone }}</span>
                       <span class="row-actions">
                         <button type="button" @click="editingContact = editingContact === contact.id ? null : contact.id">Изм.</button>
                         <button type="button" @click="section = 'calls'">Звонок</button>
@@ -396,9 +399,8 @@ const ships = computed(() => {
 
                 <template v-else-if="section === 'requisites'">
                   <h2>Реквизиты и 1С</h2>
-                  <p class="hint">Поиск контрагента как в DaData, связь с управлением торговлей.</p>
                   <label class="stack">Контрагент
-                    <input v-model="counterpartyQuery" class="field" placeholder="ИНН или название" />
+                    <input v-model="counterpartyQuery" class="field" aria-label="Контрагент" />
                   </label>
                   <ul v-if="found.length" class="suggest">
                     <li v-for="item in found" :key="item"><button type="button" @click="official = item; counterpartyQuery = item">{{ item }}</button></li>
@@ -408,10 +410,7 @@ const ships = computed(() => {
                     <label>КПП<input v-model="kpp" class="field mono" /></label>
                   </div>
                   <div class="split-line">
-                    <div>
-                      <b>1С: Управление торговлей</b>
-                      <p class="hint">{{ linked1c ? 'Карточка связана с учебной базой.' : 'Контрагент ещё не связан.' }}</p>
-                    </div>
+                    <b>1С: Управление торговлей</b>
                     <button type="button" class="btn-primary" @click="linked1c = true">🔗 Связать с 1С</button>
                   </div>
                   <p class="field-label">Доставка</p>
@@ -420,10 +419,7 @@ const ships = computed(() => {
                     <button type="button" :class="{ on: delivery === 'Доставка' }" @click="delivery = 'Доставка'">Доставка</button>
                   </div>
                   <div class="split-line">
-                    <div>
-                      <b>Договор</b>
-                      <p class="hint">Включить, если уже заводим договорную задачу.</p>
-                    </div>
+                    <b>Договор</b>
                     <button type="button" class="switch" :class="{ on: contractOn }" role="switch" :aria-checked="contractOn" @click="contractOn = !contractOn"><span></span></button>
                   </div>
                   <button type="button" class="btn-ghost add" @click="addTask('Задача на договор')">＋ Задача на договор</button>
@@ -431,45 +427,37 @@ const ships = computed(() => {
 
                 <template v-else-if="section === 'calls'">
                   <h2>Звонки</h2>
-                  <p class="hint">Новая запись и журнал. Разбор открывается в разделе «Анализ».</p>
-                  <div class="composer">
-                    <div class="seg">
-                      <button type="button" :class="{ on: callDir === 'Исходящий' }" @click="callDir = 'Исходящий'">Исходящий</button>
-                      <button type="button" :class="{ on: callDir === 'Входящий' }" @click="callDir = 'Входящий'">Входящий</button>
-                    </div>
-                    <label class="file-btn">Аудио<input type="file" accept="audio/*" @change="(event) => { const file = (event.target as HTMLInputElement).files?.[0]; audioName = file?.name ?? '' }" /></label>
-                    <p v-if="audioName" class="note">{{ audioName }}</p>
-                    <input v-model="callSummary" class="field" placeholder="Суть одним предложением" />
-                    <textarea v-model="callTranscript" rows="3" placeholder="Расшифровка"></textarea>
-                    <button type="button" class="btn-primary" :disabled="!callSummary.trim()" @click="recordCall">Записать</button>
+                  <div class="seg call-filter" role="group" aria-label="Фильтр звонков">
+                    <button type="button" :class="{ on: callFilter === 'all' }" @click="callFilter = 'all'">Все</button>
+                    <button type="button" :class="{ on: callFilter === 'in' }" aria-label="Входящие" title="Входящие" @click="callFilter = 'in'">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3v5h5" /><path d="m21 3-5 5" /><path d="M22 16.9v2a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.1-8.7A2 2 0 0 1 4.1 2h2a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L7.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z" /></svg>
+                    </button>
+                    <button type="button" :class="{ on: callFilter === 'out' }" aria-label="Исходящие" title="Исходящие" @click="callFilter = 'out'">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 8V3h-5" /><path d="m16 8 6-6" /><path d="M22 16.9v2a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.1-8.7A2 2 0 0 1 4.1 2h2a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L7.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z" /></svg>
+                    </button>
                   </div>
-                  <table>
-                    <thead><tr><th>Когда</th><th>Тип</th><th>Кто</th><th>О чём</th></tr></thead>
-                    <tbody>
-                      <tr v-for="row in calls" :key="row.id">
-                        <td>{{ row.when }}</td>
-                        <td>{{ row.type }}</td>
-                        <td>{{ row.who }}</td>
-                        <td>
-                          <span>{{ row.about }}</span>
-                          <span v-if="row.listen" class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-                          <button v-if="row.listen" type="button" class="link">слушать</button>
-                          <button type="button" class="ai" @click="goAnalysis">Разбор ИИ</button>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
+                  <ul class="call-list">
+                    <li v-for="row in visibleCalls" :key="row.id" class="call-row">
+                      <span class="call-when">{{ shortWhen(row.when) }}</span>
+                      <span class="call-who" :title="row.who">{{ row.who }}</span>
+                      <span
+                        class="call-dir"
+                        :class="row.type === 'Входящий' ? 'in' : row.type === 'Пропущенный' ? 'miss' : 'out'"
+                        :title="row.type"
+                        :aria-label="row.type"
+                      >
+                        <svg v-if="row.type === 'Входящий' || row.type === 'Пропущенный'" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3v5h5" /><path d="m21 3-5 5" /><path d="M22 16.9v2a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.1-8.7A2 2 0 0 1 4.1 2h2a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L7.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z" /></svg>
+                        <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M22 8V3h-5" /><path d="m16 8 6-6" /><path d="M22 16.9v2a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.1-8.7A2 2 0 0 1 4.1 2h2a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L7.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z" /></svg>
+                      </span>
+                      <button type="button" class="call-about" :title="row.about" @click="goAnalysis">{{ row.about }}</button>
+                    </li>
+                  </ul>
                 </template>
 
                 <template v-else-if="section === 'tasks'">
-                  <div class="split-line">
-                    <div>
-                      <h2>Задачи по лиду</h2>
-                      <p class="hint">Короткий список только по этой карточке.</p>
-                    </div>
-                  </div>
+                  <h2>Задачи по лиду</h2>
                   <div class="inline">
-                    <input v-model="taskDraft" class="field" placeholder="Поставить задачу" @keydown.enter.prevent="addTask()" />
+                    <input v-model="taskDraft" class="field" aria-label="Задача" @keydown.enter.prevent="addTask()" />
                     <button type="button" class="btn-primary" @click="addTask()">Поставить задачу</button>
                   </div>
                   <p v-if="tasks.length === 0" class="empty-box">По этому лиду задач пока нет.</p>
@@ -482,30 +470,17 @@ const ships = computed(() => {
                 </template>
 
                 <template v-else-if="section === 'comments'">
-                  <h2>Комментарии ({{ comments.length }})</h2>
-                  <p class="hint">Лента по карточке, как внутренняя переписка.</p>
-                  <ol class="thread">
-                    <li v-for="item in comments" :key="item.id">
-                      <span class="ava">{{ item.initials }}</span>
-                      <div>
-                        <b>{{ item.author }}</b>
-                        <span class="note">{{ item.at }}</span>
-                        <p>{{ item.text }}</p>
-                      </div>
-                    </li>
-                  </ol>
+                  <h2>Комментарии</h2>
                   <form class="inline" @submit.prevent="sendComment">
-                    <input v-model="commentDraft" class="field" placeholder="Комментарий" />
+                    <input v-model="commentDraft" class="field" aria-label="Комментарий" />
                     <button class="btn-primary" type="submit" :disabled="!commentDraft.trim()">Отправить</button>
                   </form>
                 </template>
 
                 <template v-else-if="section === 'files'">
                   <h2>Вложения ({{ files.length }})</h2>
-                  <p class="hint">Файлы остаются только в этом сеансе.</p>
                   <label class="drop" :class="{ over: dragFile }" @dragover.prevent="dragFile = true" @dragleave="dragFile = false" @drop.prevent="onDropFile">
-                    Перетащите файл или нажмите, чтобы выбрать
-                    <input type="file" multiple @change="onFile" />
+                    <input type="file" multiple aria-label="Файл" @change="onFile" />
                   </label>
                   <ul class="rows">
                     <li v-for="file in files" :key="file"><b>{{ file }}</b></li>
@@ -514,14 +489,13 @@ const ships = computed(() => {
 
                 <template v-else>
                   <h2>Личный кабинет клиента</h2>
-                  <p class="hint">Одноразовая ссылка для входа. После первого открытия она сгорает.</p>
                   <button type="button" class="btn-primary" @click="makePortalLink">Ссылка для входа</button>
-                  <p v-if="portalLink" class="mono link-box">{{ portalLink }}</p>
+                  <p v-if="portalLink" class="link-box">{{ portalLink }}</p>
                   <div class="links">
                     <button type="button" class="btn-ghost" @click="portalNote = 'КСБРГ'">КСБРГ</button>
                     <button type="button" class="btn-ghost" @click="portalNote = 'HHB'">HHB</button>
                   </div>
-                  <p v-if="portalNote" class="note">Демо-ссылка «{{ portalNote }}», внешний кабинет не подключён.</p>
+                  <p v-if="portalNote">{{ portalNote }}</p>
                   <p class="empty-box">Заявки из кабинета: Пока нет</p>
                 </template>
               </motion.div>
@@ -569,6 +543,12 @@ const ships = computed(() => {
   flex-direction: column;
   overflow: hidden;
   border-radius: 28px;
+  background: var(--lead-bg);
+  color: var(--ink);
+  border: 1px solid var(--lead-line);
+  box-shadow: var(--shadow);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 .head, .strip, footer {
   display: flex;
@@ -576,7 +556,8 @@ const ships = computed(() => {
   align-items: center;
   padding: 14px 16px;
 }
-.head { align-items: flex-start; border-bottom: 1px solid var(--hairline); }
+.head, footer { background: var(--lead-bg); }
+.head { align-items: flex-start; border-bottom: 1px solid var(--lead-line); }
 .titles { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .titles label, .owner, .stack { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .title, .official {
@@ -601,11 +582,87 @@ const ships = computed(() => {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: color-mix(in srgb, var(--field) 80%, transparent);
-  border-bottom: 1px solid var(--hairline);
+  background: var(--lead-bg);
+  border-bottom: 1px solid var(--lead-line);
   flex-wrap: wrap;
 }
-.when { width: 210px; }
+.when-wrap { position: relative; }
+.when-btn {
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  padding: 6px 8px;
+  cursor: pointer;
+  font: inherit;
+  white-space: nowrap;
+}
+.when-btn:hover,
+.when-btn:focus-visible { background: var(--lead-side); }
+.picker {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 320px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--lead-bg);
+  border: 1px solid var(--lead-line);
+  box-shadow: var(--shadow);
+}
+.phone-list { list-style: none; margin: 0; padding: 0; }
+.phone-row {
+  display: grid;
+  grid-template-columns: 220px 180px auto;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
+}
+.phone, .plain {
+  font-family: inherit;
+  font-variant-numeric: normal;
+  font-feature-settings: normal;
+}
+.plain { border: 0; background: transparent; padding: 0; width: 100%; font: inherit; color: inherit; }
+.call-filter { margin: 0 0 12px; }
+.call-filter svg, .call-dir svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.call-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.call-row {
+  display: grid;
+  grid-template-columns: 88px minmax(72px, 150px) 20px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  white-space: nowrap;
+  min-width: 0;
+}
+.call-when, .call-who, .call-about { white-space: nowrap; }
+.call-who, .call-about {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.call-about {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.call-dir { display: grid; place-items: center; }
+.call-dir.in { color: #0c8f78; }
+.call-dir.out { color: var(--accent); }
+.call-dir.miss { color: #ff4829; }
+.owner-select { width: 180px; }
 .late {
   background: #ff4829;
   color: white;
@@ -616,9 +673,10 @@ const ships = computed(() => {
 }
 .body { flex: 1; min-height: 0; display: grid; grid-template-columns: 232px 1fr; }
 .side {
-  border-right: 1px solid var(--hairline);
+  border-right: 1px solid var(--lead-line);
   padding: 12px;
   overflow: auto;
+  background: var(--lead-side);
 }
 .side-label { margin: 4px 8px 8px; font-size: 12px; color: var(--muted); }
 .side nav { display: flex; flex-direction: column; gap: 2px; }
@@ -641,7 +699,7 @@ const ships = computed(() => {
   font-size: 12px;
   color: var(--muted);
 }
-.pane { overflow: auto; padding: 18px 20px 28px; }
+.pane { overflow: auto; padding: 18px 20px 28px; background: var(--lead-bg); }
 h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.03em; }
 .hint { color: var(--muted); margin: 4px 0 14px; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -689,7 +747,7 @@ td { padding: 10px 8px 10px 0; border-top: 1px solid var(--hairline); vertical-a
 .drop.over { outline: 2px solid var(--accent); }
 .drop input { position: absolute; inset: 0; opacity: 0; }
 .link-box { margin-top: 10px; padding: 10px; border-radius: 12px; background: var(--field); }
-footer { border-top: 1px solid var(--hairline); justify-content: space-between; }
+footer { border-top: 1px solid var(--lead-line); justify-content: space-between; }
 .chip-btn {
   border: 1px solid var(--line);
   background: var(--field);
