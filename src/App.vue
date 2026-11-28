@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CloudBackground from './components/CloudBackground.vue'
 import Icon from './components/Icon.vue'
+import DocumentOverlay from './components/DocumentOverlay.vue'
 import LeadCard from './components/LeadCard.vue'
 import TaskOverlay from './components/TaskOverlay.vue'
 import SalesStats from './components/SalesStats.vue'
@@ -292,6 +293,7 @@ async function openNote(notice: Notice) {
         </main>
         <LeadCard />
         <TaskOverlay />
+        <DocumentOverlay />
         <SalesStats />
       </LayoutGroup>
 

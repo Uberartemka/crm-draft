@@ -1,8 +1,8 @@
 export const managers = [
-  { id: 'kol', name: 'Соколов', full: 'Андрей Соколов', role: 'Старший менеджер', initials: 'АС' },
-  { id: 'dun', name: 'Лебедев', full: 'Дмитрий Лебедев', role: 'Менеджер', initials: 'ДЛ' },
-  { id: 'par', name: 'Никитин', full: 'Сергей Никитин', role: 'Менеджер', initials: 'СН' },
-  { id: 'cha', name: 'Морозова', full: 'Ольга Морозова', role: 'Менеджер', initials: 'ОМ' },
+  { id: 'kol', name: 'Соколов', full: 'Андрей Соколов', role: 'Старший менеджер', initials: 'АС', birthday: '' },
+  { id: 'dun', name: 'Лебедев', full: 'Дмитрий Лебедев', role: 'Менеджер', initials: 'ДЛ', birthday: '' },
+  { id: 'par', name: 'Никитин', full: 'Сергей Никитин', role: 'Менеджер', initials: 'СН', birthday: '' },
+  { id: 'cha', name: 'Морозова', full: 'Ольга Морозова', role: 'Менеджер', initials: 'ОМ', birthday: '12-01' },
 ] as const
 
 export type ManagerId = (typeof managers)[number]['id']
@@ -18,6 +18,13 @@ export function managerById(id: ManagerId) {
   const manager = managers.find((item) => item.id === id)
   if (!manager) throw new Error(`Нет менеджера ${id}`)
   return manager
+}
+
+export function birthdayOn(date: string): { name: string } | undefined {
+  const key = date.slice(5)
+  const person = managers.find((item) => item.birthday === key)
+  if (!person) return undefined
+  return { name: person.full }
 }
 
 export const profile = {

@@ -99,6 +99,16 @@ export function setSetting(key: keyof Settings, value: boolean): void {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(crm.settings))
 }
 
+export function pushNotice(notice: Pick<Notice, 'kind' | 'title' | 'text' | 'to'>): void {
+  crm.notices.unshift({
+    id: `n-${Date.now()}`,
+    time: 'только что',
+    group: 'today',
+    read: false,
+    ...notice,
+  })
+}
+
 export function markRead(id: string): void {
   const notice = crm.notices.find((item) => item.id === id)
   if (notice) notice.read = true

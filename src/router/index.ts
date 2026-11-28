@@ -4,6 +4,7 @@ import { fetchMe, hasDemoSession, isSignedIn, session } from '../port/session'
 import AccountView from '../views/AccountView.vue'
 import AnalysisView from '../views/AnalysisView.vue'
 import CalendarView from '../views/CalendarView.vue'
+import DocumentView from '../views/DocumentView.vue'
 import HomeView from '../views/HomeView.vue'
 import LoginView from '../views/LoginView.vue'
 import ProposalsView from '../views/ProposalsView.vue'
@@ -22,6 +23,7 @@ export const router = createRouter({
     { path: '/leads', component: TasksView, meta: { title: 'Лиды' } },
     { path: '/tasks', component: TaskBoardView, meta: { title: 'Задачи' } },
     { path: '/proposals', component: ProposalsView, meta: { title: 'КП и счета' } },
+    { path: '/documents/:id', component: DocumentView, meta: { title: 'Документ' } },
     { path: '/realization', component: RealizationView, meta: { title: 'Реализация' } },
     { path: '/calendar', component: CalendarView, meta: { title: 'Календарь' } },
     { path: '/analysis', component: AnalysisView, meta: { title: 'Анализ' } },

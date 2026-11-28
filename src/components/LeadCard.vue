@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { formatDay, leadNumber } from '../data/format'
 import { managerById, managerTone, managers, stages, type Deal, type ManagerId, type StageId } from '../data/mock'
+import { openLinkedDocument } from '../data/documents'
 import { proposalsForLead } from '../data/proposals'
 import { closeLead, crm, moveDeal, openTask, removeDeal, toggleTaskUrgent } from '../data/store'
 import { proposalsApi, type LeadProposalRow } from '../port/proposals'
@@ -675,12 +676,14 @@ const ships = computed(() => {
                     <li v-for="doc in leadDocs" :key="doc.id">
                       <b>{{ docTitle(doc) }}</b>
                       <span class="note">{{ doc.status === 'sent' ? 'Отправлено' : doc.status === 'draft' ? 'Черновик' : doc.status }} · {{ Math.round(doc.total_amount).toLocaleString('ru-RU') }} ₽</span>
-                      <button type="button" class="btn-ghost" @click="openProposal({ draft: String(doc.id) })">Открыть</button>
+                      <button v-if="doc.doc_type !== 'invoice'" type="button" class="btn-ghost" @click="openLinkedDocument(doc.id, 'kp', `lead-doc-${doc.id}-kp`)">Открыть КП</button>
+                      <button v-if="doc.doc_type !== 'kp'" type="button" class="btn-ghost" @click="openLinkedDocument(doc.id, 'invoice', `lead-doc-${doc.id}-invoice`)">Открыть счёт</button>
                     </li>
                     <li v-for="doc in liveDocs" :key="`live-${doc.id}`">
                       <b>{{ docTitle(doc) }}</b>
                       <span class="note">{{ doc.status }} · {{ Math.round(doc.total_amount).toLocaleString('ru-RU') }} ₽</span>
-                      <button type="button" class="btn-ghost" @click="openProposal({ draft: String(doc.id) })">Открыть</button>
+                      <button v-if="doc.doc_type !== 'invoice'" type="button" class="btn-ghost" @click="openLinkedDocument(doc.id, 'kp', `lead-doc-${doc.id}-kp`)">Открыть КП</button>
+                      <button v-if="doc.doc_type !== 'kp'" type="button" class="btn-ghost" @click="openLinkedDocument(doc.id, 'invoice', `lead-doc-${doc.id}-invoice`)">Открыть счёт</button>
                     </li>
                   </ul>
                   <div class="inline">

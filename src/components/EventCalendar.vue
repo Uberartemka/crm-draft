@@ -3,6 +3,8 @@ import { motion } from 'motion-v'
 import { computed, onMounted, ref } from 'vue'
 import EventCard from './EventCard.vue'
 import { holidayOn } from '../data/holidays'
+import { themeForDate } from '../data/holidayThemes'
+import { birthdayOn } from '../data/mock'
 import { leadLayout } from '../leadLayout'
 import { crm, openTask } from '../data/store'
 import { agendaItems, updateAgenda } from '../data/agenda'
@@ -184,7 +186,10 @@ onMounted(() => { void ensureLiveAgenda() })
           @drop.stop="dropOn(cell.date)"
         >
           <b>{{ cell.day }}</b>
-          <small v-if="holidayOn(cell.date)" class="holiday">{{ holidayOn(cell.date)?.name }}</small>
+          <small v-if="holidayOn(cell.date)" class="holiday">
+            <span v-if="themeForDate(cell.date)">{{ themeForDate(cell.date)?.icon }} </span>{{ holidayOn(cell.date)?.name }}
+          </small>
+          <span v-if="birthdayOn(cell.date)" class="chip amber bday">🎂 День рождения: {{ birthdayOn(cell.date)?.name }}</span>
           <motion.button
             v-for="item in visible(agendaOn(cell.date))"
             :key="item.id"
@@ -217,6 +222,7 @@ onMounted(() => { void ensureLiveAgenda() })
           @dragover.prevent
           @drop.stop="dropOn(day)"
         >
+          <span v-if="birthdayOn(day)" class="chip amber bday">🎂 День рождения: {{ birthdayOn(day)?.name }}</span>
           <motion.button
             v-for="item in agendaOn(day).filter((row) => row.time === '00:00')"
             :key="item.id"
@@ -363,6 +369,7 @@ onMounted(() => { void ensureLiveAgenda() })
 .chip.green { background: #d4f4ee; color: #0c6b5e; }
 .more { border: 0; background: transparent; color: var(--muted); text-align: left; font-size: 12px; padding: 0; }
 .holiday { color: #8a3a4e; font-size: 10px; line-height: 1.2; font-weight: 650; }
+.bday { cursor: default; white-space: normal; }
 .hours { display: grid; min-width: 760px; }
 .col-h, .tick, .all, .corner { color: var(--muted); font-size: 12px; padding: 6px; }
 .col-h.today { color: var(--ink); font-weight: 750; }

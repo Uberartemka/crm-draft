@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { motion } from 'motion-v'
+import { documentDesk, showDocument } from '../data/documents'
 import { crm } from '../data/store'
 import {
   catalog,
@@ -337,8 +338,17 @@ function openClient(kind: ClientDocKind) {
     window.open(proposalClientUrl(currentId.value, kind, current.value.public_token), '_blank', 'noopener')
     return
   }
-  const sheet = document.getElementById('doc-sheet')
-  if (sheet) sheet.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  showDocument(current.value, kind, `client-${kind}`, true)
+}
+
+async function openHistory(id: number, kind: ClientDocKind) {
+  if (!mock) {
+    const { data } = await proposalsApi.get(id)
+    window.open(proposalClientUrl(id, kind, data.public_token), '_blank', 'noopener')
+    return
+  }
+  const proposal = mockGet(id)
+  if (proposal) showDocument(proposal, kind, `hist-${id}-${kind}`, true)
 }
 
 async function copyClient(kind: ClientDocKind) {
@@ -349,37 +359,6 @@ async function copyClient(kind: ClientDocKind) {
     notice.value = kind === 'invoice' ? 'Ссылка на счёт скопирована' : 'Ссылка на КП скопирована'
   } catch {
     error.value = 'Не удалось скопировать ссылку'
-  }
-}
-
-async function downloadPdf() {
-  if (!currentId.value) return
-  if (mock) {
-    window.print()
-    return
-  }
-  busy.value = true
-  try {
-    const kind = docType.value === 'kp' ? 'kp' : 'invoice'
-    await proposalsApi.generatePdf(currentId.value, kind)
-    const started = Date.now()
-    while (Date.now() - started < 15000) {
-      const { data } = await proposalsApi.getPdfStatus(currentId.value)
-      if (data.status === 'ready' && data.download_url) {
-        window.open(data.download_url, '_blank')
-        return
-      }
-      if (data.status === 'failed') {
-        error.value = data.error || 'Ошибка генерации PDF'
-        return
-      }
-      await new Promise((resolve) => window.setTimeout(resolve, 2000))
-    }
-    error.value = 'PDF не успел подготовиться'
-  } catch {
-    error.value = 'Ошибка генерации PDF'
-  } finally {
-    busy.value = false
   }
 }
 
@@ -506,11 +485,10 @@ watch(
         </label>
       </div>
       <div class="row">
-        <button type="button" class="btn-ghost" :disabled="!currentId" @click="openClient('invoice')">Открыть счёт</button>
+        <motion.button type="button" class="btn-ghost" :disabled="!currentId" :layout-id="documentDesk.open && documentDesk.layoutId === 'client-invoice' ? undefined : 'client-invoice'" @click="openClient('invoice')">Открыть счёт</motion.button>
         <button type="button" class="btn-ghost" :disabled="!currentId" @click="copyClient('invoice')">Ссылка счёта</button>
-        <button type="button" class="btn-ghost" :disabled="!currentId" @click="openClient('kp')">Открыть КП</button>
+        <motion.button type="button" class="btn-ghost" :disabled="!currentId" :layout-id="documentDesk.open && documentDesk.layoutId === 'client-kp' ? undefined : 'client-kp'" @click="openClient('kp')">Открыть КП</motion.button>
         <button type="button" class="btn-ghost" :disabled="!currentId" @click="copyClient('kp')">Ссылка КП</button>
-        <button type="button" class="btn-ghost" :disabled="!currentId || busy" @click="downloadPdf">{{ busy ? 'Генерация…' : 'Скачать PDF' }}</button>
         <button v-if="docType !== 'kp'" type="button" class="btn-primary" :disabled="!currentId || current?.posted" @click="postInvoice">{{ current?.posted ? 'Проведён' : 'Провести' }}</button>
         <button v-if="current?.email_sent && current?.lead_id && current?.status !== 'shipped'" type="button" class="btn-ghost" @click="shipDocument">Отгрузить</button>
       </div>
@@ -574,35 +552,6 @@ watch(
       </section>
     </div>
 
-    <section id="doc-sheet" class="sheet">
-      <header>
-        <div>
-          <strong>Компонент Сервис</strong>
-          <p>{{ docType === 'kp' ? 'Коммерческое предложение' : 'Счёт на оплату' }}</p>
-        </div>
-        <div>
-          <b>{{ current ? docNumber(current) : '—' }}</b>
-          <p>28.11.2026</p>
-        </div>
-      </header>
-      <p>Клиент: {{ anonymous ? 'Клиент' : (useManual ? manual.name : (deals.find((deal) => deal.id === leadId)?.company || current?.client_name || '—')) }}</p>
-      <table>
-        <thead><tr><th>Позиция</th><th>Кол</th><th>Цена</th><th>Сумма</th></tr></thead>
-        <tbody>
-          <tr v-for="(item, index) in items" :key="item.id">
-            <td>{{ lineTitle(item) }}</td>
-            <td>{{ item.qty }}</td>
-            <td>{{ money(priced.lines[index]?.clientUnit || 0) }}</td>
-            <td>{{ money(priced.lines[index]?.clientSum || 0) }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <p class="grand-line">Итого: {{ money(priced.clientTotal) }} ₽</p>
-      <p v-if="showVat">В том числе НДС {{ VAT_PERCENT }}%: {{ money(vat) }} ₽</p>
-      <p v-else>Счёт без отдельной строки НДС. Сумма к оплате уже включает налог, если он есть в цене.</p>
-      <button type="button" class="btn-ghost" @click="downloadPdf">Печать</button>
-    </section>
-
     <section class="glass panel">
       <h2>История КП</h2>
       <table>
@@ -616,7 +565,11 @@ watch(
             <td>{{ (proposal.created_at || '').slice(0, 10) }}</td>
             <td class="num">{{ Math.round(proposal.total_amount).toLocaleString('ru-RU') }} ₽</td>
             <td>{{ statusText(proposal.status) }}<template v-if="proposal.posted"> · проведён</template></td>
-            <td><button type="button" class="btn-ghost tiny" @click="openDraft(proposal.id)">Открыть</button></td>
+            <td class="acts">
+              <button type="button" class="btn-ghost tiny" @click="openDraft(proposal.id)">В бланк</button>
+              <button v-if="proposal.doc_type !== 'invoice'" type="button" class="btn-ghost tiny" @click="openHistory(proposal.id, 'kp')">Открыть КП</button>
+              <button v-if="proposal.doc_type !== 'kp'" type="button" class="btn-ghost tiny" @click="openHistory(proposal.id, 'invoice')">Открыть счёт</button>
+            </td>
           </tr>
         </tbody>
       </table>
@@ -682,18 +635,7 @@ td small { display: block; color: var(--muted); }
 .totals { margin: 0; }
 .totals div, .grand-line { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
 .grand, .grand-line { font-weight: 800; }
-.sheet {
-  background: var(--lead-bg);
-  color: var(--ink);
-  border: 1px solid var(--lead-line);
-  border-radius: 20px;
-  box-shadow: var(--shadow);
-  padding: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.sheet header { display: flex; justify-content: space-between; gap: 12px; }
+.acts { display: flex; gap: 6px; flex-wrap: wrap; }
 .modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: color-mix(in srgb, var(--bg-1) 28%, transparent); padding: 16px; }
 .dialog {
   width: min(420px, 100%);

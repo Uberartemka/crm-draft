@@ -4,6 +4,8 @@ import { computed, onMounted, ref } from 'vue'
 import SeasonParticles from './SeasonParticles.vue'
 import { agendaOn, ensureLiveAgenda, longDate, monthGrid, monthTitle, shiftMonth, weekdayLabels, type AgendaItem } from '../data/agenda'
 import { holidayOn } from '../data/holidays'
+import { themeForDate, type DecorMark } from '../data/holidayThemes'
+import { birthdayOn } from '../data/mock'
 import { openTask } from '../data/store'
 
 const today = '2026-11-28'
@@ -15,6 +17,19 @@ const cells = computed(() => monthGrid(year.value, month.value))
 const selectedItems = computed(() => agendaOn(selected.value))
 const headline = computed(() => selectedItems.value[0])
 const selectedHoliday = computed(() => holidayOn(selected.value))
+const selectedBirthday = computed(() => birthdayOn(selected.value))
+const festiveEffect = computed(() => {
+  if (selectedBirthday.value) return 'balloons' as const
+  return themeForDate(selected.value)?.effect
+})
+
+function decorFor(date: string): DecorMark[] {
+  const theme = themeForDate(date)
+  if (!theme) return []
+  if (date === selected.value) return theme.decor
+  if (theme.effect === 'flags' && month.value === 5 && date.slice(5) === '06-12') return theme.decor
+  return []
+}
 
 function dots(date: string): string[] {
   return [...new Set(agendaOn(date).map((item) => item.color))].slice(0, 3)
@@ -70,7 +85,7 @@ onMounted(() => { void ensureLiveAgenda() })
 
 <template>
   <div class="magic" @keydown="onKey">
-    <SeasonParticles :month="month" />
+    <SeasonParticles :month="month" :effect="festiveEffect" />
     <header>
       <h2>{{ monthTitle(year, month).split(' ')[0] }} <span>{{ year }}</span></h2>
       <div class="nav">
@@ -96,9 +111,16 @@ onMounted(() => { void ensureLiveAgenda() })
         @click="pick(cell.date, cell.outside)"
       >
         <motion.span v-if="cell.date === selected" class="blob" layout-id="magic-day" />
+        <span v-if="decorFor(cell.date).length" class="garland" aria-hidden="true">
+          <template v-for="(mark, index) in decorFor(cell.date)" :key="`${cell.date}-${mark}-${index}`">
+            <svg v-if="mark === 'flag'" class="flag" viewBox="0 0 18 12"><path fill="#fff" d="M0 0h18v4H0z" /><path fill="#1d4ed8" d="M0 4h18v4H0z" /><path fill="#dc2626" d="M0 8h18v4H0z" /></svg>
+            <i v-else class="mark">{{ mark === 'tree' ? '🎄' : mark === 'spark' ? '✨' : mark === 'star' ? '★' : mark === 'tulip' || mark === 'flower' ? '🌷' : mark === 'blin' ? '🥞' : mark === 'sun' ? '☀' : mark === 'ribbon' || mark === 'carnation' ? '🎗' : '•' }}</i>
+          </template>
+        </span>
         <span class="num">{{ cell.day }}</span>
         <span class="dots">
           <i v-if="holidayOn(cell.date)" class="holiday" :title="holidayOn(cell.date)?.name"></i>
+          <i v-if="birthdayOn(cell.date)" class="bday" title="День рождения">🎂</i>
           <i v-for="color in dots(cell.date)" :key="color" :class="color"></i>
         </span>
       </motion.button>
@@ -107,7 +129,11 @@ onMounted(() => { void ensureLiveAgenda() })
       <b :class="{ feast: selectedHoliday }">{{ selected.slice(8) }}</b>
       <div>
         <p>{{ longDate(selected) }}</p>
-        <p v-if="selectedHoliday" class="feast-name">{{ selectedHoliday.transfer ? '↻' : '★' }} {{ selectedHoliday.name }}</p>
+        <template v-if="selectedBirthday">
+          <p class="greet">С днём рождения, {{ selectedBirthday.name }}! 🎉</p>
+          <div class="cake" aria-hidden="true"><span></span><span></span><span></span><i></i></div>
+        </template>
+        <p v-else-if="selectedHoliday" class="feast-name">{{ selectedHoliday.transfer ? '↻' : (themeForDate(selected)?.icon || '★') }} {{ selectedHoliday.name }}</p>
         <button v-if="headline?.taskId" type="button" class="event" @click="openItem(headline)">{{ headline.title }}</button>
         <p v-else-if="headline" class="event static">{{ headline.title }}</p>
         <p v-else class="quiet">На этот день ничего нет</p>
@@ -161,6 +187,23 @@ h2 span { color: var(--muted); font-weight: 650; }
 .dots .amber { background: #f19242; }
 .dots .green { background: #13d8bc; }
 .dots .holiday { background: #d23b3b; width: 5px; height: 5px; }
+.dots .bday { width: auto; height: auto; background: transparent; font-size: 9px; line-height: 1; }
+.garland { position: absolute; inset: -2px 0 auto; display: flex; justify-content: center; gap: 1px; z-index: 2; pointer-events: none; }
+.flag { width: 11px; height: 8px; transform-origin: left center; animation: wave 1.15s ease-in-out infinite; }
+.mark { font-size: 8px; line-height: 1; font-style: normal; }
+.greet { color: #9a3d62; font-weight: 750; }
+.cake { position: relative; width: 54px; height: 28px; margin-top: 4px; }
+.cake i { position: absolute; left: 4px; right: 4px; bottom: 0; height: 16px; border-radius: 4px 4px 8px 8px; background: linear-gradient(#f3c7d8, #e39ab4); }
+.cake span { position: absolute; bottom: 16px; width: 2px; height: 8px; background: #f6e27a; }
+.cake span::after { content: ''; position: absolute; left: -2px; top: -5px; width: 6px; height: 6px; border-radius: 50%; background: #f59e0b; animation: flicker 0.45s ease-in-out infinite; }
+.cake span:nth-child(1) { left: 12px; }
+.cake span:nth-child(2) { left: 26px; animation-delay: 0.15s; }
+.cake span:nth-child(3) { left: 40px; animation-delay: 0.28s; }
+@keyframes wave { 50% { transform: rotate(-10deg) skewX(-8deg); } }
+@keyframes flicker { 50% { transform: scale(0.7); opacity: 0.7; } }
+@media (prefers-reduced-motion: reduce) {
+  .flag, .cake span::after { animation: none; }
+}
 .feast, .feast-name { color: #1f8a4c; }
 .feast-name { font-weight: 750; font-size: 13px; }
 footer { border-top: 1px solid var(--hairline); padding-top: 10px; align-items: flex-start; }
