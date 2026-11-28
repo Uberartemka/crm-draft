@@ -76,7 +76,7 @@ function markDone(id: string) {
 </script>
 
 <template>
-  <section class="glass panel feedback">
+  <div class="feedback">
     <header>
       <h2>Собрать обратную связь <b>{{ pending.length }}</b></h2>
       <button type="button" class="switch" :class="{ on: everyone }" :aria-pressed="everyone" @click="everyone = !everyone">Все менеджеры</button>
@@ -113,13 +113,13 @@ function markDone(id: string) {
         </span>
       </li>
     </ul>
-  </section>
+  </div>
 </template>
 
 <style scoped>
-.feedback { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+.feedback { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1; height: 100%; }
+header { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 8px; position: relative; z-index: 2; }
+h2 { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; margin: 0; font-size: 16px; white-space: nowrap; overflow: hidden; }
 h2 b {
   min-width: 22px;
   height: 22px;
@@ -132,18 +132,25 @@ h2 b {
   place-items: center;
 }
 .switch {
+  position: relative;
+  z-index: 3;
+  flex: 0 0 auto;
+  width: max-content;
+  min-width: max-content;
+  white-space: nowrap;
   border: 1px solid var(--line);
   background: var(--field);
   color: var(--ink);
   border-radius: 99px;
-  padding: 4px 10px;
+  padding: 6px 12px;
   font-size: 12px;
   font-weight: 700;
+  line-height: 1.2;
 }
 .switch.on { background: color-mix(in srgb, var(--accent) 18%, var(--field)); }
 .note, .empty, small { color: var(--muted); }
 .note, .empty { margin: 0; font-size: 13px; }
-ul { list-style: none; margin: 0; padding: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+ul { position: relative; z-index: 1; list-style: none; margin: 0; padding: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 li { display: flex; flex-direction: column; gap: 6px; }
 .client {
   display: flex;

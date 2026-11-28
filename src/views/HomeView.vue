@@ -106,6 +106,7 @@ function tone(status: Activity['status']): string {
 
     <div class="mid">
       <motion.section
+        class="glass panel feedback-slot"
         :initial="{ opacity: 0, y: 16 }"
         :animate="{ opacity: 1, y: 0 }"
         :transition="{ duration: 0.45, delay: 0.18 }"
@@ -216,6 +217,7 @@ function tone(status: Activity['status']): string {
 .call { margin: 10px 0 4px; font-size: 20px; font-weight: 650; letter-spacing: -0.03em; }
 .call-card { cursor: pointer; }
 .call-morph { display: flex; flex-direction: column; align-items: flex-start; }
+.feedback-slot { display: flex; flex-direction: column; min-height: 0; height: 100%; }
 .panel .btn-primary { margin-top: 14px; }
 .flow-card { cursor: pointer; }
 .flow-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -228,6 +230,5 @@ td { padding: 11px 8px; border-top: 1px solid var(--hairline); }
 .table-card { margin-top: 0; }
 @media (max-width: 1360px) {
   .kpis, .mid, .low { grid-template-columns: 1fr 1fr; }
-  .mid .panel:first-child { grid-column: 1 / -1; }
 }
 </style>
