@@ -7,11 +7,12 @@ import UserAvatar from '../UserAvatar.vue'
 import FilePreview from './FilePreview.vue'
 import ChatInfo from './ChatInfo.vue'
 import { managers, type ManagerId } from '../../data/mock'
+import { mode as themeMode } from '../../theme'
 import { openLead } from '../../data/store'
 import {
   ME, MAX_FILE, MAX_TEXT, chatById, chatState, cancelSelect, closeChat, createGroup, deleteMessage,
   dmWith, ensureLeadChat, forwardMessages, invitePerson, lastActivity, leaveChat, markChatRead, messagesOf,
-  personName, proposalPreview, reopenChat, retryMessage, searchDirectory, searchMessages, stripStrayTags, foldRu,
+  personName, proposalPreview, reopenChat, retryMessage, searchDirectory, stripStrayTags, foldRu,
   sendMessage, toggleChatPin, toggleReaction, unreadCount, visibleChats, type ChatFile, type ChatMessage, type Conversation,
 } from '../../port/chat'
 
@@ -34,8 +35,6 @@ const forwardComment = ref('')
 const forwardTarget = ref('general')
 const infoOpen = ref(false)
 const filesTab = ref(false)
-const searchOpen = ref(false)
-const query = ref('')
 const listQuery = ref('')
 const listNeedle = ref('')
 const spotlight = ref('')
@@ -45,16 +44,10 @@ watch(listQuery, (value) => {
   listTimer = window.setTimeout(() => { listNeedle.value = value }, 150)
 })
 const finder = computed(() => searchDirectory(listNeedle.value))
-const filterAuthor = ref<ManagerId | ''>('')
-const filterFrom = ref('')
-const filterTo = ref('')
-const filterFiles = ref(false)
-const filterLead = ref('')
 const groupOpen = ref(false)
 const groupName = ref('')
 const groupMembers = ref<ManagerId[]>(['cha'])
 const lightbox = ref('')
-useOverlay(() => searchOpen.value)
 useOverlay(() => forwardOpen.value)
 useOverlay(() => groupOpen.value)
 useOverlay(() => Boolean(lightbox.value))
@@ -142,14 +135,6 @@ const listRows = computed(() => {
 const hasThread = computed(() => props.mode === 'drawer' || typeof route.params.id === 'string')
 const typingNames = computed(() => (chatState.typing[active.value?.id || ''] || []).map(personName).join(', '))
 const replySource = computed(() => rows.value.find((item) => item.id === replyId.value))
-const hits = computed(() => searchMessages(query.value, {
-  author: filterAuthor.value,
-  from: filterFrom.value,
-  to: filterTo.value,
-  files: filterFiles.value,
-  lead: filterLead.value,
-}, infoOpen.value ? undefined : (searchOpen.value && query.value.startsWith('/') ? undefined : undefined)))
-const inChatHits = computed(() => active.value ? searchMessages(query.value, { author: filterAuthor.value, from: filterFrom.value, to: filterTo.value, files: filterFiles.value, lead: filterLead.value }, active.value.id) : [])
 const mentionQuery = computed(() => {
   const match = draft.value.match(/(?:^|\s)@([^\n@]*)$/)
   return match ? match[1].trim().toLowerCase() : null
@@ -239,7 +224,6 @@ function onKey(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     if (chatState.selectMode) cancelSelect()
     forwardOpen.value = false
-    searchOpen.value = false
     groupOpen.value = false
   }
 }
@@ -576,7 +560,6 @@ function onWindowKey(event: KeyboardEvent) {
     cancelSelect()
     return
   }
-  if (searchOpen.value) { searchOpen.value = false; return }
   if (forwardOpen.value) { forwardOpen.value = false; return }
   if (groupOpen.value) { groupOpen.value = false; return }
   if (active.value) hideChat()
@@ -602,14 +585,13 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="shell" :class="{ 'has-thread': hasThread, drawer: mode === 'drawer', over: dropOver }" @dragover.prevent="dropOver = true" @dragleave="dropOver = false" @drop.prevent="onDrop">
+  <div class="shell" :class="{ 'has-thread': hasThread, drawer: mode === 'drawer', over: dropOver, night: themeMode === 'dark' }" @dragover.prevent="dropOver = true" @dragleave="dropOver = false" @drop.prevent="onDrop">
     <aside v-if="mode !== 'drawer'" class="list glass">
       <header>
         <b>Чаты</b>
         <button type="button" class="btn-ghost tiny" @click="groupOpen = true">Группа</button>
       </header>
       <input v-model="listQuery" class="field" placeholder="Поиск чатов" aria-label="Поиск чатов" />
-      <button type="button" class="btn-ghost tiny" @click="searchOpen = true">Искать в сообщениях</button>
       <div class="roster">
       <template v-if="!finder">
       <button
@@ -735,7 +717,21 @@ onUnmounted(() => {
                 <div v-if="thumb(message)" class="reactions">
                   <span class="like" :class="{ pop: popId === message.id }" :title="thumb(message)?.userIds.map(personName).join(', ')">👍 {{ thumb(message)?.userIds.length }}</span>
                 </div>
-                <span class="stamp">{{ clock(message.createdAt) }}<template v-if="message.authorId === ME"> {{ message.delivery === 'read' ? '✓✓' : '✓' }}</template> <button v-if="message.delivery === 'failed'" type="button" @click="retryMessage(message.id)">Повторить</button></span>
+                <span class="stamp">
+                  <span>{{ clock(message.createdAt) }}</span>
+                  <svg v-if="message.authorId === ME && message.delivery === 'read'" class="checks read" viewBox="0 0 20 14" aria-label="Прочитано">
+                    <path d="M1.4 7.2 4.6 10.4 10.6 3.6" />
+                    <path d="M6.2 7.4 9.3 10.5 16.4 3.2" />
+                  </svg>
+                  <svg v-else-if="message.authorId === ME && (message.delivery === 'sent' || message.delivery === 'delivered')" class="checks" viewBox="0 0 16 14" aria-label="Отправлено">
+                    <path d="M2.2 7.2 5.6 10.6 13.6 3.2" />
+                  </svg>
+                  <svg v-else-if="message.authorId === ME && message.delivery === 'sending'" class="checks" viewBox="0 0 14 14" aria-label="Отправляется">
+                    <circle cx="7" cy="7" r="5" />
+                    <path d="M7 4.2V7.2L9 8.4" />
+                  </svg>
+                  <button v-if="message.delivery === 'failed'" type="button" @click="retryMessage(message.id)">Повторить</button>
+                </span>
               </div>
             </article>
             <button v-if="chatState.selectMode" type="button" class="tick" :class="{ on: chatState.selected.includes(message.id) }" :aria-pressed="chatState.selected.includes(message.id)" aria-label="Выделить">
@@ -763,11 +759,16 @@ onUnmounted(() => {
             <button type="button" class="tray-x" @click="dropPending(file.id)">×</button>
           </div>
         </div>
-        <textarea v-model="draft" :maxlength="MAX_TEXT" rows="2" placeholder="Сообщение, @коллега. Enter — отправить" aria-label="Сообщение" @keydown="onKey" @paste="onPaste"></textarea>
-        <div class="composer-tools">
-          <label class="btn-ghost tiny">Файл<input type="file" multiple hidden @change="onFileInput" /></label>
-          <button class="btn-primary" type="submit">Отправить</button>
-          <button v-if="chatState.selectMode" type="button" class="btn-ghost" @click="forwardOpen = true">Переслать выбранные</button>
+        <div class="composer-line">
+          <label class="clip">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+            </svg>
+            <span class="sr">Файл</span>
+            <input type="file" multiple hidden @change="onFileInput" />
+          </label>
+          <textarea v-model="draft" :maxlength="MAX_TEXT" rows="1" placeholder="Сообщение, @коллега. Enter — отправить" aria-label="Сообщение" @keydown="onKey" @paste="onPaste"></textarea>
+          <button class="btn-primary send" type="submit">Отправить</button>
         </div>
       </form>
     </section>
@@ -777,34 +778,12 @@ onUnmounted(() => {
       :chat="active"
       @close="infoOpen = false"
       @write="infoOpen = false"
-      @search="infoOpen = false; searchOpen = true"
       @mute="active.muted = !active.muted"
       @dm="(id) => { infoOpen = false; const existing = dmWith(id); if (existing) choose(existing.id); else { chatState.activeId = `draft:${id}`; emit('open', `draft-${id}`) } }"
       @invited="onInvite"
       @left="onLeave"
       @open="lightbox = $event"
     />
-
-    <Teleport to="body">
-    <div v-if="searchOpen" class="modal" @click.self="searchOpen = false">
-      <div class="dialog" role="dialog" aria-label="Поиск">
-        <h2>Поиск</h2>
-        <input v-model="query" class="field" placeholder="Текст" aria-label="Запрос" />
-        <div class="filters">
-          <select v-model="filterAuthor" class="field" aria-label="Автор"><option value="">Все</option><option v-for="person in managers" :key="person.id" :value="person.id">{{ person.full }}</option></select>
-          <input v-model="filterFrom" class="field" type="date" aria-label="С даты" />
-          <input v-model="filterTo" class="field" type="date" aria-label="По дату" />
-          <label><input v-model="filterFiles" type="checkbox" /> с файлами</label>
-          <input v-model="filterLead" class="field" placeholder="Лид L-2401" aria-label="Лид" />
-        </div>
-        <button v-for="item in (query || filterAuthor || filterFiles || filterLead ? hits : inChatHits)" :key="item.id" type="button" class="hit" @click="choose(item.chatId); searchOpen = false; scrollTo(item.id)">
-          <b>{{ chatById(item.chatId)?.title }}</b>
-          <span>{{ item.text }}</span>
-        </button>
-        <button type="button" class="btn-ghost" @click="searchOpen = false">Закрыть</button>
-      </div>
-    </div>
-    </Teleport>
 
     <Teleport to="body">
     <div v-if="forwardOpen" class="modal" @click.self="forwardOpen = false">
@@ -882,7 +861,7 @@ onUnmounted(() => {
 .bubble { display: flex; gap: 8px; max-width: min(520px, 100%); justify-self: start; min-width: 0; }
 .bubble.mine { justify-self: end; flex-direction: row-reverse; }
 .bubble.continued { margin-top: 1px; }
-.sheet { background: color-mix(in srgb, var(--field) 88%, white); border: 1px solid var(--hairline); border-radius: 16px; padding: 6px 10px 4px; overflow: hidden; min-width: 0; }
+.sheet { background: color-mix(in srgb, var(--field) 88%, white); color: var(--ink); border: 1px solid var(--hairline); border-radius: 16px; padding: 6px 10px 4px; overflow: hidden; min-width: 0; }
 .bubble.tail:not(.continued) .sheet { border-radius: 16px 16px 16px 5px; }
 .bubble.mine.tail:not(.continued) .sheet { border-radius: 16px 16px 5px 16px; }
 .bubble.continued:not(.tail) .sheet { border-radius: 6px 16px 16px 6px; }
@@ -891,15 +870,39 @@ onUnmounted(() => {
 .bubble.mine.continued.tail .sheet { border-radius: 16px 6px 5px 16px; }
 .bubble:not(.tail):not(.continued) .sheet { border-radius: 16px 16px 16px 6px; }
 .bubble.mine:not(.tail):not(.continued) .sheet { border-radius: 16px 16px 6px 16px; }
-.bubble.mine .sheet { background: color-mix(in srgb, #2c6eaf 16%, white); }
+.bubble.mine .sheet { background: color-mix(in srgb, #2c6eaf 16%, white); color: var(--ink); }
 .bubble.flash .sheet { outline: 2px solid var(--accent); }
 .bubble header { display: flex; gap: 8px; align-items: baseline; }
 .bubble time, .fwd, .quote { color: var(--muted); font-size: 12px; }
 .bubble p { margin: 0; white-space: pre-wrap; }
 .chip, mark { background: transparent; color: #2c6eaf; font-weight: 750; border: 0; padding: 0; }
 .card { display: flex; flex-direction: column; margin-top: 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--lead-bg); padding: 8px; text-align: left; }
-.stamp { float: right; margin: 6px 0 0 10px; color: var(--muted); font-size: 11px; }
-.stamp button { border: 0; background: transparent; color: #9a3d3d; }
+.stamp {
+  float: right;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: 6px 0 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 14px;
+}
+.stamp button { border: 0; background: transparent; color: #b42318; font-size: 12px; line-height: 14px; padding: 0; }
+.checks {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  display: block;
+  color: var(--muted);
+}
+.checks.read { color: var(--accent); }
+.checks path, .checks circle {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .shots { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
 .shots.multi { display: grid; grid-template-columns: 1fr 1fr; }
 .reactions, .tools { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; clear: both; }
@@ -925,8 +928,40 @@ onUnmounted(() => {
 @media (prefers-reduced-motion: reduce) { .like.pop { animation: none; } }
 .files img, .gallery img { width: 120px; height: 80px; object-fit: cover; border-radius: 8px; }
 .composer { border-top: 1px solid var(--hairline); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; }
-textarea, .field { width: 100%; border-radius: 14px; border: 1px solid var(--line); background: var(--field); color: inherit; padding: 8px 10px; font: inherit; }
-.composer-tools { justify-content: flex-end; }
+textarea, .field { width: 100%; border-radius: 14px; border: 1px solid var(--line); background: var(--field); color: var(--ink); padding: 8px 10px; font: inherit; }
+textarea::placeholder { color: var(--muted); }
+.composer-line { display: flex; align-items: flex-end; gap: 8px; }
+.composer-line textarea {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 180px;
+  height: 44px;
+  resize: vertical;
+  line-height: 1.4;
+  padding: 11px 12px;
+}
+.clip, .send {
+  flex: 0 0 auto;
+  height: 44px;
+  box-sizing: border-box;
+}
+.clip {
+  width: 44px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  color: var(--ink);
+  cursor: pointer;
+}
+.clip svg { width: 22px; height: 22px; }
+.clip path { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.send { padding: 0 16px; display: inline-flex; align-items: center; justify-content: center; }
+.sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
 .info { position: absolute; right: 0; top: 0; bottom: 0; width: min(320px, 100%); z-index: 2; overflow: auto; }
 .modal { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: transparent; padding: 16px; }
 .dialog { width: min(460px, 100%); background: var(--lead-bg); color: var(--ink); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--lead-line); }
@@ -950,4 +985,57 @@ textarea, .field { width: 100%; border-radius: 14px; border: 1px solid var(--lin
 @media (prefers-reduced-motion: reduce) {
   .bubble, .modal { animation: none; }
 }
+.shell.night .sheet {
+  background: #243044;
+  color: #eef3f8;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.shell.night .bubble.mine .sheet {
+  background: #1a4336;
+  color: #f4fff8;
+}
+.shell.night .stamp,
+.shell.night .fwd,
+.shell.night .quote,
+.shell.night .stub,
+.shell.night .day,
+.shell.night .unread,
+.shell.night .jump,
+.shell.night .typing { color: #d5e0ea; }
+.shell.night .bubble.mine .stamp,
+.shell.night .bubble.mine .fwd,
+.shell.night .bubble.mine .quote,
+.shell.night .bubble.mine .stub { color: #d7eee2; }
+.shell.night .checks { color: #d5e0ea; }
+.shell.night .bubble.mine .checks { color: #d7eee2; }
+.shell.night .checks.read,
+.shell.night .bubble.mine .checks.read { color: #8fd4a8; }
+.shell.night .chip,
+.shell.night .sheet mark { color: #9be0b4; }
+.shell.night .card,
+.shell.night .like,
+.shell.night .file,
+.shell.night :deep(.card) {
+  background: #1a2636;
+  color: #eef3f8;
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.shell.night .card small,
+.shell.night :deep(.card small),
+.shell.night :deep(.card pre) { color: #d5e0ea; }
+.shell.night textarea,
+.shell.night .field {
+  background: #1a2636;
+  color: #eef3f8;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.shell.night textarea::placeholder { color: #d5e0ea; }
+.shell.night .clip {
+  background: #1a2636;
+  color: #eef3f8;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.shell.night .day,
+.shell.night .unread,
+.shell.night .jump { background: #1a2636; }
 </style>

@@ -12,7 +12,6 @@ useOverlay(() => true)
 const emit = defineEmits<{
   close: []
   write: []
-  search: []
   mute: []
   dm: [id: ManagerId]
   invited: [id: string]
@@ -146,7 +145,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
           <button v-if="isDm" type="button" class="tile" @click="emit('write')"><Icon name="chat" />Написать</button>
           <button v-else type="button" class="tile" @click="inviting = true"><Icon name="users" />Пригласить</button>
           <button type="button" class="tile" @click="emit('mute')"><Icon name="bell" />{{ chat.muted ? 'Звук' : 'Без звука' }}</button>
-          <button type="button" class="tile" @click="emit('search')"><Icon name="search" />Ещё</button>
         </div>
         <dl class="facts">
           <template v-if="card">
