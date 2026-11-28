@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { motion } from 'motion-v'
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import CountUp from '../components/CountUp.vue'
 import { formatRub, formatScore } from '../data/format'
@@ -48,7 +48,7 @@ function readAvatar(file: File) {
     image.onload = () => {
       sourceImage = image
       cropUrl.value = String(reader.result)
-      drawCrop()
+      void nextTick(() => drawCrop())
     }
     image.src = String(reader.result)
   }
