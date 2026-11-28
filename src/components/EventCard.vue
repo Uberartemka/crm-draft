@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { motion } from 'motion-v'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { duplicateAgenda, longDate, removeAgenda, type AgendaItem } from '../data/agenda'
+import { duplicateAgenda, executorOf, longDate, removeAgenda, type AgendaItem } from '../data/agenda'
+import { managerById } from '../data/mock'
+import UserAvatar from './UserAvatar.vue'
 import { crm, openLead, openTask } from '../data/store'
 import { leadLayout } from '../leadLayout'
 import OverlayBackdrop from './OverlayBackdrop.vue'
@@ -13,6 +15,7 @@ const held = ref<AgendaItem | null>(null)
 const confirmDelete = ref(false)
 let timer = 0
 const shown = computed(() => props.item ?? held.value)
+const executor = computed(() => (shown.value ? managerById(executorOf(shown.value)) : null))
 const deal = computed(() => crm.deals.find((row) => row.id === shown.value?.leadId) ?? null)
 const task = computed(() => crm.tasks.find((row) => row.id === shown.value?.taskId) ?? null)
 const kindLabel: Record<string, string> = { call: 'Звонок', meet: 'Встреча', event: 'Событие', task: 'Задача' }
@@ -122,6 +125,7 @@ const sheetTransition = {
         </div>
       </div>
       <dl>
+        <div v-if="executor"><dt>Исполнитель</dt><dd class="who"><UserAvatar :id="executor.id" :size="22" /> {{ executor.full }}</dd></div>
         <div v-if="shown.location"><dt>Место</dt><dd>{{ shown.location }}</dd></div>
         <div v-if="shown.description"><dt>Описание</dt><dd>{{ shown.description }}</dd></div>
         <div v-if="shown.participants?.length"><dt>Участники</dt><dd>{{ shown.participants.join(', ') }}</dd></div>
@@ -169,6 +173,7 @@ header p, dt { color: var(--muted); font-size: 13px; }
 .badge.green { background: #d4f4ee; color: #0c6b5e; }
 dl { margin: 0; display: flex; flex-direction: column; gap: 10px; }
 dd { margin: 2px 0 0; }
+.who { display: flex; align-items: center; gap: 8px; font-weight: 650; }
 .link { border: 0; background: transparent; color: var(--accent); font-weight: 700; padding: 0; }
 .confirm { padding: 12px 0; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 footer { flex-wrap: wrap; }

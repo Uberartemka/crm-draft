@@ -1,5 +1,5 @@
 import { reactive, ref } from 'vue'
-import { calendarEvents, managerById, type CalEvent } from './mock'
+import { calendarEvents, managers, managerById, profile, type CalEvent, type ManagerId } from './mock'
 import { crm } from './store'
 import { calendarApi, type ApiCalendarEvent, type ApiCalendarInput } from '../port/api'
 import { isMockMode } from '../port/mode'
@@ -23,6 +23,7 @@ export interface AgendaItem {
   location?: string
   description?: string
   participants?: string[]
+  executorId?: ManagerId
   apiId?: number
   source: 'calendar' | 'task' | 'created' | 'live'
 }
@@ -126,9 +127,20 @@ function fromCalendar(item: CalEvent): AgendaItem {
     location: item.location,
     description: item.description,
     participants: item.participants || [person.name],
+    executorId: item.managerId,
     source: 'calendar',
     ...patches[item.id],
   }
+}
+
+export function executorOf(item: Pick<AgendaItem, 'executorId'>): ManagerId {
+  return item.executorId || profile.id
+}
+
+function executorFromName(name?: string | null): ManagerId | undefined {
+  if (!name) return undefined
+  const text = name.trim().toLowerCase()
+  return managers.find((person) => person.full.toLowerCase() === text || person.name.toLowerCase() === text || text.includes(person.name.toLowerCase()))?.id
 }
 
 function addHour(time: string): string {
@@ -137,10 +149,21 @@ function addHour(time: string): string {
   return `${String(next).padStart(2, '0')}:${String(minute || 0).padStart(2, '0')}`
 }
 
-function fromTask(id: string, title: string, due: string): AgendaItem | null {
+function fromTask(id: string, title: string, due: string, executorId?: ManagerId): AgendaItem | null {
   const when = overrides[id] || parseDue(due)
   if (!when) return null
-  return { id, date: when.date, time: when.time, title, kind: 'task', color: 'amber', taskId: id, source: 'task' }
+  return {
+    id,
+    date: when.date,
+    time: when.time,
+    title,
+    kind: 'task',
+    color: 'amber',
+    taskId: id,
+    executorId,
+    source: 'task',
+    ...patches[id],
+  }
 }
 
 function fromApi(row: ApiCalendarEvent): AgendaItem {
@@ -161,6 +184,7 @@ function fromApi(row: ApiCalendarEvent): AgendaItem {
     location: row.location || undefined,
     description: row.description || undefined,
     participants: row.assigned_name ? [row.assigned_name] : [],
+    executorId: executorFromName(row.assigned_name),
     leadId: row.lead_id ? String(row.lead_id) : undefined,
     source: 'live',
     ...patches[`api-${row.id}`],
@@ -181,7 +205,9 @@ export function agendaItems(): AgendaItem[] {
         kind: 'task' as const,
         color: 'amber' as const,
         taskId: id,
+        executorId: executorFromName(task.assignee_name),
         source: 'task' as const,
+        ...patches[id],
       }]
     })
     return [...liveEvents.value.map((item) => {
@@ -191,7 +217,7 @@ export function agendaItems(): AgendaItem[] {
     }), ...tasks, ...created].filter((item) => !hidden[item.id])
   }
   const tasks = crm.tasks.flatMap((task) => {
-    const row = fromTask(task.id, task.title, task.due)
+    const row = fromTask(task.id, task.title, task.due, task.managerId)
     return row ? [row] : []
   })
   return [...calendarEvents.map(fromCalendar), ...tasks, ...created].filter((item) => !hidden[item.id])
@@ -212,7 +238,7 @@ export async function ensureLiveAgenda(): Promise<void> {
   }
 }
 
-function toInput(item: Pick<AgendaItem, 'title' | 'kind' | 'date' | 'time' | 'endDate' | 'endTime' | 'allDay' | 'color' | 'leadId' | 'description' | 'location'>): ApiCalendarInput {
+function toInput(item: Pick<AgendaItem, 'title' | 'kind' | 'date' | 'time' | 'endDate' | 'endTime' | 'allDay' | 'color' | 'leadId' | 'description' | 'location' | 'executorId'>): ApiCalendarInput {
   const start = `${item.date}T${item.time || '09:00'}:00`
   const end = `${item.endDate || item.date}T${item.endTime || item.time || '10:00'}:00`
   return {

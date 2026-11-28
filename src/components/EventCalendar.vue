@@ -3,12 +3,14 @@ import { motion } from 'motion-v'
 import { computed, onMounted, ref, watch } from 'vue'
 import { menuBus } from '../composables/contextMenu'
 import EventCard from './EventCard.vue'
+import ExecutorPicker from './ExecutorPicker.vue'
+import UserAvatar from './UserAvatar.vue'
 import { holidayOn } from '../data/holidays'
 import { themeForDate } from '../data/holidayThemes'
-import { birthdayOn } from '../data/mock'
+import { birthdayOn, profile, type ManagerId } from '../data/mock'
 import { leadLayout } from '../leadLayout'
 import { crm, openTask } from '../data/store'
-import { agendaItems, updateAgenda } from '../data/agenda'
+import { agendaItems, executorOf, updateAgenda } from '../data/agenda'
 import {
   addAgenda,
   agendaOn,
@@ -45,6 +47,7 @@ const form = ref({
   leadId: '',
   taskId: '',
   color: 'blue' as AgendaColor,
+  executorId: profile.id as ManagerId,
 })
 
 const colors: AgendaColor[] = ['blue', 'pink', 'violet', 'amber', 'green']
@@ -83,7 +86,8 @@ function extra(items: AgendaItem[]): number {
 }
 
 function openCreate(date: string, time = '10:00') {
-  form.value = { title: '', time, date, kind: 'call', leadId: '', taskId: '', color: 'blue' }
+  editing.value = null
+  form.value = { title: '', time, date, kind: 'call', leadId: '', taskId: '', color: 'blue', executorId: profile.id }
   dialog.value = true
   moreDate.value = ''
 }
@@ -99,6 +103,7 @@ async function save() {
     color: form.value.color,
     leadId: form.value.leadId || undefined,
     taskId: form.value.taskId || undefined,
+    executorId: form.value.executorId,
   }
   if (editing.value) await updateAgenda(editing.value, payload)
   else await addAgenda(payload)
@@ -124,6 +129,7 @@ function editItem(item: AgendaItem) {
     leadId: item.leadId || '',
     taskId: item.taskId || '',
     color: item.color,
+    executorId: executorOf(item),
   }
   openId.value = null
   dialog.value = true
@@ -218,7 +224,7 @@ onMounted(() => {
             @click.stop="onChip(item)"
             @dragstart.stop="dragStart(item, $event)"
             @dragend="dragId = ''"
-          >{{ item.time }} {{ item.title }}</motion.button>
+          ><UserAvatar :id="executorOf(item)" :size="16" /><span class="chip-text">{{ item.time }} {{ item.title }}</span></motion.button>
           <button v-if="extra(agendaOn(cell.date))" type="button" class="more" @click.stop="moreDate = cell.date">+{{ extra(agendaOn(cell.date)) }} ещё</button>
         </div>
       </div>
@@ -252,7 +258,7 @@ onMounted(() => {
             :transition="leadLayout"
             :crossfade="false"
             @click.stop="onChip(item)"
-          >{{ item.title }}</motion.button>
+          ><UserAvatar :id="executorOf(item)" :size="16" /><span class="chip-text">{{ item.title }}</span></motion.button>
         </div>
         <template v-for="hour in hours" :key="hour">
           <div class="tick">{{ hour }}:00</div>
@@ -281,7 +287,7 @@ onMounted(() => {
               @click.stop="onChip(item)"
               @dragstart.stop="dragStart(item, $event)"
               @dragend="dragId = ''"
-            >{{ item.title }}</motion.button>
+            ><UserAvatar :id="executorOf(item)" :size="16" /><span class="chip-text">{{ item.title }}</span></motion.button>
           </div>
         </template>
       </div>
@@ -302,7 +308,7 @@ onMounted(() => {
           :transition="leadLayout"
           :crossfade="false"
           @click="onChip(item)"
-        >{{ item.time }} {{ item.title }}</motion.button>
+        ><UserAvatar :id="executorOf(item)" :size="16" /><span class="chip-text">{{ item.time }} {{ item.title }}</span></motion.button>
         <button type="button" class="btn-ghost" @click="moreDate = ''">Закрыть</button>
       </div>
     </div>
@@ -319,6 +325,9 @@ onMounted(() => {
             <option value="meet">Встреча</option>
             <option value="event">Событие</option>
           </select>
+        </label>
+        <label>Исполнитель
+          <ExecutorPicker v-model="form.executorId" />
         </label>
         <label>Лид
           <select v-model="form.leadId" class="field">
@@ -379,6 +388,9 @@ onMounted(() => {
 .cell.out { background: color-mix(in srgb, var(--field) 65%, transparent); color: var(--muted); }
 .cell.today b { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: #fff; }
 .chip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   border: 0;
   border-radius: 8px;
   padding: 3px 6px;
@@ -386,9 +398,13 @@ onMounted(() => {
   font-size: 12px;
   font-weight: 650;
   cursor: grab;
-  white-space: nowrap;
+  min-width: 0;
+}
+.chip-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .chip.wide { width: 100%; cursor: pointer; }
 .chip.blue { background: #d9e7f8; color: #1a4e86; }
@@ -406,6 +422,8 @@ onMounted(() => {
 .modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: color-mix(in srgb, var(--bg-1) 28%, transparent); padding: 16px; }
 .dialog {
   width: min(440px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
   background: var(--lead-bg);
   color: var(--ink);
   border: 1px solid var(--lead-line);

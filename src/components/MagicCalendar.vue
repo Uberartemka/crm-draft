@@ -2,7 +2,8 @@
 import { motion } from 'motion-v'
 import { computed, onMounted, ref } from 'vue'
 import SeasonParticles from './SeasonParticles.vue'
-import { agendaOn, ensureLiveAgenda, longDate, monthGrid, monthTitle, shiftMonth, weekdayLabels, type AgendaItem } from '../data/agenda'
+import { agendaOn, ensureLiveAgenda, executorOf, longDate, monthGrid, monthTitle, shiftMonth, weekdayLabels, type AgendaItem } from '../data/agenda'
+import UserAvatar from './UserAvatar.vue'
 import { holidayOn } from '../data/holidays'
 import { themeForDate, type DecorMark } from '../data/holidayThemes'
 import { birthdayOn } from '../data/mock'
@@ -136,8 +137,8 @@ onMounted(() => { void ensureLiveAgenda() })
           <div class="cake" aria-hidden="true"><span></span><span></span><span></span><i></i></div>
         </template>
         <p v-else-if="selectedHoliday" class="feast-name">{{ selectedHoliday.transfer ? '↻' : (themeForDate(selected)?.icon || '★') }} {{ selectedHoliday.name }}</p>
-        <button v-if="headline?.taskId" type="button" class="event" @click="openItem(headline)">{{ headline.title }}</button>
-        <p v-else-if="headline" class="event static">{{ headline.title }}</p>
+        <button v-if="headline?.taskId" type="button" class="event" @click="openItem(headline)"><UserAvatar :id="executorOf(headline)" :size="16" /><span>{{ headline.title }}</span></button>
+        <p v-else-if="headline" class="event static"><UserAvatar :id="executorOf(headline)" :size="16" /><span>{{ headline.title }}</span></p>
         <p v-else class="quiet">На этот день ничего нет</p>
       </div>
     </footer>
@@ -211,7 +212,7 @@ h2 span { color: var(--muted); font-weight: 650; }
 footer { border-top: 1px solid var(--hairline); padding-top: 10px; align-items: flex-start; }
 footer b { font-size: 36px; line-height: 1; letter-spacing: -0.04em; }
 footer p { margin: 0; color: var(--muted); font-size: 12px; }
-.event { border: 0; background: transparent; padding: 0; text-align: left; font-weight: 750; color: var(--ink); }
+.event { display: flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 0; text-align: left; font-weight: 750; color: var(--ink); }
 .event.static { font-weight: 750; color: var(--ink); }
 .quiet { color: var(--muted); }
 </style>
