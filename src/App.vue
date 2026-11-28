@@ -318,6 +318,19 @@ async function openNote(notice: Notice) {
   gap: 12px;
   padding: 8px 12px;
   border-radius: 999px;
+  background: var(--lead-bg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.top::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: -16px;
+  right: -16px;
+  top: -14px;
+  height: 14px;
+  background: var(--lead-bg);
 }
 .brand, .user { display: flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; }
 .user strong, .user small { display: block; }
