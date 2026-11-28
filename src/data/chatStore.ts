@@ -8,7 +8,8 @@ export const ME: ManagerId = 'kol'
 export const MAX_TEXT = 4000
 export const MAX_FILE = 200 * 1024 * 1024
 export const MAX_GROUP = 100
-const KEY = 'ks-chat-demo-v2'
+const KEY = 'ks-chat-demo-v3'
+const LEGACY_KEYS = ['ks-chat-demo-v1', 'ks-chat-demo-v2']
 
 export type ChatKind = 'channel' | 'dm' | 'lead' | 'group'
 export type Role = 'owner' | 'admin' | 'member'
@@ -106,12 +107,12 @@ function seed(): Persisted {
   return { chats, messages }
 }
 
+/** Drop ticket hashtags (#L2401, #L-2401, glued or spaced). Mentions and «Лид L-2401» cards stay. */
 export function stripStrayTags(text: string): string {
   return text
-    .replace(/(@[\p{L}.-]+(?:\s[\p{L}.-]+)?)\s+#[\p{L}\d_-]+/gu, '$1')
-    .replace(/(^|[\s«"(])#L-?\d+\b/g, '$1')
-    .replace(/[ ]{2,}/g, ' ')
-    .replace(/\s+([,.])/g, '$1')
+    .replace(/#\s*L\s*[-‐‑‒–—]?\s*\d+/gi, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/[ \t]+([,.;:!?])/g, '$1')
     .trim()
 }
 
@@ -144,13 +145,38 @@ function keepThumb(messages: ChatMessage[]): ChatMessage[] {
   })
 }
 
+function storedChatRaw(): string | null {
+  const current = localStorage.getItem(KEY)
+  if (current) return current
+  const seen = new Set<string>(LEGACY_KEYS)
+  for (let index = 0; index < localStorage.length; index += 1) {
+    const key = localStorage.key(index)
+    if (key && key.startsWith('ks-chat-demo') && key !== KEY) seen.add(key)
+  }
+  for (const key of seen) {
+    const raw = localStorage.getItem(key)
+    if (raw) return raw
+  }
+  return null
+}
+
+function dropLegacyChatKeys(): void {
+  const drop: string[] = []
+  for (let index = 0; index < localStorage.length; index += 1) {
+    const key = localStorage.key(index)
+    if (key && key.startsWith('ks-chat-demo') && key !== KEY) drop.push(key)
+  }
+  for (const key of drop) localStorage.removeItem(key)
+}
+
 function load(): Persisted {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = storedChatRaw()
     if (!raw) return seed()
     const parsed = JSON.parse(raw) as Persisted & { offline?: boolean }
     if (!parsed.chats?.length || !parsed.messages?.length) return seed()
     parsed.messages = keepThumb(parsed.messages).map((item) => ({ ...item, text: stripStrayTags(item.text || '') }))
+    dropLegacyChatKeys()
     return { chats: parsed.chats, messages: parsed.messages }
   } catch {
     return seed()
@@ -351,7 +377,7 @@ export function retryMessage(id: string): void {
 export function editMessage(id: string, text: string): void {
   const message = chatState.messages.find((item) => item.id === id)
   if (!message || message.authorId !== ME || message.deleted) return
-  message.text = text.trim().slice(0, MAX_TEXT)
+  message.text = stripStrayTags(text.trim()).slice(0, MAX_TEXT)
   message.editedAt = new Date().toISOString()
 }
 

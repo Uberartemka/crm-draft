@@ -10,7 +10,7 @@ import { openLead } from '../../data/store'
 import {
   ME, MAX_FILE, MAX_TEXT, chatById, chatState, cancelSelect, closeChat, createGroup, deleteMessage,
   dmWith, ensureLeadChat, forwardMessages, invitePerson, lastActivity, leaveChat, markChatRead, messagesOf,
-  personName, proposalPreview, reopenChat, retryMessage, searchMessages,
+  personName, proposalPreview, reopenChat, retryMessage, searchMessages, stripStrayTags,
   sendMessage, toggleChatPin, toggleReaction, unreadCount, visibleChats, type ChatFile, type ChatMessage, type Conversation,
 } from '../../port/chat'
 
@@ -177,9 +177,8 @@ function grouped(index: number): boolean {
   if (!current || !prev || prev.authorId !== current.authorId || prev.deleted) return false
   return new Date(current.createdAt).getTime() - new Date(prev.createdAt).getTime() < 5 * 60 * 1000
 }
-function chunks(text: string): Array<{ kind: 'text' | 'lead' | 'mention' | 'kp'; value: string }> {
-  return text.split(/(#L-\d+|KP-\d+|@[А-ЯЁ][а-яё]+(?:\s[А-ЯЁ][а-яё]+)?)/g).filter(Boolean).map((value) => {
-    if (value.startsWith('#L-')) return { kind: 'lead', value }
+function chunks(text: string): Array<{ kind: 'text' | 'mention' | 'kp'; value: string }> {
+  return stripStrayTags(text).split(/(KP-\d+|@[А-ЯЁ][а-яё]+(?:\s[А-ЯЁ][а-яё]+)?)/g).filter(Boolean).map((value) => {
     if (value.startsWith('KP-')) return { kind: 'kp', value }
     if (value.startsWith('@')) return { kind: 'mention', value }
     return { kind: 'text', value }
@@ -617,8 +616,7 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
                 <p v-if="message.deleted" class="stub">Сообщение удалено</p>
                 <p v-else-if="message.text" class="copy">
                   <template v-for="(part, partIndex) in chunks(message.text)" :key="partIndex">
-                    <button v-if="part.kind === 'lead'" type="button" class="chip" @click="openLead(part.value.slice(1))">{{ part.value }}</button>
-                    <button v-else-if="part.kind === 'kp'" type="button" class="chip" @click="router.push('/proposals')">{{ part.value }}</button>
+                    <button v-if="part.kind === 'kp'" type="button" class="chip" @click="router.push('/proposals')">{{ part.value }}</button>
                     <mark v-else-if="part.kind === 'mention'">{{ part.value }}</mark>
                     <template v-else>{{ part.value }}</template>
                   </template>
