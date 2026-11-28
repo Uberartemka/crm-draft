@@ -2,6 +2,7 @@
 import { motion } from 'motion-v'
 import { computed, onMounted, ref, watch } from 'vue'
 import { menuBus } from '../composables/contextMenu'
+import { useOverlay } from '../composables/overlay'
 import EventCard from './EventCard.vue'
 import ExecutorPicker from './ExecutorPicker.vue'
 import UserAvatar from './UserAvatar.vue'
@@ -36,6 +37,8 @@ const dragId = ref('')
 let dragging: AgendaItem | null = null
 const moreDate = ref('')
 const dialog = ref(false)
+useOverlay(() => Boolean(moreDate.value))
+useOverlay(() => dialog.value)
 const editing = ref<AgendaItem | null>(null)
 const openId = ref<string | null>(null)
 const opened = computed(() => agendaItems().find((item) => item.id === openId.value) ?? null)
@@ -293,6 +296,7 @@ onMounted(() => {
       </div>
     </div>
 
+    <Teleport to="body">
     <div v-if="moreDate" class="modal" @click.self="moreDate = ''">
       <div class="dialog" role="dialog" aria-label="События дня">
         <h2>{{ moreDate.split('-').reverse().join('.') }}</h2>
@@ -312,7 +316,9 @@ onMounted(() => {
         <button type="button" class="btn-ghost" @click="moreDate = ''">Закрыть</button>
       </div>
     </div>
+    </Teleport>
 
+    <Teleport to="body">
     <div v-if="dialog" class="modal" @click.self="dialog = false">
       <form class="dialog" role="dialog" aria-label="Новое событие" @submit.prevent="save">
         <h2>{{ editing ? 'Изменить событие' : 'Новое событие' }}</h2>
@@ -350,6 +356,7 @@ onMounted(() => {
         </div>
       </form>
     </div>
+    </Teleport>
     <EventCard :item="opened" @close="openId = null" @edit="editItem" />
   </section>
 </template>
@@ -419,7 +426,7 @@ onMounted(() => {
 .col-h, .tick, .all, .corner { color: var(--muted); font-size: 12px; padding: 6px; }
 .col-h.today { color: var(--ink); font-weight: 750; }
 .slot { min-height: 36px; border-top: 1px solid var(--hairline); border-left: 1px solid var(--hairline); padding: 2px; }
-.modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: color-mix(in srgb, var(--bg-1) 28%, transparent); padding: 16px; }
+.modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: transparent; padding: 16px; }
 .dialog {
   width: min(440px, 100%);
   max-height: calc(100vh - 32px);

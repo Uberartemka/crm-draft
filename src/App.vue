@@ -19,6 +19,8 @@ import UserAvatar from './components/UserAvatar.vue'
 import ContextMenu from './components/ContextMenu.vue'
 import { installContextMenu } from './composables/contextMenu'
 import { accent, accents, applyTheme, mode, modes } from './theme'
+import OverlayVeil from './components/OverlayVeil.vue'
+import { useOverlay } from './composables/overlay'
 
 const route = useRoute()
 const router = useRouter()
@@ -35,6 +37,7 @@ const themeRef = ref<HTMLElement | null>(null)
 const companyRef = ref<HTMLElement | null>(null)
 const companyOpen = ref(false)
 const railOpen = ref(false)
+useOverlay(() => railOpen.value, 'rail')
 const railRef = ref<HTMLElement | null>(null)
 const railTop = ref(120)
 let railTimer = 0
@@ -195,6 +198,7 @@ async function openNote(notice: Notice) {
     <router-view v-if="route.path === '/login'" />
     <div v-else class="app">
       <CloudBackground />
+      <OverlayVeil />
       <header class="top glass">
         <div ref="companyRef" class="brand menu">
           <button type="button" class="brand-btn" aria-haspopup="listbox" :aria-expanded="companyOpen" @click="companyOpen = !companyOpen">

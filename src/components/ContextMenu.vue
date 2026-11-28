@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
 import { activateContextItem, contextMenu } from '../composables/contextMenu'
+import { useOverlay } from '../composables/overlay'
+
+useOverlay(() => true)
 
 const root = ref<HTMLElement | null>(null)
 const left = ref(0)

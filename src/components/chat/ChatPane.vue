@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { contextMenu } from '../../composables/contextMenu'
+import { useOverlay } from '../../composables/overlay'
 import { useRoute, useRouter } from 'vue-router'
 import UserAvatar from '../UserAvatar.vue'
 import FilePreview from './FilePreview.vue'
@@ -43,6 +44,10 @@ const groupOpen = ref(false)
 const groupName = ref('')
 const groupMembers = ref<ManagerId[]>(['cha'])
 const lightbox = ref('')
+useOverlay(() => searchOpen.value)
+useOverlay(() => forwardOpen.value)
+useOverlay(() => groupOpen.value)
+useOverlay(() => Boolean(lightbox.value))
 const pending = ref<Array<ChatFile & { objectUrl?: string }>>([])
 const fileError = ref('')
 const dropOver = ref(false)
@@ -686,6 +691,7 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
       @open="lightbox = $event"
     />
 
+    <Teleport to="body">
     <div v-if="searchOpen" class="modal" @click.self="searchOpen = false">
       <div class="dialog" role="dialog" aria-label="Поиск">
         <h2>Поиск</h2>
@@ -704,7 +710,9 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
         <button type="button" class="btn-ghost" @click="searchOpen = false">Закрыть</button>
       </div>
     </div>
+    </Teleport>
 
+    <Teleport to="body">
     <div v-if="forwardOpen" class="modal" @click.self="forwardOpen = false">
       <div class="dialog" role="dialog" aria-label="Переслать">
         <h2>Переслать</h2>
@@ -716,7 +724,9 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
         <button type="button" class="btn-ghost" @click="forwardOpen = false">Отмена</button>
       </div>
     </div>
+    </Teleport>
 
+    <Teleport to="body">
     <div v-if="groupOpen" class="modal" @click.self="groupOpen = false">
       <div class="dialog" role="dialog" aria-label="Новая группа">
         <h2>Новая группа</h2>
@@ -726,10 +736,13 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
         <button type="button" class="btn-ghost" @click="groupOpen = false">Отмена</button>
       </div>
     </div>
+    </Teleport>
 
+    <Teleport to="body">
     <div v-if="lightbox" class="modal" @click="lightbox = ''">
       <img :src="lightbox" alt="Просмотр" class="light" />
     </div>
+    </Teleport>
     <p v-if="dropOver" class="drop">Отпустите файлы</p>
   </div>
 </template>
@@ -803,7 +816,7 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
 textarea, .field { width: 100%; border-radius: 14px; border: 1px solid var(--line); background: var(--field); color: inherit; padding: 8px 10px; font: inherit; }
 .composer-tools { justify-content: flex-end; }
 .info { position: absolute; right: 0; top: 0; bottom: 0; width: min(320px, 100%); z-index: 2; overflow: auto; }
-.modal { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: color-mix(in srgb, var(--bg-1) 28%, transparent); padding: 16px; }
+.modal { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: transparent; padding: 16px; }
 .dialog { width: min(460px, 100%); background: var(--lead-bg); color: var(--ink); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--lead-line); }
 .light { max-width: min(90vw, 800px); max-height: 80vh; border-radius: 12px; }
 .warn { color: #9a3d3d; }

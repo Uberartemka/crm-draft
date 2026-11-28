@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { useOverlay } from '../composables/overlay'
 import { useRoute } from 'vue-router'
 import { motion } from 'motion-v'
 import { documentDesk, showDocument } from '../data/documents'
@@ -44,6 +45,7 @@ const catalogQuery = ref('')
 const notice = ref('')
 const error = ref('')
 const shipOpen = ref(false)
+useOverlay(() => shipOpen.value)
 const sellerKind = ref<'ooo' | 'ip'>('ooo')
 const shipMethod = ref<'' | 'самовывоз' | 'служба доставки'>('')
 const deliveryTerm = ref('3–5 рабочих дней')
@@ -575,6 +577,7 @@ watch(
       </table>
     </section>
 
+    <Teleport to="body">
     <div v-if="shipOpen" class="modal" @click.self="shipOpen = false">
       <div class="dialog" role="dialog" aria-label="Юрлицо и доставка">
         <h2>Кто выставляет и как везём</h2>
@@ -600,6 +603,7 @@ watch(
         </div>
       </div>
     </div>
+    </Teleport>
   </motion.div>
 </template>
 
@@ -636,7 +640,7 @@ td small { display: block; color: var(--muted); }
 .totals div, .grand-line { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
 .grand, .grand-line { font-weight: 800; }
 .acts { display: flex; gap: 6px; flex-wrap: wrap; }
-.modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: color-mix(in srgb, var(--bg-1) 28%, transparent); padding: 16px; }
+.modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: transparent; padding: 16px; }
 .dialog {
   width: min(420px, 100%);
   background: var(--lead-bg);

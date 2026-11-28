@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useOverlay } from '../../composables/overlay'
 import Icon from '../Icon.vue'
 import UserAvatar from '../UserAvatar.vue'
 import FilePreview from './FilePreview.vue'
@@ -7,6 +8,7 @@ import { managers, type ManagerId } from '../../data/mock'
 import { ME, messagesOf, personName, type ChatFile, type Conversation } from '../../port/chat'
 
 const props = defineProps<{ chat: Conversation }>()
+useOverlay(() => true)
 const emit = defineEmits<{
   close: []
   write: []
@@ -219,7 +221,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
 </template>
 
 <style scoped>
-.backdrop { position: fixed; inset: 0; z-index: 40; background: color-mix(in srgb, var(--bg-1) 24%, transparent); }
+.backdrop { position: fixed; inset: 0; z-index: 40; background: transparent; }
 .panel {
   position: absolute;
   top: 0;

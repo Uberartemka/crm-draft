@@ -1,3 +1,7 @@
+:root {
+  --overlay-duration: 220ms;
+  --overlay-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
 :root,
 [data-mode='light'] {
   --bg-1: #d3e9f8;
