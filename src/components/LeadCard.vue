@@ -92,13 +92,6 @@ watch(deal, (value) => {
   }, 220)
 })
 
-const suggestions = ['ООО «Мок-Подшипник Север»', 'АО «Выдуманный Вал»', 'ООО «Демо-Привод 17»', 'ЗАО «Облачный Сепаратор»']
-const found = computed(() => {
-  const q = counterpartyQuery.value.trim().toLowerCase()
-  if (q.length < 2) return []
-  return suggestions.filter((item) => item.toLowerCase().includes(q))
-})
-
 const numberLabel = computed(() => (shown.value ? leadNumber(shown.value.id) : ''))
 const createdLabel = computed(() => (shown.value ? formatDay(shown.value.createdAt) : ''))
 const sheetTransition = {
@@ -553,12 +546,7 @@ const ships = computed(() => {
                   <div class="fields">
                     <div class="field-row">
                       <span class="field-label">Контрагент</span>
-                      <div>
-                        <input v-model="counterpartyQuery" class="field" aria-label="Контрагент" />
-                        <ul v-if="found.length" class="suggest">
-                          <li v-for="item in found" :key="item"><button type="button" @click="official = item; counterpartyQuery = item">{{ item }}</button></li>
-                        </ul>
-                      </div>
+                      <input v-model="counterpartyQuery" class="field" aria-label="Контрагент" />
                     </div>
                     <div class="field-row">
                       <span class="field-label">ИНН</span>
@@ -1009,7 +997,7 @@ textarea, .field { border-radius: 12px; border: 1px solid var(--line); backgroun
 textarea { width: 100%; resize: vertical; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.01em; }
 .add { margin-top: 10px; }
-.rows, .thread, .suggest { list-style: none; margin: 0; padding: 0; }
+.rows, .thread { list-style: none; margin: 0; padding: 0; }
 .rows li, .thread li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--hairline); }
 .rows li.file-row { justify-content: flex-start; }
 .row-actions button, .link { border: 0; background: transparent; color: var(--accent); font-weight: 700; }

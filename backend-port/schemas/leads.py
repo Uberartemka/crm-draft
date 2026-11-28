@@ -62,7 +62,7 @@ class PatchLeadRequest(BaseModel):
     transport_company: Optional[str] = None
     # «На развитие» — акцент внимания по действующей базе (миграция 044)
     dev_focus: Optional[bool] = None
-    # ИНН — ключ связи с 1С/DaData (миграция 048)
+    # ИНН — ключ связи с 1С (миграция 048)
     inn: Optional[str] = None
     # официальное название и КПП (миграция 082). Рабочее имя — это name.
     legal_name: Optional[str] = None

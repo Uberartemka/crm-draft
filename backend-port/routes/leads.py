@@ -250,8 +250,6 @@ def list_leads(
                l.dev_focus, l.inn, l.picked_up_at, pu.name,
                l.map_name, l.map_city, l.map_address, l.map_phone, l.map_rubric,
                l.map_found, l.map_lookup_at,
-               l.dadata_okved, l.dadata_okved_name, l.dadata_city,
-               l.dadata_status, l.dadata_lookup_at,
                l.next_communication_kind,
                l.legal_name, l.kpp
         FROM parsed_leads l
@@ -335,14 +333,9 @@ def list_leads(
             "map_rubric": r[35],
             "map_found": r[36],
             "map_lookup_at": r[37],
-            "dadata_okved": r[38],
-            "dadata_okved_name": r[39],
-            "dadata_city": r[40],
-            "dadata_status": r[41],
-            "dadata_lookup_at": r[42],
-            "next_communication_kind": r[43] if r[43] in ("meeting", "call") else None,
-            "legal_name": r[44] or "",
-            "kpp": r[45] or "",
+            "next_communication_kind": r[38] if r[38] in ("meeting", "call") else None,
+            "legal_name": r[39] or "",
+            "kpp": r[40] or "",
             "debt_1c": debts.get(r[0], 0),
         }
         for r in rows
@@ -1924,8 +1917,6 @@ def get_lead(lead_id: int, current_user: dict = Depends(get_current_user)):
                l.dev_focus, l.inn, l.picked_up_at, pu.name,
                l.map_name, l.map_city, l.map_address, l.map_phone, l.map_rubric,
                l.map_found, l.map_lookup_at,
-               l.dadata_okved, l.dadata_okved_name, l.dadata_city,
-               l.dadata_status, l.dadata_lookup_at,
                l.next_communication_kind,
                l.legal_name, l.kpp
         FROM parsed_leads l
@@ -1968,14 +1959,9 @@ def get_lead(lead_id: int, current_user: dict = Depends(get_current_user)):
         "map_rubric": r[35],
         "map_found": r[36],
         "map_lookup_at": r[37],
-        "dadata_okved": r[38],
-        "dadata_okved_name": r[39],
-        "dadata_city": r[40],
-        "dadata_status": r[41],
-        "dadata_lookup_at": r[42],
-        "next_communication_kind": r[43] if r[43] in ("meeting", "call") else None,
-        "legal_name": r[44] or "",
-        "kpp": r[45] or "",
+        "next_communication_kind": r[38] if r[38] in ("meeting", "call") else None,
+        "legal_name": r[39] or "",
+        "kpp": r[40] or "",
         "debt_1c": debts.get(r[0], 0),
     }
 
