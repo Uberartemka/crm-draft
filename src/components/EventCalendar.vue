@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { motion } from 'motion-v'
-import CalendarFx from './CalendarFx.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { menuBus } from '../composables/contextMenu'
 import { useOverlay } from '../composables/overlay'
@@ -176,7 +175,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <CalendarFx class="board">
+  <section class="board">
     <header class="bar">
       <button type="button" class="btn-primary" @click="openCreate(cursor)">+ Новое событие</button>
       <button type="button" class="btn-ghost" @click="goToday">Сегодня</button>
@@ -359,7 +358,7 @@ onMounted(() => {
     </div>
     </Teleport>
     <EventCard :item="opened" @close="openId = null" @edit="editItem" />
-  </CalendarFx>
+  </section>
 </template>
 
 <style scoped>
