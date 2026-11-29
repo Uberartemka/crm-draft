@@ -2,10 +2,11 @@
 import { motion } from 'motion-v'
 import { computed, onMounted, ref } from 'vue'
 import CalendarFx from './CalendarFx.vue'
+import { isFireworksClick } from '../calendarFx'
 import { agendaOn, ensureLiveAgenda, executorOf, longDate, monthGrid, monthTitle, shiftMonth, weekdayLabels, type AgendaItem } from '../data/agenda'
 import UserAvatar from './UserAvatar.vue'
 import { holidayOn } from '../data/holidays'
-import { themeForDate, type DecorMark } from '../data/holidayThemes'
+import { themeForDate } from '../data/holidayThemes'
 import { birthdayOn } from '../data/mock'
 import { openTask } from '../data/store'
 
@@ -19,13 +20,7 @@ const selectedItems = computed(() => agendaOn(selected.value))
 const headline = computed(() => selectedItems.value[0])
 const selectedHoliday = computed(() => holidayOn(selected.value))
 const selectedBirthday = computed(() => birthdayOn(selected.value))
-function decorFor(date: string): DecorMark[] {
-  const theme = themeForDate(date)
-  if (!theme) return []
-  if (date === selected.value) return theme.decor
-  if (theme.effect === 'flags' && month.value === 5 && date.slice(5) === '06-12') return theme.decor
-  return []
-}
+const fx = ref<{ burst: () => void } | null>(null)
 
 function dots(date: string): string[] {
   return [...new Set(agendaOn(date).map((item) => item.color))].slice(0, 3)
@@ -45,6 +40,7 @@ function goToday() {
 
 function pick(date: string, outside: boolean) {
   selected.value = date
+  if (isFireworksClick(date)) fx.value?.burst()
   if (!outside) return
   const [y, m] = date.split('-').map(Number)
   year.value = y
@@ -80,7 +76,7 @@ onMounted(() => { void ensureLiveAgenda() })
 </script>
 
 <template>
-  <CalendarFx class="magic" @keydown="onKey">
+  <CalendarFx ref="fx" class="magic" @keydown="onKey">
     <header>
       <h2>{{ monthTitle(year, month).split(' ')[0] }} <span>{{ year }}</span></h2>
       <div class="nav">
@@ -108,12 +104,6 @@ onMounted(() => { void ensureLiveAgenda() })
         @click="pick(cell.date, cell.outside)"
       >
         <motion.span v-if="cell.date === selected" class="blob" layout-id="magic-day" />
-        <span v-if="decorFor(cell.date).length" class="garland" aria-hidden="true">
-          <template v-for="(mark, index) in decorFor(cell.date)" :key="`${cell.date}-${mark}-${index}`">
-            <svg v-if="mark === 'flag'" class="flag" viewBox="0 0 18 12"><path fill="#fff" d="M0 0h18v4H0z" /><path fill="#1d4ed8" d="M0 4h18v4H0z" /><path fill="#dc2626" d="M0 8h18v4H0z" /></svg>
-            <i v-else class="mark">{{ mark === 'tree' ? '🎄' : mark === 'spark' ? '✨' : mark === 'star' ? '★' : mark === 'tulip' || mark === 'flower' ? '🌷' : mark === 'blin' ? '🥞' : mark === 'sun' ? '☀' : mark === 'ribbon' || mark === 'carnation' ? '🎗' : '•' }}</i>
-          </template>
-        </span>
         <span class="num">{{ cell.day }}</span>
         <span class="dots">
           <i v-if="holidayOn(cell.date)" class="holiday" :title="holidayOn(cell.date)?.name"></i>
@@ -185,9 +175,6 @@ h2 span { color: var(--muted); font-weight: 650; }
 .dots .green { background: #13d8bc; }
 .dots .holiday { background: #d23b3b; width: 5px; height: 5px; }
 .dots .bday { width: auto; height: auto; background: transparent; font-size: 9px; line-height: 1; }
-.garland { position: absolute; inset: -2px 0 auto; display: flex; justify-content: center; gap: 1px; z-index: 2; pointer-events: none; }
-.flag { width: 11px; height: 8px; transform-origin: left center; animation: wave 1.15s ease-in-out infinite; }
-.mark { font-size: 8px; line-height: 1; font-style: normal; }
 .greet { color: #9a3d62; font-weight: 750; }
 .cake { position: relative; width: 54px; height: 28px; margin-top: 4px; }
 .cake i { position: absolute; left: 4px; right: 4px; bottom: 0; height: 16px; border-radius: 4px 4px 8px 8px; background: linear-gradient(#f3c7d8, #e39ab4); }
@@ -196,10 +183,9 @@ h2 span { color: var(--muted); font-weight: 650; }
 .cake span:nth-child(1) { left: 12px; }
 .cake span:nth-child(2) { left: 26px; animation-delay: 0.15s; }
 .cake span:nth-child(3) { left: 40px; animation-delay: 0.28s; }
-@keyframes wave { 50% { transform: rotate(-10deg) skewX(-8deg); } }
 @keyframes flicker { 50% { transform: scale(0.7); opacity: 0.7; } }
 @media (prefers-reduced-motion: reduce) {
-  .flag, .cake span::after { animation: none; }
+  .cake span::after { animation: none; }
 }
 .feast, .feast-name { color: #1f8a4c; }
 .feast-name { font-weight: 750; font-size: 13px; }

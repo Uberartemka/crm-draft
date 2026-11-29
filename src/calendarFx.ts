@@ -1,7 +1,8 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { holidayOn } from './data/holidays.ts'
 
-/** Names festive-fx actually registers. `sparkles` is not one of them; the effect is `sparkler`. */
+/** Names festive-fx actually registers. `sparkles` is not one of them; the effect is `sparkler`. There is no `sunbeams` in the schedule. */
 export const FX_NAMES = [
   'snow',
   'leaves',
@@ -11,8 +12,8 @@ export const FX_NAMES = [
   'hearts',
   'sakura',
   'butterflies',
-  'sunbeams',
   'sparkler',
+  'fireworks',
 ] as const
 
 export type FxName = (typeof FX_NAMES)[number]
@@ -96,24 +97,48 @@ function cap(names: FxName[]): FxName[] {
   return out.length ? out : ['sparkler']
 }
 
-export function effectsForDate(date: Date, tod: Tod): FxName[] {
+const BURST_MONTH_DAY = new Set([1231, 101, 107, 223, 308, 501, 509, 612, 1104, 214])
+
+function monthDayKey(date: Date): number {
+  return (date.getMonth() + 1) * 100 + date.getDate()
+}
+
+/** One lunar-new-year day, not the whole lantern week. */
+export function isLunarNewYearDay(date: Date): boolean {
+  return LUNAR_NEW_YEAR.includes(isoDate(date))
+}
+
+/** Dates that fire a short fireworks salvo. */
+export function isFireworksDay(date: Date): boolean {
+  return BURST_MONTH_DAY.has(monthDayKey(date)) || isLunarNewYearDay(date)
+}
+
+export function isFireworksClick(iso: string): boolean {
+  if (holidayOn(iso)) return true
+  const date = parseIso(iso)
+  return date ? isFireworksDay(date) : false
+}
+
+export function parseFxInterval(raw: string): number {
+  const match = /^(\d+(?:\.\d+)?)(ms|s)?$/i.exec(raw.trim())
+  if (!match) return 5 * 60 * 1000
+  const amount = Number(match[1])
+  if (!Number.isFinite(amount) || amount <= 0) return 5 * 60 * 1000
+  if (match[2]?.toLowerCase() === 'ms') return amount
+  return amount * 1000
+}
+
+/** Standing canvas effects for a calendar day. At most three. No sunbeams. */
+export function effectsForDate(date: Date): FxName[] {
   const month = date.getMonth() + 1
-  const chosen: FxName[] = []
-  if (inSpan(date, 12, 20, 1, 7)) chosen.push('christmas')
-  if (inSpan(date, 12, 25, 1, 2)) chosen.push('newyear')
+  if (month >= 6 && month <= 8) return ['sparkler']
+  if (month >= 9 && month <= 11) return ['leaves']
+  if (month === 3) return ['sakura', 'butterflies']
+  if (month === 4 || month === 5) return ['sakura']
+  const chosen: FxName[] = ['snow']
+  if (inSpan(date, 12, 31, 1, 7)) chosen.push('newyear', 'christmas')
   if (lunarWindow(date)) chosen.push('lunar-new-year')
-  if (inSpan(date, 2, 13, 2, 15)) chosen.push('hearts')
-  if (month >= 3 && month <= 5) {
-    chosen.push('sakura', 'butterflies')
-  } else if (month === 11 && date.getDate() >= 20) {
-    chosen.push('leaves', 'snow')
-  } else if (month >= 9 && month <= 11) {
-    chosen.push('leaves')
-  } else if (month === 12 || month <= 2) {
-    chosen.push('snow')
-  }
-  if (tod === 'morning') chosen.push('sunbeams')
-  if (!chosen.length) chosen.push('sparkler')
+  if (month === 2 && date.getDate() >= 13 && date.getDate() <= 15) chosen.push('hearts')
   return cap(chosen)
 }
 
@@ -156,8 +181,9 @@ export function useCalendarShow() {
       const picked = raw.split(',').map(canonical).filter((item): item is FxName => item !== null)
       return cap(picked)
     }
-    return effectsForDate(clock.value, tod.value)
+    return effectsForDate(clock.value)
   })
+  const burstInterval = computed(() => parseFxInterval(queryValue(route.query.fxinterval) || ''))
   const speed = computed(() => (reduced.value ? 0.35 : 0.9))
-  return { effects, tod, speed, clock }
+  return { effects, tod, speed, clock, burstInterval }
 }
