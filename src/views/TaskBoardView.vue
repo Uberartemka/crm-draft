@@ -3,6 +3,7 @@ import { motion } from 'motion-v'
 import { onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import Icon from '../components/Icon.vue'
+import UrgentFire from '../components/UrgentFire.vue'
 import { deals, managerById, taskColumns, type TaskKind, type TaskStatus } from '../data/mock'
 import { crm, openLead, openTask, toggleTaskUrgent } from '../data/store'
 import { leadLayout } from '../leadLayout'
@@ -116,6 +117,7 @@ watch(
             @click="openTask(task.id)"
             @keydown.enter.prevent="openTask(task.id)"
           >
+            <UrgentFire v-if="task.urgent" />
             <span class="kind"><Icon :name="kindIcon[task.kind]" /> {{ kindLabel[task.kind] }}</span>
             <span class="title">
               <b>{{ task.title }}</b>
@@ -181,6 +183,8 @@ watch(
   padding-right: 4px;
 }
 .task {
+  position: relative;
+  overflow: hidden;
   text-align: left;
   color: inherit;
   border-radius: 18px;
@@ -192,10 +196,21 @@ watch(
   gap: 6px;
   cursor: pointer;
 }
+.task > :not(canvas) { position: relative; z-index: 1; }
 .task.on { outline: 2px solid var(--accent); }
-.title { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.title {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px;
+  align-items: start;
+  column-gap: 8px;
+}
+.title b { min-width: 0; overflow-wrap: break-word; }
 .fire {
-  flex: 0 0 auto;
+  width: 28px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  justify-self: center;
   border: 0;
   background: transparent;
   opacity: 0.28;
