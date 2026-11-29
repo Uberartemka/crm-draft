@@ -140,7 +140,11 @@ onMounted(() => { void ensureLiveAgenda() })
 </template>
 
 <style scoped>
-.magic { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.magic { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 8px; min-width: 0; background-color: var(--calendar-bg); background-image: none; }
+.magic header,
+.magic .week,
+.magic .grid,
+.magic footer { background-color: var(--calendar-bg); background-image: none; }
 .magic > :not(canvas) { position: relative; z-index: 1; }
 header, .nav, footer { display: flex; align-items: center; gap: 8px; }
 header { justify-content: space-between; }
@@ -154,7 +158,8 @@ h2 span { color: var(--muted); font-weight: 650; }
 .day {
   position: relative;
   border: 0;
-  background: transparent;
+  background-color: var(--calendar-bg);
+  background-image: none;
   color: inherit;
   height: 40px;
   min-height: 0;
@@ -166,7 +171,8 @@ h2 span { color: var(--muted); font-weight: 650; }
   gap: 2px;
   padding: 2px 0;
 }
-.day.out { opacity: 0.35; }
+.day.out { opacity: 1; }
+.day.out .num { opacity: 0.35; }
 .day.today:not(.on) .num { color: var(--accent); font-weight: 750; }
 .num { position: relative; z-index: 1; font-size: 13px; font-variant-numeric: tabular-nums; }
 .day.on .num { color: #fff; font-weight: 700; }

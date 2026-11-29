@@ -30,6 +30,8 @@
   --rail-on: #ffffff;
   --rail-hover: rgba(27, 40, 54, 0.07);
   --rail-sheen: rgba(255, 255, 255, 0.55);
+  --calendar-bg: #ffffff;
+  --calendar-line: #e4e8ee;
   color-scheme: light;
 }
 
@@ -60,6 +62,8 @@
   --rail-on: rgba(255, 255, 255, 0.4);
   --rail-hover: rgba(255, 255, 255, 0.32);
   --rail-sheen: rgba(255, 255, 255, 0.22);
+  --calendar-bg: #0e1828;
+  --calendar-line: #2a3548;
   color-scheme: dark;
 }
 

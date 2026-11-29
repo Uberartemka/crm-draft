@@ -138,7 +138,7 @@ function tone(status: Activity['status']): string {
       </motion.section>
 
       <motion.section
-        class="glass panel"
+        class="panel calendar-card"
         :initial="{ opacity: 0, y: 16 }"
         :animate="{ opacity: 1, y: 0 }"
         :transition="{ duration: 0.45, delay: 0.3 }"
@@ -210,6 +210,17 @@ function tone(status: Activity['status']): string {
 .mid { grid-template-columns: 1.35fr 0.85fr 0.95fr; }
 .low { grid-template-columns: 0.82fr 1.18fr; }
 .kpi, .panel { padding: 16px 16px 14px; border-radius: 26px; }
+.calendar-card {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--calendar-bg);
+  background-image: none;
+  opacity: 1;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid var(--calendar-line);
+  box-shadow: var(--shadow);
+}
 .kpi-top, .panel-hd { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .kpi-top p, .panel h2 { font-weight: 650; }
 .value { margin: 14px 0 8px; font-size: 40px; font-weight: 650; letter-spacing: -0.04em; }
