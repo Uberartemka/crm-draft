@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { FestiveFx } from 'festive-fx/vue'
 import { motion } from 'motion-v'
+import CalendarFx from './CalendarFx.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { menuBus } from '../composables/contextMenu'
 import { useOverlay } from '../composables/overlay'
@@ -176,18 +176,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <FestiveFx
-    class="board leaf-fx"
-    effect="leaves"
-    :density="0.45"
-    :speed="0.55"
-    :size="0.8"
-    :wind="0.2"
-    :ground="false"
-    :z-index="1"
-    :fullscreen="false"
-    :interactive="false"
-  >
+  <CalendarFx class="board">
     <header class="bar">
       <button type="button" class="btn-primary" @click="openCreate(cursor)">+ Новое событие</button>
       <button type="button" class="btn-ghost" @click="goToday">Сегодня</button>
@@ -370,7 +359,7 @@ onMounted(() => {
     </div>
     </Teleport>
     <EventCard :item="opened" @close="openId = null" @edit="editItem" />
-  </FestiveFx>
+  </CalendarFx>
 </template>
 
 <style scoped>
@@ -384,10 +373,6 @@ onMounted(() => {
   border-radius: 20px;
   box-shadow: var(--shadow);
   padding: 12px;
-}
-.leaf-fx :deep(.festive-fx-canvas) {
-  opacity: 0.5 !important;
-  border-radius: inherit;
 }
 .bar, .title, .actions { display: flex; align-items: center; gap: 8px; }
 .bar { flex-wrap: wrap; }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { motion } from 'motion-v'
 import { computed, onMounted, ref } from 'vue'
-import SeasonParticles from './SeasonParticles.vue'
+import CalendarFx from './CalendarFx.vue'
 import { agendaOn, ensureLiveAgenda, executorOf, longDate, monthGrid, monthTitle, shiftMonth, weekdayLabels, type AgendaItem } from '../data/agenda'
 import UserAvatar from './UserAvatar.vue'
 import { holidayOn } from '../data/holidays'
@@ -19,11 +19,6 @@ const selectedItems = computed(() => agendaOn(selected.value))
 const headline = computed(() => selectedItems.value[0])
 const selectedHoliday = computed(() => holidayOn(selected.value))
 const selectedBirthday = computed(() => birthdayOn(selected.value))
-const festiveEffect = computed(() => {
-  if (selectedBirthday.value) return 'balloons' as const
-  return themeForDate(selected.value)?.effect
-})
-
 function decorFor(date: string): DecorMark[] {
   const theme = themeForDate(date)
   if (!theme) return []
@@ -85,8 +80,7 @@ onMounted(() => { void ensureLiveAgenda() })
 </script>
 
 <template>
-  <div class="magic" @keydown="onKey">
-    <SeasonParticles :month="month" :effect="festiveEffect" />
+  <CalendarFx class="magic" @keydown="onKey">
     <header>
       <h2>{{ monthTitle(year, month).split(' ')[0] }} <span>{{ year }}</span></h2>
       <div class="nav">
@@ -142,7 +136,7 @@ onMounted(() => { void ensureLiveAgenda() })
         <p v-else class="quiet">На этот день ничего нет</p>
       </div>
     </footer>
-  </div>
+  </CalendarFx>
 </template>
 
 <style scoped>
