@@ -118,7 +118,7 @@ watch(
           >
             <span class="kind"><Icon :name="kindIcon[task.kind]" /> {{ kindLabel[task.kind] }}</span>
             <span class="title">
-              <b><span v-if="task.urgent" aria-hidden="true">🔥 </span>{{ task.title }}</b>
+              <b>{{ task.title }}</b>
               <button
                 type="button"
                 class="fire"

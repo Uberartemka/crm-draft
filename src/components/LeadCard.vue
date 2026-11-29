@@ -660,7 +660,7 @@ const ships = computed(() => {
                   <p v-if="leadTasks.length === 0" class="empty-box">По этому лиду задач пока нет.</p>
                   <ul v-else class="rows">
                     <li v-for="task in leadTasks" :key="task.id" class="task-row" @click="openTask(task.id)">
-                      <b><span v-if="task.urgent" aria-hidden="true">🔥 </span>{{ task.title }}</b>
+                      <b>{{ task.title }}</b>
                       <button
                         type="button"
                         class="fire"
