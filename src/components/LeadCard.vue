@@ -17,6 +17,7 @@ import Icon from './Icon.vue'
 import UserAvatar from './UserAvatar.vue'
 import MonthCalendar from './MonthCalendar.vue'
 import OverlayBackdrop from './OverlayBackdrop.vue'
+import UrgentFire from './UrgentFire.vue'
 
 type SectionId = 'main' | 'contacts' | 'requisites' | 'calls' | 'tasks' | 'docs' | 'comments' | 'files' | 'portal'
 
@@ -64,7 +65,6 @@ const delivery = ref<'Самовывоз' | 'Доставка'>('Доставк�
 const contractOn = ref(false)
 const calls = ref<Array<{ id: string; when: string; type: string; who: string; about: string; listen: boolean }>>([])
 const taskDraft = ref('')
-const taskUrgent = ref(false)
 const liveDocs = ref<LeadProposalRow[]>([])
 const leadDocs = computed(() => (shown.value ? proposalsForLead(shown.value.id) : []))
 
@@ -334,10 +334,9 @@ function addTask(title?: string) {
     dealId: current.id,
     due: '04.12.2026',
     managerId: manager?.id ?? 'kol',
-    urgent: taskUrgent.value,
+    urgent: false,
   })
   taskDraft.value = ''
-  taskUrgent.value = false
 }
 
 function sendComment() {
@@ -660,6 +659,7 @@ const ships = computed(() => {
                   <p v-if="leadTasks.length === 0" class="empty-box">По этому лиду задач пока нет.</p>
                   <ul v-else class="rows">
                     <li v-for="task in leadTasks" :key="task.id" class="task-row" @click="openTask(task.id)">
+                      <UrgentFire v-if="task.urgent" />
                       <b>{{ task.title }}</b>
                       <button
                         type="button"
@@ -674,14 +674,6 @@ const ships = computed(() => {
                   </ul>
                   <form class="task-add inline" @submit.prevent="addTask()">
                     <input v-model="taskDraft" class="field" aria-label="Задача" />
-                    <button
-                      type="button"
-                      class="fire"
-                      :class="{ on: taskUrgent }"
-                      :title="taskUrgent ? 'Снять срочность' : 'Срочная'"
-                      :aria-pressed="taskUrgent"
-                      @click="taskUrgent = !taskUrgent"
-                    >🔥</button>
                     <button type="submit" class="btn-primary">Поставить задачу</button>
                   </form>
                 </template>
@@ -956,12 +948,17 @@ const ships = computed(() => {
 .contact-grid .field-label { padding-top: 0; }
 .task-add { margin-top: 18px; }
 .fire {
+  width: 32px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  justify-self: center;
   border: 0;
   background: transparent;
   opacity: 0.35;
   font-size: 16px;
   line-height: 1;
-  padding: 2px 4px;
+  padding: 0;
 }
 .rows li:hover .fire,
 .fire.on { opacity: 1; }
@@ -1080,7 +1077,25 @@ textarea { width: 100%; resize: vertical; }
 .add { margin-top: 10px; }
 .rows, .thread { list-style: none; margin: 0; padding: 0; }
 .rows li, .thread li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--hairline); }
-.task-row { cursor: pointer; }
+.rows li.task-row {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content) 32px;
+  align-items: center;
+  column-gap: 12px;
+  cursor: pointer;
+}
+.rows li.task-row > :not(canvas) { position: relative; z-index: 1; }
+.rows li.task-row b {
+  grid-column: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rows li.task-row .note { grid-column: 2; text-align: right; white-space: nowrap; }
+.rows li.task-row .fire { grid-column: 3; }
 .rows li.file-row { justify-content: flex-start; }
 .row-actions button, .link { border: 0; background: transparent; color: var(--accent); font-weight: 700; }
 .split-line { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 14px 0; padding-top: 12px; border-top: 1px solid var(--hairline); }
