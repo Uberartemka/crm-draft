@@ -3,6 +3,7 @@ import { AnimatePresence, LayoutGroup, motion, MotionConfig } from 'motion-v'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CloudBackground from './components/CloudBackground.vue'
+import WaveMesh from './components/WaveMesh.vue'
 import Icon from './components/Icon.vue'
 import DocumentOverlay from './components/DocumentOverlay.vue'
 import LeadCard from './components/LeadCard.vue'
@@ -205,6 +206,7 @@ async function openNote(notice: Notice) {
     <router-view v-if="route.path === '/login'" />
     <div v-else class="app">
       <CloudBackground />
+      <WaveMesh />
       <OverlayVeil />
       <header class="top glass">
         <div ref="companyRef" class="brand menu">
