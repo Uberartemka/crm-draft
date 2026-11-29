@@ -174,9 +174,18 @@ function showDay(index: number): boolean {
 function grouped(index: number): boolean {
   const current = rows.value[index]
   const prev = rows.value[index - 1]
-  if (!current || !prev || prev.authorId !== current.authorId || prev.deleted) return false
+  if (!current || !prev || prev.authorId !== current.authorId || prev.deleted || showDay(index)) return false
   return new Date(current.createdAt).getTime() - new Date(prev.createdAt).getTime() < 5 * 60 * 1000
 }
+const runs = computed(() => {
+  const list: Array<{ mine: boolean; items: Array<{ message: (typeof rows.value)[number]; index: number }> }> = []
+  rows.value.forEach((message, index) => {
+    const last = list[list.length - 1]
+    if (last && grouped(index)) last.items.push({ message, index })
+    else list.push({ mine: message.authorId === ME, items: [{ message, index }] })
+  })
+  return list
+})
 function chunks(text: string): Array<{ kind: 'text' | 'mention' | 'kp'; value: string }> {
   return stripStrayTags(text).split(/(KP-\d+|@[А-ЯЁ][а-яё]+(?:\s[А-ЯЁ][а-яё]+)?)/g).filter(Boolean).map((value) => {
     if (value.startsWith('KP-')) return { kind: 'kp', value }
@@ -671,8 +680,10 @@ onUnmounted(() => {
       </div>
       <div v-else ref="log" class="log" role="log" @scroll="onLogScroll" @pointerdown="onLogDown" @pointermove="onLogMove" @pointerup="onLogUp" @pointercancel="onLogUp">
         <button v-if="firstUnread" type="button" class="jump" @click="scrollTo(firstUnread)">К непрочитанным</button>
-        <template v-for="(message, index) in rows" :key="message.id">
-          <p v-if="showDay(index)" class="day">{{ day(message.createdAt) }}</p>
+        <template v-for="run in runs" :key="run.items[0].message.id">
+          <p v-if="showDay(run.items[0].index)" class="day">{{ day(run.items[0].message.createdAt) }}</p>
+          <div class="run" :class="{ mine: run.mine }">
+          <template v-for="({ message, index }) in run.items" :key="message.id">
           <p v-if="message.id === firstUnread" class="unread">Непрочитанные</p>
           <div
             class="msg-row"
@@ -737,6 +748,8 @@ onUnmounted(() => {
             <button v-if="chatState.selectMode" type="button" class="tick" :class="{ on: chatState.selected.includes(message.id) }" :aria-pressed="chatState.selected.includes(message.id)" aria-label="Выделить">
               <svg v-if="chatState.selected.includes(message.id)" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.2 6.4 11 12.5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
             </button>
+          </div>
+          </template>
           </div>
         </template>
         <p v-if="typingNames" class="typing">{{ typingNames }} печатает…</p>
@@ -858,8 +871,13 @@ onUnmounted(() => {
 .msg-row { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; width: 100%; padding: 2px 4px; border-radius: 12px; }
 .msg-row.picking { grid-template-columns: minmax(0, 1fr) 28px; }
 .msg-row:hover, .msg-row.on { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.bubble { display: flex; gap: 8px; max-width: min(520px, 100%); justify-self: start; min-width: 0; }
+.run { display: flex; flex-direction: column; align-items: flex-start; width: max-content; max-width: min(520px, 100%); }
+.run.mine { align-self: flex-end; }
+.run .msg-row { width: max-content; max-width: 100%; }
+.bubble { display: flex; gap: 8px; max-width: min(520px, 100%); justify-self: start; align-self: flex-start; min-width: 0; }
 .bubble.mine { justify-self: end; flex-direction: row-reverse; }
+.run .bubble,
+.run .bubble.mine { justify-self: start; align-self: flex-start; }
 .bubble.continued { margin-top: 1px; }
 .sheet { background: color-mix(in srgb, var(--field) 88%, white); color: var(--ink); border: 1px solid var(--hairline); border-radius: 16px; padding: 6px 10px 4px; overflow: hidden; min-width: 0; }
 .bubble.tail:not(.continued) .sheet { border-radius: 16px 16px 16px 5px; }
