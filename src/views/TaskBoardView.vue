@@ -44,12 +44,9 @@ function cards(status: TaskStatus) {
         urgent: task.priority === 'urgent',
         companyName: task.assignee_name || (task.client_id ? `клиент #${task.client_id}` : 'без клиента'),
       }))
-      .sort((a, b) => Number(b.urgent) - Number(a.urgent))
   }
   return crm.tasks
     .filter((task) => task.status === status)
-    .slice()
-    .sort((a, b) => Number(b.urgent) - Number(a.urgent))
     .map((task) => ({ ...task, liveId: 0, companyName: '' }))
 }
 
@@ -217,10 +214,11 @@ watch(
   font-size: 14px;
   line-height: 1;
   padding: 0;
+  transform: scale(1.4);
+  transform-origin: center;
 }
-.task:hover .fire,
-.task:focus-within .fire,
 .fire.on { opacity: 1; }
+.fire:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .kind { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .kind svg { width: 14px; height: 14px; }
 .meta, .row { color: var(--muted); font-size: 12px; }
