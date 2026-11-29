@@ -101,10 +101,7 @@ watch(section, () => {
 })
 
 const leadTasks = computed(() =>
-  crm.tasks
-    .filter((task) => task.dealId === shown.value?.id)
-    .slice()
-    .sort((a, b) => Number(b.urgent) - Number(a.urgent)),
+  crm.tasks.filter((task) => task.dealId === shown.value?.id),
 )
 const comments = ref<Array<{ id: string; author: string; initials: string; at: string; text: string }>>([])
 const commentDraft = ref('')
@@ -959,9 +956,11 @@ const ships = computed(() => {
   font-size: 16px;
   line-height: 1;
   padding: 0;
+  transform: scale(1.4);
+  transform-origin: center;
 }
-.rows li:hover .fire,
 .fire.on { opacity: 1; }
+.fire:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .with-icon { display: flex; align-items: center; gap: 8px; }
 .clip {
   width: 14px;
