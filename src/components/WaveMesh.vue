@@ -64,8 +64,7 @@ function mount(el: HTMLElement) {
   }
 
   const wash = () => {
-    const [r, g, b] = hex(colors[0]).split(',')
-    el.style.background = `radial-gradient(120% 70% at 50% 28%, rgba(${hex(colors[1])}, 0.07), transparent 62%), rgba(${r}, ${g}, ${b}, 0.14)`
+    el.style.background = `radial-gradient(120% 60% at 50% 30%, rgba(${hex(colors[1])}, 0.07), transparent 60%), ${colors[0]}`
   }
 
   const resize = () => {
