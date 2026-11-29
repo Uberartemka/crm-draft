@@ -308,43 +308,7 @@ export function markChatRead(chatId: string): void {
   }
 }
 
-function notify(chat: Conversation, text: string, mention: boolean): void {
-  if (chat.muted && !mention) return
-  pushNotice({
-    kind: 'lead',
-    title: mention ? `Вас упомянули в «${chat.title}»` : chat.title,
-    text,
-    to: `/chat/${chat.id}`,
-  })
-}
-
-const replies = [
-  'Принял, гляну карточку после обеда.',
-  'Склад ответил: учебный остаток на месте.',
-  'Добавлю это в КП, без реальных цен.',
-  'Хорошо, отмечу в лиде.',
-]
-
-function peerFor(chat: Conversation): ManagerId {
-  return chat.memberIds.find((id) => id !== ME) || 'cha'
-}
-
-function scheduleReply(chatId: string): void {
-  const chat = chatById(chatId)
-  if (!chat || chatState.offline) return
-  const peer = peerFor(chat)
-  chatState.typing[chatId] = [peer]
-  window.setTimeout(() => {
-    chatState.typing[chatId] = []
-    const at = new Date().toISOString()
-    reopenChat(chatId)
-    chatState.messages.push(msg(chatId, peer, replies[Math.floor(Math.random() * replies.length)] || replies[0], at, { id: `reply-${at}` }))
-    const mention = false
-    if (chatId !== chatState.activeId) notify(chat, 'Новое сообщение', mention)
-  }, 2600)
-}
-
-export function sendMessage(chatId: string, text: string, extra: Partial<ChatMessage> = {}, simulate = true): ChatMessage | null {
+export function sendMessage(chatId: string, text: string, extra: Partial<ChatMessage> = {}): ChatMessage | null {
   let targetId = chatId
   if (targetId.startsWith('draft:')) {
     const chat = ensureDm(targetId.slice(6) as ManagerId)
@@ -365,7 +329,6 @@ export function sendMessage(chatId: string, text: string, extra: Partial<ChatMes
   if (!chatState.offline) {
     window.setTimeout(() => { message.delivery = 'sent' }, 250)
     window.setTimeout(() => { if (message.delivery === 'sent') message.delivery = 'delivered' }, 700)
-    if (simulate) scheduleReply(targetId)
   }
   return message
 }
@@ -443,9 +406,9 @@ export function forwardMessages(ids: string[], targetId: string, comment: string
       leadId: source.leadId,
       proposalId: source.proposalId,
       proposalLabel: source.proposalLabel,
-    }, false)
+    })
   }
-  if (comment.trim()) sendMessage(targetId, comment.trim(), {}, false)
+  if (comment.trim()) sendMessage(targetId, comment.trim())
   return true
 }
 
@@ -466,7 +429,7 @@ export function ensureLeadChat(leadId: string, title: string): Conversation {
     lastRead: {},
   }
   chatState.chats.push(chat)
-  sendMessage(id, `Открыл обсуждение по «${title}». Цифры учебные.`, { authorId: 'par' } as Partial<ChatMessage>, false)
+  sendMessage(id, `Открыл обсуждение по «${title}». Цифры учебные.`, { authorId: 'par' } as Partial<ChatMessage>)
   const seeded = chatState.messages[chatState.messages.length - 1]
   if (seeded) seeded.authorId = 'par'
   return chat
@@ -633,7 +596,7 @@ export function searchMessages(query: string, filters: SearchFilters = {}, chatI
 }
 
 export function shareProposal(chatId: string, proposalId: number, label: string, leadId?: string): void {
-  sendMessage(chatId, `Делюсь документом ${label}`, { proposalId, proposalLabel: label, leadId }, false)
+  sendMessage(chatId, `Делюсь документом ${label}`, { proposalId, proposalLabel: label, leadId })
 }
 
 export function proposalPreview(id: number): { label: string; total: string; lead: string } | null {
