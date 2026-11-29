@@ -175,6 +175,7 @@ export function useCalendarShow() {
     if (raw === 'morning' || raw === 'day' || raw === 'night') return raw
     return timeOfDay(clock.value)
   })
+  const forced = computed(() => queryValue(route.query.fx).length > 0)
   const effects = computed<FxName[]>(() => {
     const raw = queryValue(route.query.fx)
     if (raw) {
@@ -183,7 +184,6 @@ export function useCalendarShow() {
     }
     return effectsForDate(clock.value)
   })
-  const burstInterval = computed(() => parseFxInterval(queryValue(route.query.fxinterval) || ''))
   const speed = computed(() => (reduced.value ? 0.35 : 0.9))
-  return { effects, tod, speed, clock, burstInterval }
+  return { effects, tod, speed, clock, forced }
 }

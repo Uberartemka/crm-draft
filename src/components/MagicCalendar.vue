@@ -15,7 +15,17 @@ const year = ref(2026)
 const month = ref(10)
 const selected = ref(today)
 
-const cells = computed(() => monthGrid(year.value, month.value))
+const cells = computed(() => {
+  const grid = monthGrid(year.value, month.value)
+  const padded = grid.slice()
+  while (padded.length < 42) {
+    const last = padded[padded.length - 1]
+    const next = new Date(`${last.date}T00:00:00Z`)
+    next.setUTCDate(next.getUTCDate() + 1)
+    padded.push({ date: next.toISOString().slice(0, 10), day: next.getUTCDate(), outside: true })
+  }
+  return padded.slice(0, 42)
+})
 const selectedItems = computed(() => agendaOn(selected.value))
 const headline = computed(() => selectedItems.value[0])
 const selectedHoliday = computed(() => holidayOn(selected.value))
@@ -139,13 +149,16 @@ h2 span { color: var(--muted); font-weight: 650; }
 .nav button { border: 0; background: transparent; color: var(--ink); font-size: 18px; padding: 0 4px; }
 .today { color: var(--accent) !important; font-size: 13px !important; font-weight: 700; }
 .week, .grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+.grid { grid-template-rows: repeat(6, 40px); height: 240px; }
 .week span { text-align: center; color: var(--muted); font-size: 11px; text-transform: uppercase; }
 .day {
   position: relative;
   border: 0;
   background: transparent;
   color: inherit;
-  min-height: 36px;
+  height: 40px;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
