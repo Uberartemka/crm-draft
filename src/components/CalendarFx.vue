@@ -106,10 +106,10 @@ defineExpose({ burst: salvo })
 </template>
 
 <style scoped>
-.cal-root { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1; overflow: hidden; background: transparent; }
-.cal-fx { flex: 1; display: flex; flex-direction: column; min-height: 0; background: transparent; }
-.stage { position: relative; z-index: 1; display: flex; flex-direction: column; gap: inherit; min-height: inherit; min-width: 0; flex: 1; background: transparent; }
-.cal-root :deep(canvas) { background: transparent; border: 0; }
+.cal-root { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1; overflow: hidden; background-color: var(--calendar-bg); background-image: none; }
+.cal-fx { flex: 1; display: flex; flex-direction: column; min-height: 0; background-color: var(--calendar-bg); background-image: none; }
+.stage { position: relative; z-index: 1; display: flex; flex-direction: column; gap: inherit; min-height: inherit; min-width: 0; flex: 1; background-color: var(--calendar-bg); background-image: none; }
+.cal-root :deep(canvas) { background-color: transparent; background-image: none; border: 0; }
 .cal-root.drain :deep(canvas.festive-fx-canvas:not(.fx-fireworks)) {
   transition: transform 2.2s linear;
   transform: translateY(120%);

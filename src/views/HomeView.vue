@@ -211,8 +211,11 @@ function tone(status: Activity['status']): string {
 .low { grid-template-columns: 0.82fr 1.18fr; }
 .kpi, .panel { padding: 16px 16px 14px; border-radius: 26px; }
 .calendar-card {
-  background: var(--calendar-bg);
+  position: relative;
+  isolation: isolate;
+  background-color: var(--calendar-bg);
   background-image: none;
+  opacity: 1;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   border: 1px solid var(--calendar-line);
