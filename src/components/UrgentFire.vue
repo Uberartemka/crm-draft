@@ -27,6 +27,6 @@ onBeforeUnmount(() => stop())
   image-rendering: pixelated;
 }
 .urgent-fire.is-fallback {
-  background: linear-gradient(90deg, rgba(218, 58, 0, 0.16), rgba(218, 58, 0, 0.28));
+  background: linear-gradient(90deg, rgba(255, 236, 140, 0.16), rgba(255, 214, 64, 0.28));
 }
 </style>

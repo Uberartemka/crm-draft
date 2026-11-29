@@ -4,17 +4,19 @@
  * Adapted from Pixel Fire Button by Serafim (serafimcloud), MIT:
  * https://21st.dev/@serafimcloud/components/pixel-fire-button
  * That control is a canvas 2D cellular fire, not a WebGL shader: 3px cells,
- * heat that rises and cools, a red-orange-yellow palette, and a wobbling fill.
+ * heat that rises and cools, a palette, and a wobbling fill.
  * The author notes it was inspired by the Forge landing page (ui8.ai/forge)
  * and rebuilt from scratch.
  *
- * This backdrop keeps that simulation and drops the button. The molten body
- * stays in the 0.16–0.28 alpha range and fades toward the text on the left.
+ * This backdrop keeps that simulation and drops the button. The row itself
+ * stays clear: only the flame is drawn, in warm yellow through pale yellow,
+ * at 0.16–0.28 alpha. A new row ignites from both edges toward the centre.
  */
 
 const CELL = 3
 const STEPS = 38
 const TICK = 1000 / 30
+const IGNITE_MS = 800
 
 const palette = buildPalette()
 
@@ -70,28 +72,10 @@ function buildPalette() {
   const p = new Uint8Array(STEPS * 4)
   for (let s = 0; s < STEPS; s++) {
     const t = s / (STEPS - 1)
-    let r: number
-    let g: number
-    let b: number
-    if (t < 0.4) {
-      const e = t / 0.4
-      r = lerp(120, 218, e)
-      g = lerp(20, 58, e)
-      b = 0
-    } else if (t < 0.75) {
-      const e = (t - 0.4) / 0.35
-      r = lerp(218, 255, e)
-      g = lerp(58, 138, e)
-      b = lerp(0, 42, e)
-    } else {
-      const e = (t - 0.75) / 0.25
-      r = 255
-      g = lerp(138, 228, e)
-      b = lerp(42, 157, e)
-    }
-    p[s * 4] = r
-    p[s * 4 + 1] = g
-    p[s * 4 + 2] = b
+    // Warm yellow (255, 226, 96) to pale yellow (255, 250, 176). Alpha is 0 at the base.
+    p[s * 4] = 255
+    p[s * 4 + 1] = lerp(226, 250, t)
+    p[s * 4 + 2] = lerp(96, 176, t)
     p[s * 4 + 3] = Math.round(t ** 1.2 * 255)
   }
   return p
@@ -115,6 +99,7 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
   let pointerX = 0
   let hover = false
   let acc = 0
+  let elapsed = 0
   let alive = true
   let visible = false
   let staticDrawn = false
@@ -122,6 +107,17 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
   function fadeAt(x: number) {
     const u = cols <= 1 ? 1 : x / (cols - 1)
     return 0.16 + 0.12 * u
+  }
+
+  function igniteAt(x: number) {
+    if (reduced.matches || elapsed >= IGNITE_MS) return 1
+    const p = elapsed / IGNITE_MS
+    const eased = 1 - (1 - p) ** 3
+    const reach = eased * 1.22
+    const u = cols <= 1 ? 0.5 : x / (cols - 1)
+    const fromEdge = Math.min(u, 1 - u) * 2
+    if (fromEdge >= reach) return 0
+    return Math.min(1, (reach - fromEdge) / 0.22)
   }
 
   function rebuild() {
@@ -163,11 +159,14 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
     const churn = level * (1 - level) * 4
     const fill = level * (rows + 6)
     for (let x = 0; x < cols; x++) {
+      const spark = igniteAt(x)
+      if (spark <= 0) continue
       const h = fill + (waterline[x] ?? 0) * (0.4 + churn)
       const surface = rows - 1 - Math.floor(h)
+      const fuel = Math.round((STEPS - 1) * spark)
       if (level > 0.02 && surface >= 0 && surface < rows) {
-        heat[surface * cols + x] = STEPS - 1
-        if (surface + 1 < rows) heat[(surface + 1) * cols + x] = STEPS - 1
+        heat[surface * cols + x] = fuel
+        if (surface + 1 < rows) heat[(surface + 1) * cols + x] = fuel
       }
       if (level <= 0.97) continue
       if (hover) {
@@ -186,28 +185,20 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
   function paint() {
     if (!img) return
     const data = img.data
-    const churn = level * (1 - level) * 4
-    const fill = level * (rows + 6)
     for (let x = 0; x < cols; x++) {
-      const h = fill + (waterline[x] ?? 0) * (0.4 + churn)
       const fade = fadeAt(x)
+      const spark = igniteAt(x)
       for (let y = 0; y < rows; y++) {
         const idx = y * cols + x
         const o = idx * 4
         const v = heat[idx] ?? 0
         const pi = Math.min(STEPS - 1, v) * 4
         const a = palette[pi + 3] ?? 0
-        if (rows - y <= h) {
-          data[o] = 218 + ((((palette[pi] ?? 218) - 218) * a) >> 8)
-          data[o + 1] = 58 + ((((palette[pi + 1] ?? 58) - 58) * a) >> 8)
-          data[o + 2] = ((palette[pi + 2] ?? 0) * a) >> 8
-          data[o + 3] = Math.round(255 * fade)
-        } else {
-          data[o] = palette[pi] ?? 0
-          data[o + 1] = palette[pi + 1] ?? 0
-          data[o + 2] = palette[pi + 2] ?? 0
-          data[o + 3] = Math.round(a * fade)
-        }
+        const alpha = Math.round(a * fade * spark)
+        data[o] = alpha > 0 ? (palette[pi] ?? 0) : 0
+        data[o + 1] = alpha > 0 ? (palette[pi + 1] ?? 0) : 0
+        data[o + 2] = alpha > 0 ? (palette[pi + 2] ?? 0) : 0
+        data[o + 3] = alpha
       }
     }
     ctx.putImageData(img, 0, 0)
@@ -217,6 +208,7 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
     rebuild()
     if (!img || staticDrawn) return
     level = 1
+    elapsed = IGNITE_MS
     for (let i = 0; i < 28; i++) step()
     paint()
     staticDrawn = true
@@ -226,6 +218,7 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
     if (!alive || !visible || reduced.matches) return
     rebuild()
     if (!img) return
+    elapsed += dt
     level += (1 - level) * (1 - Math.exp(-dt / 240))
     acc += dt
     if (acc >= TICK) {
