@@ -8,10 +8,14 @@
  * The author notes it was inspired by the Forge landing page (ui8.ai/forge)
  * and rebuilt from scratch.
  *
- * This backdrop keeps that simulation and drops the button. Only the heat
- * pixels are drawn, masked toward the bottom of the row. Both themes keep the
- * cellular flicker, including when the system asks for reduced motion.
+ * The heat field still covers the row and still flickers in both themes,
+ * including when the system asks for reduced motion. There is no brightness
+ * pulse. After each frame the pixels are clipped to the Lucide flame path,
+ * so the fire is only visible inside that silhouette.
  */
+import { LUCIDE_FLAME } from './lucideFlame'
+
+const FLAME = new Path2D(LUCIDE_FLAME)
 
 const CELL = 3
 const STEPS = 38
@@ -98,7 +102,6 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
   let rows = 0
   let heat = new Uint8Array(0)
   let waterline = new Float32Array(0)
-  let mask = new Float32Array(0)
   let img: ImageData | null = null
   let level = 0
   let pointerX = 0
@@ -113,14 +116,6 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
   function fadeAt(x: number) {
     const u = cols <= 1 ? 1 : x / (cols - 1)
     return PEAK() * (0.6 + 0.4 * u)
-  }
-
-  const MASK_START = 0.6
-
-  function maskAt(y: number) {
-    const rise = rows <= 1 ? 1 : y / (rows - 1)
-    if (rise <= MASK_START) return 0
-    return ((rise - MASK_START) / (1 - MASK_START)) ** 1.8
   }
 
   function igniteAt(x: number) {
@@ -147,8 +142,6 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
     canvas.height = rows
     heat = new Uint8Array(cols * rows)
     waterline = new Float32Array(cols)
-    mask = new Float32Array(rows)
-    for (let y = 0; y < rows; y++) mask[y] = maskAt(y)
     img = ctx.createImageData(cols, rows)
     pointerX = cols / 2
   }
@@ -209,8 +202,7 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
         const v = heat[idx] ?? 0
         const pi = Math.min(STEPS - 1, v) * 4
         const a = palette[pi + 3] ?? 0
-        const m = mask[y] ?? 0
-        const alpha = Math.round(a * fade * spark * m)
+        const alpha = Math.round(a * fade * spark)
         data[o] = alpha > 0 ? (palette[pi] ?? 0) : 0
         data[o + 1] = alpha > 0 ? (palette[pi + 1] ?? 0) : 0
         data[o + 2] = alpha > 0 ? (palette[pi + 2] ?? 0) : 0
@@ -218,6 +210,15 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
       }
     }
     ctx.putImageData(img, 0, 0)
+    // Keep only the pixels inside the Lucide flame. The bitmap matches the
+    // card's aspect, so a uniform scale stays the icon's proportions on screen.
+    ctx.save()
+    ctx.globalCompositeOperation = 'destination-in'
+    const scale = Math.min(cols / 24, rows / 24)
+    ctx.translate((cols - 24 * scale) / 2, (rows - 24 * scale) / 2)
+    ctx.scale(scale, scale)
+    ctx.fill(FLAME)
+    ctx.restore()
   }
 
   const job: Job = (dt) => {
