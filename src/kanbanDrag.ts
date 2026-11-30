@@ -1,6 +1,8 @@
 export interface DragPoint {
   point: { x: number; y: number }
   offset: { x: number; y: number }
+  box?: LiftBox
+  cancelled?: boolean
 }
 
 export interface LiftBox {

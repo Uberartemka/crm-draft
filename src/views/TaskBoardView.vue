@@ -36,15 +36,13 @@ const liftBox = ref<LiftBox | null>(null)
 const hover = ref<TaskStatus | null>(null)
 let skipClick = false
 
-function onLift(id: string, event: PointerEvent) {
-  const el = event.currentTarget
-  if (!(el instanceof HTMLElement)) return
-  const rect = el.getBoundingClientRect()
-  liftBox.value = { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+function onLift(id: string, box: LiftBox) {
+  liftBox.value = box
   liftedId.value = id
 }
 
 function onMove(id: string, info: DragPoint) {
+  if (info.box) liftBox.value = info.box
   hover.value = (dropTarget(info.point.x, info.point.y, id, 'taskId', 'column')?.column as TaskStatus | undefined) ?? null
 }
 
@@ -56,14 +54,12 @@ function liveStatus(column: TaskStatus): UserTask['status'] {
 }
 
 function onDrop(id: string, info: DragPoint) {
-  const moved = Math.hypot(info.offset.x, info.offset.y) > 8
+  const moved = !info.cancelled && Math.hypot(info.offset.x, info.offset.y) >= 6
   const hit = dropTarget(info.point.x, info.point.y, id, 'taskId', 'column')
   hover.value = null
   liftedId.value = null
   liftBox.value = null
-  if (!moved) return
-  skipClick = true
-  if (!hit) return
+  if (!moved || !hit) return
   const status = hit.column as TaskStatus
   const beforeId = hit.beforeId === id ? null : hit.beforeId
   if (!mock && id.startsWith('live-')) {
@@ -169,9 +165,10 @@ watch(
             :box="liftedId === task.id ? liftBox : null"
             tabindex="0"
             @lift="onLift(task.id, $event)"
-            @move="(_event, info) => onMove(task.id, info)"
-            @drop="(_event, info) => onDrop(task.id, info)"
+            @move="onMove(task.id, $event)"
+            @drop="onDrop(task.id, $event)"
             @click="onCardClick(task.id)"
+            @dblclick.stop="openTask(task.id)"
             @keydown.enter.prevent="openTask(task.id)"
           >
             <UrgentFire v-if="task.urgent" />
