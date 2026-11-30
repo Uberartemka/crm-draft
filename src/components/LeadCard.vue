@@ -13,6 +13,7 @@ import { leadsApi } from '../port/api'
 import { isMockMode } from '../port/mode'
 import { leadLayout } from '../leadLayout'
 import ChatPane from './chat/ChatPane.vue'
+import FireIcon from './FireIcon.vue'
 import Icon from './Icon.vue'
 import UserAvatar from './UserAvatar.vue'
 import MonthCalendar from './MonthCalendar.vue'
@@ -665,7 +666,7 @@ const ships = computed(() => {
                         :title="task.urgent ? 'Снять срочность' : 'Срочная'"
                         :aria-label="task.urgent ? 'Снять срочность' : 'Срочная'"
                         @click.stop="toggleTaskUrgent(task.id)"
-                      >🔥</button>
+                      ><FireIcon :lit="task.urgent" /></button>
                       <span class="note">{{ managerById(task.managerId).name }} · до {{ task.due }}</span>
                     </li>
                   </ul>
@@ -952,14 +953,19 @@ const ships = computed(() => {
   justify-self: center;
   border: 0;
   background: transparent;
-  opacity: 0.35;
-  font-size: 16px;
-  line-height: 1;
+  opacity: 1;
+  color: var(--muted);
   padding: 0;
-  transform: scale(1.4);
-  transform-origin: center;
+  --flame-hot: #f59e0b;
+  --flame-deep: #ea580c;
 }
-.fire.on { opacity: 1; }
+.fire:hover { color: color-mix(in srgb, var(--muted) 45%, var(--ink)); }
+.fire.on { opacity: 1; color: #c2410c; }
+:global([data-mode='dark']) .fire.on {
+  --flame-hot: #fde047;
+  --flame-deep: #f97316;
+  color: #f59e0b;
+}
 .fire:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .with-icon { display: flex; align-items: center; gap: 8px; }
 .clip {
