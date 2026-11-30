@@ -371,6 +371,11 @@ function reset() {
   deliveryDraft.value = ''
   notice.value = ''
   error.value = ''
+  revealForm()
+}
+
+function revealForm() {
+  window.scrollTo({ top: 0, left: 0 })
 }
 
 async function openDraft(id: number) {
@@ -381,6 +386,7 @@ async function openDraft(id: number) {
     applyCurrent(data)
   }
   notice.value = current.value ? `Открыт ${docNumber(current.value)}` : ''
+  revealForm()
 }
 
 watch(docType, () => { void rememberDoc() })
