@@ -33,11 +33,8 @@ onMounted(() => {
   if (!mock) void ensureLive()
 })
 
-function onLift(id: string, event: PointerEvent) {
-  const el = event.currentTarget
-  if (!(el instanceof HTMLElement)) return
-  const rect = el.getBoundingClientRect()
-  liftBox.value = { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+function onLift(id: string, box: LiftBox) {
+  liftBox.value = box
   liftedId.value = id
 }
 
@@ -48,21 +45,17 @@ function stageAt(id: string, info: DragPoint) {
 }
 
 function onDrag(id: string, info: DragPoint) {
+  if (info.box) liftBox.value = info.box
   hover.value = stageAt(id, info)?.stage ?? null
 }
 
 function onDragEnd(id: string, info: DragPoint) {
-  const moved = Math.hypot(info.offset.x, info.offset.y) > 8
+  const moved = !info.cancelled && Math.hypot(info.offset.x, info.offset.y) >= 6
   const target = stageAt(id, info)
   hover.value = null
   liftedId.value = null
   liftBox.value = null
-  if (!moved) {
-    openLead(id)
-    return
-  }
-  skipClick = true
-  if (!target) return
+  if (!moved || !target) return
   if (!mock) {
     void moveLiveLead(id, target.stage)
     return
@@ -144,9 +137,10 @@ watch(
           :lifted="liftedId === deal.id"
           :box="liftedId === deal.id ? liftBox : null"
           @lift="onLift(deal.id, $event)"
-          @move="(_event, info) => onDrag(deal.id, info)"
-          @drop="(_event, info) => onDragEnd(deal.id, info)"
+          @move="onDrag(deal.id, $event)"
+          @drop="onDragEnd(deal.id, $event)"
           @click="onCardClick(deal.id)"
+          @dblclick.stop="openLead(deal.id)"
         >
           <span class="id">{{ deal.id }}</span>
           <b>{{ deal.company }}</b>
