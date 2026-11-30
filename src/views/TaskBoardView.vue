@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { motion } from 'motion-v'
-import { onMounted, watch } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import FireIcon from '../components/FireIcon.vue'
 import Icon from '../components/Icon.vue'
+import KanbanCard from '../components/KanbanCard.vue'
 import UrgentFire from '../components/UrgentFire.vue'
 import { deals, managerById, taskColumns, type TaskKind, type TaskStatus } from '../data/mock'
-import { crm, openLead, openTask, toggleTaskUrgent } from '../data/store'
+import { crm, moveTask, openLead, openTask, toggleTaskUrgent } from '../data/store'
+import { dropTarget, type DragPoint, type LiftBox } from '../kanbanDrag'
 import { leadLayout } from '../leadLayout'
 import { tasksApi } from '../port/api'
-import { ensureLive, liveTasks, taskColumn } from '../port/live'
+import { ensureLive, liveTasks, moveLiveTask, taskColumn } from '../port/live'
+import type { UserTask } from '../port/types'
 import { isMockMode } from '../port/mode'
 import { markScrolling } from '../kanbanScroll'
 
@@ -28,6 +31,56 @@ const kindLabel: Record<TaskKind, string> = {
 }
 
 const mock = isMockMode()
+const liftedId = ref<string | null>(null)
+const liftBox = ref<LiftBox | null>(null)
+const hover = ref<TaskStatus | null>(null)
+let skipClick = false
+
+function onLift(id: string, event: PointerEvent) {
+  const el = event.currentTarget
+  if (!(el instanceof HTMLElement)) return
+  const rect = el.getBoundingClientRect()
+  liftBox.value = { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+  liftedId.value = id
+}
+
+function onMove(id: string, info: DragPoint) {
+  hover.value = (dropTarget(info.point.x, info.point.y, id, 'taskId', 'column')?.column as TaskStatus | undefined) ?? null
+}
+
+function liveStatus(column: TaskStatus): UserTask['status'] {
+  if (column === 'doing') return 'in_progress'
+  if (column === 'late') return 'blocked'
+  if (column === 'done') return 'done'
+  return 'todo'
+}
+
+function onDrop(id: string, info: DragPoint) {
+  const moved = Math.hypot(info.offset.x, info.offset.y) > 8
+  const hit = dropTarget(info.point.x, info.point.y, id, 'taskId', 'column')
+  hover.value = null
+  liftedId.value = null
+  liftBox.value = null
+  if (!moved) return
+  skipClick = true
+  if (!hit) return
+  const status = hit.column as TaskStatus
+  const beforeId = hit.beforeId === id ? null : hit.beforeId
+  if (!mock && id.startsWith('live-')) {
+    const before = beforeId?.startsWith('live-') ? Number(beforeId.slice(5)) : null
+    void moveLiveTask(Number(id.slice(5)), liveStatus(status), before)
+    return
+  }
+  moveTask(id, status, beforeId)
+}
+
+function onCardClick(id: string) {
+  if (skipClick) {
+    skipClick = false
+    return
+  }
+  openTask(id)
+}
 
 function cards(status: TaskStatus) {
   if (!mock) {
@@ -90,19 +143,19 @@ watch(
     <header class="page-head">
       <div>
         <h1>Задачи</h1>
-        <p class="note">Доска задач. Карточка открывает задачу.</p>
+        <p class="note">Доска задач. Карточку можно перетащить между колонками, щелчок открывает задачу.</p>
       </div>
     </header>
     <div class="board">
-      <section v-for="column in taskColumns" :key="column.id" class="col glass kanban-col">
+      <section v-for="column in taskColumns" :key="column.id" class="col glass kanban-col" :class="{ hot: hover === column.id }" :data-column="column.id">
         <header>
           <h2>{{ column.title }}</h2>
           <span>{{ cards(column.id).length }}</span>
         </header>
         <div class="kanban-scroll" @scroll="markScrolling">
-          <motion.article
-            v-for="task in cards(column.id)"
-            :key="task.id"
+          <template v-for="task in cards(column.id)" :key="task.id">
+          <div v-if="liftedId === task.id" class="task placeholder" data-placeholder="1" :style="liftBox ? { height: `${liftBox.height}px` } : undefined"></div>
+          <KanbanCard
             layout
             :layout-id="crm.openTaskId === task.id ? undefined : `task-${task.id}`"
             :crossfade="false"
@@ -110,9 +163,15 @@ watch(
             class="task"
             data-ctx="task"
             :data-ctx-id="task.id"
+            :data-task-id="task.id"
             :class="{ on: crm.openTaskId === task.id }"
+            :lifted="liftedId === task.id"
+            :box="liftedId === task.id ? liftBox : null"
             tabindex="0"
-            @click="openTask(task.id)"
+            @lift="onLift(task.id, $event)"
+            @move="(_event, info) => onMove(task.id, info)"
+            @drop="(_event, info) => onDrop(task.id, info)"
+            @click="onCardClick(task.id)"
             @keydown.enter.prevent="openTask(task.id)"
           >
             <UrgentFire v-if="task.urgent" />
@@ -133,7 +192,8 @@ watch(
               <span>до {{ task.due }}</span>
               <span>{{ managerById(task.managerId).name }}</span>
             </span>
-          </motion.article>
+          </KanbanCard>
+          </template>
         </div>
       </section>
     </div>
@@ -168,6 +228,7 @@ watch(
   border-radius: 24px;
   overflow: hidden;
 }
+.col.hot { outline: 2px solid var(--accent); }
 .col header { display: flex; justify-content: space-between; gap: 8px; flex: none; }
 .col h2 { font-size: 15px; font-weight: 700; }
 .col header span { color: var(--muted); }
@@ -192,7 +253,12 @@ watch(
   display: flex;
   flex-direction: column;
   gap: 6px;
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none;
+}
+.task.placeholder {
+  visibility: hidden;
+  pointer-events: none;
 }
 .task > :not(canvas) { position: relative; z-index: 1; }
 .task.on { outline: 2px solid var(--accent); }
