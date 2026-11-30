@@ -20,7 +20,7 @@ import MonthCalendar from './MonthCalendar.vue'
 import OverlayBackdrop from './OverlayBackdrop.vue'
 import UrgentFire from './UrgentFire.vue'
 
-type SectionId = 'main' | 'contacts' | 'requisites' | 'calls' | 'tasks' | 'docs' | 'comments' | 'files' | 'portal'
+type SectionId = 'main' | 'contacts' | 'requisites' | 'calls' | 'tasks' | 'docs' | 'comments' | 'files'
 
 const router = useRouter()
 const deal = computed(() => crm.deals.find((item) => item.id === crm.openLeadId) ?? null)
@@ -34,7 +34,6 @@ const sections: Array<{ id: SectionId; label: string; icon: 'user' | 'phone' | '
   { id: 'docs', label: 'КП и счета', icon: 'bill' },
   { id: 'comments', label: 'Комментарии', icon: 'chat' },
   { id: 'files', label: 'Вложения', icon: 'clip' },
-  { id: 'portal', label: 'Личный кабинет клиента', icon: 'key' },
 ]
 
 const industries = ['Производство', 'СХП', 'Маслозавод', 'Торгующий', 'OEM', 'Сервис']
@@ -108,8 +107,6 @@ const comments = ref<Array<{ id: string; author: string; initials: string; at: s
 const commentDraft = ref('')
 const files = ref<string[]>([])
 const dragFile = ref(false)
-const portalLink = ref('')
-const portalNote = ref('')
 const commKind = ref<'Встреча' | 'Звонок'>('Звонок')
 const commAt = ref('2026-11-27T21:00')
 const commOn = ref(true)
@@ -194,8 +191,6 @@ function seed(current: Deal) {
     { id: 'm4', author: 'Сергей Никитин', initials: 'СН', at: '27.11.2026, 16:20', text: 'встреча 4 декабря в 10 утра' },
   ]
   files.value = ['спецификация-demo-6204.pdf', 'счёт-учебный.xlsx']
-  portalLink.value = ''
-  portalNote.value = ''
   commKind.value = 'Звонок'
   commAt.value = '2026-11-27T21:00'
   commOn.value = true
@@ -345,10 +340,6 @@ function onDropFile(event: DragEvent) {
   const list = event.dataTransfer?.files
   if (!list) return
   for (const file of list) files.value.push(file.name)
-}
-
-function makePortalLink() {
-  portalLink.value = `https://demo.crm/enter/${numberLabel.value}-${Math.random().toString(36).slice(2, 8)}`
 }
 
 function save() {
@@ -718,22 +709,6 @@ const ships = computed(() => {
                     </li>
                   </ul>
                 </template>
-
-                <template v-else>
-                  <div class="stack-blocks">
-                    <h2>Личный кабинет клиента</h2>
-                    <div>
-                      <button type="button" class="btn-primary" @click="makePortalLink">Ссылка для входа</button>
-                      <p v-if="portalLink" class="link-box">{{ portalLink }}</p>
-                    </div>
-                    <div class="links">
-                      <button type="button" class="btn-ghost" @click="portalNote = 'Портал'">Портал</button>
-                      <button type="button" class="btn-ghost" @click="portalNote = 'HHB'">HHB</button>
-                    </div>
-                    <p v-if="portalNote">{{ portalNote }}</p>
-                    <p class="empty-box">Заявки из кабинета: Пока нет</p>
-                  </div>
-                </template>
               </motion.div>
             </AnimatePresence>
           </div>
@@ -964,8 +939,6 @@ footer { justify-content: flex-end; }
 }
 .clip-lg { width: 16px; height: 16px; }
 .value-line { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.stack-blocks { display: flex; flex-direction: column; gap: 18px; }
-.stack-blocks .link-box { margin-top: 10px; }
 .phone-list { list-style: none; margin: 0; padding: 0; }
 .phone-row {
   display: grid;
@@ -1124,7 +1097,6 @@ td { padding: 10px 8px 10px 0; border-top: 1px solid var(--hairline); vertical-a
 }
 .drop.over { outline: 2px solid var(--accent); }
 .drop input { position: absolute; inset: 0; opacity: 0; }
-.link-box { margin-top: 10px; padding: 10px; border-radius: 12px; background: var(--field); }
 footer { border-top: 1px solid var(--lead-line); justify-content: space-between; }
 .chip-btn {
   border: 1px solid var(--line);
