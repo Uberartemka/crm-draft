@@ -171,6 +171,15 @@ function showDay(index: number): boolean {
   if (index === 0) return true
   return day(rows.value[index].createdAt) !== day(rows.value[index - 1].createdAt)
 }
+function quoted(id?: string) {
+  if (!id) return null
+  return rows.value.find((item) => item.id === id) || null
+}
+function quoteOf(id?: string) {
+  const source = quoted(id)
+  if (!source) return null
+  return { name: personName(source.authorId), text: source.text || 'Сообщение' }
+}
 function grouped(index: number): boolean {
   const current = rows.value[index]
   const prev = rows.value[index - 1]
@@ -698,12 +707,15 @@ onUnmounted(() => {
               class="bubble"
               :class="{ mine: message.authorId === ME, continued: grouped(index), tail: !hasNext(index), flash: spotlight === message.id }"
             >
-              <UserAvatar v-if="!grouped(index)" :id="message.authorId" />
+              <UserAvatar v-if="!grouped(index) && message.authorId !== ME" :id="message.authorId" />
               <div class="sheet">
-                <header v-if="!grouped(index)">
+                <header v-if="!grouped(index) && message.authorId !== ME">
                   <b>{{ personName(message.authorId) }}</b>
                 </header>
-                <button v-if="message.replyTo" type="button" class="quote" @click="scrollTo(message.replyTo)">{{ rows.find((item) => item.id === message.replyTo)?.text || 'Сообщение' }}</button>
+                <button v-if="quoteOf(message.replyTo)" type="button" class="quote" @click="scrollTo(message.replyTo || '')">
+                  <b>{{ quoteOf(message.replyTo)?.name }}</b>
+                  <span>{{ quoteOf(message.replyTo)?.text }}</span>
+                </button>
                 <p v-if="message.forwardedFrom" class="fwd">Переслано от {{ message.forwardedFrom.name }}</p>
                 <p v-if="message.deleted" class="stub">Сообщение удалено</p>
                 <p v-else-if="message.text" class="copy">
@@ -866,33 +878,32 @@ onUnmounted(() => {
 .presence.on { background: #1f9d55; }
 .mark { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: #d9e7f8; color: #1a4e86; font-weight: 800; }
 .main { min-width: 0; }
-.log { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 0; padding-bottom: 8px; }
-.day, .unread, .jump { align-self: center; font-size: 12px; color: var(--muted); border: 0; background: color-mix(in srgb, var(--lead-bg) 80%, transparent); border-radius: 99px; padding: 2px 8px; margin: 6px 0; }
-.msg-row { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; width: 100%; padding: 2px 4px; border-radius: 12px; }
-.msg-row.picking { grid-template-columns: minmax(0, 1fr) 28px; }
-.msg-row:hover, .msg-row.on { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-.run { display: flex; flex-direction: column; align-items: flex-start; width: max-content; max-width: min(520px, 100%); }
-.run.mine { align-self: flex-end; }
-.run .msg-row { width: max-content; max-width: 100%; }
-.bubble { display: flex; gap: 8px; max-width: min(520px, 100%); justify-self: start; align-self: flex-start; min-width: 0; }
-.bubble.mine { justify-self: end; flex-direction: row-reverse; }
-.run .bubble,
-.run .bubble.mine { justify-self: start; align-self: flex-start; }
-.bubble.continued { margin-top: 1px; }
-.sheet { background: color-mix(in srgb, var(--field) 88%, white); color: var(--ink); border: 1px solid var(--hairline); border-radius: 16px; padding: 6px 10px 4px; overflow: hidden; min-width: 0; }
-.bubble.tail:not(.continued) .sheet { border-radius: 16px 16px 16px 5px; }
-.bubble.mine.tail:not(.continued) .sheet { border-radius: 16px 16px 5px 16px; }
-.bubble.continued:not(.tail) .sheet { border-radius: 6px 16px 16px 6px; }
-.bubble.mine.continued:not(.tail) .sheet { border-radius: 16px 6px 6px 16px; }
-.bubble.continued.tail .sheet { border-radius: 6px 16px 16px 5px; }
-.bubble.mine.continued.tail .sheet { border-radius: 16px 6px 5px 16px; }
-.bubble:not(.tail):not(.continued) .sheet { border-radius: 16px 16px 16px 6px; }
-.bubble.mine:not(.tail):not(.continued) .sheet { border-radius: 16px 16px 6px 16px; }
-.bubble.mine .sheet { background: color-mix(in srgb, #2c6eaf 16%, white); color: var(--ink); }
+.log { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 4px 2px 8px; }
+.day, .unread, .jump { align-self: center; font-size: 12px; color: var(--muted); border: 0; background: color-mix(in srgb, var(--lead-bg) 80%, transparent); border-radius: 99px; padding: 2px 8px; margin: 8px 0 4px; }
+.msg-row { display: flex; align-items: flex-end; gap: 6px; width: fit-content; max-width: 100%; padding: 0; border-radius: 14px; }
+.msg-row.picking { width: fit-content; }
+.msg-row.on { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.run { display: flex; flex-direction: column; align-items: flex-start; align-self: flex-start; width: max-content; max-width: 68%; gap: 3px; margin-top: 11px; }
+.run.mine { align-self: flex-end; align-items: flex-end; }
+.bubble { display: flex; gap: 8px; align-items: flex-end; max-width: 100%; width: fit-content; min-width: 0; }
+.sheet { background: #f2f4f7; color: var(--ink); border: 0; border-radius: 15px; padding: 6px 9px 4px; overflow: hidden; min-width: 0; width: fit-content; max-width: 100%; }
+.bubble.tail:not(.continued) .sheet { border-radius: 15px 15px 15px 5px; }
+.bubble.mine.tail:not(.continued) .sheet { border-radius: 15px 15px 5px 15px; }
+.bubble.continued:not(.tail) .sheet { border-radius: 5px 15px 15px 5px; }
+.bubble.mine.continued:not(.tail) .sheet { border-radius: 15px 5px 5px 15px; }
+.bubble.continued.tail .sheet { border-radius: 5px 15px 15px 5px; }
+.bubble.mine.continued.tail .sheet { border-radius: 15px 5px 5px 15px; }
+.bubble:not(.tail):not(.continued) .sheet { border-radius: 15px 15px 15px 5px; }
+.bubble.mine:not(.tail):not(.continued) .sheet { border-radius: 15px 15px 5px 15px; }
+.bubble.mine .sheet { background: #d4e8f8; color: #102033; }
 .bubble.flash .sheet { outline: 2px solid var(--accent); }
 .bubble header { display: flex; gap: 8px; align-items: baseline; }
-.bubble time, .fwd, .quote { color: var(--muted); font-size: 12px; }
-.bubble p { margin: 0; white-space: pre-wrap; }
+.bubble header b { color: #2b5278; font-size: 13px; }
+.bubble time, .fwd { color: var(--muted); font-size: 11px; }
+.quote { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; margin: 2px 0 4px; padding: 1px 0 1px 8px; border: 0; border-left: 3px solid #3d8fd1; background: transparent; color: inherit; text-align: left; max-width: 100%; }
+.quote b { color: #2b5278; font-size: 13px; }
+.quote span { font-size: 13px; opacity: 0.82; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chip, mark { background: transparent; color: #2c6eaf; font-weight: 750; border: 0; padding: 0; }
 .card { display: flex; flex-direction: column; margin-top: 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--lead-bg); padding: 8px; text-align: left; }
 .stamp {
@@ -900,10 +911,11 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  margin: 6px 0 0 10px;
+  margin: 4px 0 0 8px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11px;
   line-height: 14px;
+  white-space: nowrap;
 }
 .stamp button { border: 0; background: transparent; color: #b42318; font-size: 12px; line-height: 14px; padding: 0; }
 .checks {
@@ -1004,14 +1016,17 @@ textarea::placeholder { color: var(--muted); }
   .bubble, .modal { animation: none; }
 }
 .shell.night .sheet {
-  background: #243044;
-  color: #eef3f8;
-  border-color: rgba(255, 255, 255, 0.16);
+  background: #182533;
+  color: #e8eef4;
+  border-color: transparent;
 }
 .shell.night .bubble.mine .sheet {
-  background: #1a4336;
-  color: #f4fff8;
+  background: #2b5278;
+  color: #f4f8fc;
 }
+.shell.night .bubble header b,
+.shell.night .quote b { color: #6ab3f3; }
+.shell.night .quote { border-left-color: #6ab3f3; }
 .shell.night .stamp,
 .shell.night .fwd,
 .shell.night .quote,
@@ -1022,12 +1037,13 @@ textarea::placeholder { color: var(--muted); }
 .shell.night .typing { color: #d5e0ea; }
 .shell.night .bubble.mine .stamp,
 .shell.night .bubble.mine .fwd,
+.shell.night .bubble.mine .stub { color: rgba(244, 248, 252, 0.72); }
 .shell.night .bubble.mine .quote,
-.shell.night .bubble.mine .stub { color: #d7eee2; }
-.shell.night .checks { color: #d5e0ea; }
-.shell.night .bubble.mine .checks { color: #d7eee2; }
+.shell.night .bubble.mine .quote span { color: #f4f8fc; }
+.shell.night .checks { color: #8ea4b8; }
+.shell.night .bubble.mine .checks { color: rgba(244, 248, 252, 0.72); }
 .shell.night .checks.read,
-.shell.night .bubble.mine .checks.read { color: #8fd4a8; }
+.shell.night .bubble.mine .checks.read { color: #7ec8ff; }
 .shell.night .chip,
 .shell.night .sheet mark { color: #9be0b4; }
 .shell.night .card,
