@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { motion } from 'motion-v'
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { formatRub } from '../data/format'
 import { planPercent, seriesTotal, type SalesPoint } from '../data/sales'
 
@@ -13,22 +13,37 @@ const props = withDefaults(
   { chartId: 'flow', tall: false },
 )
 
-const width = 640
-const height = 220
-const pad = { l: 68, r: 28, t: 14, b: 26 }
+const plotEl = ref<HTMLElement | null>(null)
+const svgW = ref(640)
+const svgH = computed(() => (props.tall ? 280 : 168))
+const pad = { l: 58, r: 16, t: 14, b: 26 }
 const hover = ref<number | null>(null)
+let resize: ResizeObserver | null = null
+
+function measure() {
+  const width = plotEl.value?.clientWidth ?? 0
+  if (width > 0) svgW.value = Math.round(width)
+}
+
+onMounted(() => {
+  measure()
+  resize = new ResizeObserver(() => measure())
+  if (plotEl.value) resize.observe(plotEl.value)
+})
+
+onBeforeUnmount(() => resize?.disconnect())
 
 const max = computed(() => Math.max(...props.points.flatMap((point) => [point.fact, point.plan]), 1) * 1.12)
-const plotW = width - pad.l - pad.r
-const plotH = height - pad.t - pad.b
+const plotW = computed(() => Math.max(1, svgW.value - pad.l - pad.r))
+const plotH = computed(() => svgH.value - pad.t - pad.b)
 
 function xAt(index: number): number {
-  if (props.points.length <= 1) return pad.l + plotW / 2
-  return pad.l + (index / (props.points.length - 1)) * plotW
+  if (props.points.length <= 1) return pad.l + plotW.value / 2
+  return pad.l + (index / (props.points.length - 1)) * plotW.value
 }
 
 function yAt(value: number): number {
-  return pad.t + (1 - value / max.value) * plotH
+  return pad.t + (1 - value / max.value) * plotH.value
 }
 
 function smooth(values: number[]): string {
@@ -54,7 +69,7 @@ function area(values: number[]): string {
   if (!line) return ''
   const last = xAt(values.length - 1)
   const first = xAt(0)
-  const base = pad.t + plotH
+  const base = pad.t + plotH.value
   return `${line} L ${last.toFixed(1)} ${base.toFixed(1)} L ${first.toFixed(1)} ${base.toFixed(1)} Z`
 }
 
@@ -79,7 +94,7 @@ const active = computed(() => (hover.value == null ? null : props.points[hover.v
 
 const tipStyle = computed(() => {
   if (hover.value == null) return {}
-  const x = (xAt(hover.value) / width) * 100
+  const x = (xAt(hover.value) / svgW.value) * 100
   return {
     left: `${x}%`,
     transform: x > 72 ? 'translate(-100%, 0)' : 'translate(0, 0)',
@@ -90,7 +105,7 @@ function onMove(event: PointerEvent) {
   const svg = event.currentTarget
   if (!(svg instanceof SVGSVGElement) || props.points.length === 0) return
   const rect = svg.getBoundingClientRect()
-  const x = ((event.clientX - rect.left) / rect.width) * width
+  const x = ((event.clientX - rect.left) / rect.width) * svgW.value
   let nearest = 0
   let best = Infinity
   props.points.forEach((_, index) => {
@@ -111,9 +126,10 @@ function onMove(event: PointerEvent) {
       <span><i class="plan" /> План <b>{{ formatRub(planTotal) }}</b></span>
       <span class="share">{{ planPercent(factTotal, planTotal) }}% плана</span>
     </div>
-    <div class="plot">
+    <div ref="plotEl" class="plot">
       <svg
-        :viewBox="`0 0 ${width} ${height}`"
+        :viewBox="`0 0 ${svgW} ${svgH}`"
+        preserveAspectRatio="none"
         role="img"
         aria-label="Факт и план"
         @pointermove="onMove"
@@ -130,7 +146,7 @@ function onMove(event: PointerEvent) {
           </linearGradient>
         </defs>
         <g class="grid">
-          <line v-for="y in grid" :key="y" :x1="pad.l" :x2="width - pad.r" :y1="y" :y2="y" />
+          <line v-for="y in grid" :key="y" :x1="pad.l" :x2="svgW - pad.r" :y1="y" :y2="y" />
           <text v-for="(y, index) in grid" :key="`t-${y}`" :x="pad.l - 8" :y="y + 4" text-anchor="end">
             {{ index > 0 && index % 2 === 0 ? axisLabel(max * (index / 4)) : '' }}
           </text>
@@ -179,7 +195,7 @@ function onMove(event: PointerEvent) {
             v-for="(point, index) in points"
             :key="`${index}-${point.tip ?? point.label}`"
             :x="xAt(index)"
-            :y="height - 8"
+            :y="svgH - 8"
             text-anchor="middle"
           >{{ point.label }}</text>
         </g>
