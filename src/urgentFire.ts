@@ -8,9 +8,9 @@
  * The author notes it was inspired by the Forge landing page (ui8.ai/forge)
  * and rebuilt from scratch.
  *
- * This backdrop keeps that simulation and drops the button. Light cards use a
- * saturated amber wash at about 0.35–0.55 alpha. Dark cards keep the same
- * flicker envelope, with a deep red body, orange embers, and a thin amber rim.
+ * This backdrop keeps that simulation and drops the button. Only the heat
+ * pixels are drawn. Light is one steady amber frame. Dark keeps the flicker,
+ * in deep red with orange embers.
  */
 
 const CELL = 3
@@ -190,58 +190,29 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
     if (!img) return
     const data = img.data
     const light = themeLight()
-    const pulse = light ? 0.72 + 0.28 * Math.sin(elapsed / 180) : 0.86 + 0.14 * Math.sin(elapsed / 210)
     for (let x = 0; x < cols; x++) {
       const fade = fadeAt(x, light)
       const spark = igniteAt(x)
-      const wave = waterline[x] ?? 0
-      const h = level * (rows * 0.82) + wave * (0.7 + level * (1 - level) * 2)
       for (let y = 0; y < rows; y++) {
         const idx = y * cols + x
         const o = idx * 4
-        if (spark <= 0) {
+        const v = heat[idx] ?? 0
+        if (spark <= 0 || (!light && v <= 0)) {
           data[o] = 0
           data[o + 1] = 0
           data[o + 2] = 0
           data[o + 3] = 0
           continue
         }
-        const v = heat[idx] ?? 0
         const pi = Math.min(STEPS - 1, v) * 4
         const heatAlpha = (palette[pi + 3] ?? 0) / 255
-        const fromBottom = rows - 1 - y
-        const inBody = fromBottom <= h
-        const flicker = light
-          ? (inBody ? 0.78 + 0.55 * heatAlpha : heatAlpha)
-          : (inBody ? 0.72 + 0.28 * heatAlpha : heatAlpha)
-        const rim = !light && (x <= 0 || y <= 0 || x >= cols - 1 || y >= rows - 1)
-        const alpha = Math.round(255 * (rim ? Math.max(0.78, fade * spark * pulse) : Math.min(light ? 0.62 : 1, fade * spark * pulse * flicker)))
-        let red = 0
-        let green = 0
-        let blue = 0
-        if (light) {
-          const hot = inBody ? heatAlpha : Math.min(1, heatAlpha + 0.45)
-          red = Math.round(245 + (194 - 245) * hot)
-          green = Math.round(158 + (65 - 158) * hot)
-          blue = Math.round(11 + (12 - 11) * hot)
-        } else if (rim) {
-          red = 245
-          green = 158
-          blue = 11
-        } else if (heatAlpha > 0.62) {
-          red = 249
-          green = 115
-          blue = 22
-        } else if (inBody) {
-          const deep = 1 - heatAlpha
-          red = Math.round(220 + (185 - 220) * deep)
-          green = Math.round(38 + (28 - 38) * deep)
-          blue = Math.round(38 + (28 - 38) * deep)
-        } else {
-          red = 234
-          green = 88
-          blue = 12
-        }
+        const alpha = light
+          ? Math.round(255 * fade * spark)
+          : Math.round(255 * Math.min(0.5, fade * spark * (0.55 + 0.45 * heatAlpha)))
+        const hot = Math.min(1, heatAlpha)
+        const red = light ? Math.round(245 + (234 - 245) * (x / Math.max(1, cols - 1))) : (hot > 0.62 ? 249 : Math.round(220 + (185 - 220) * (1 - hot)))
+        const green = light ? Math.round(158 + (88 - 158) * (x / Math.max(1, cols - 1))) : (hot > 0.62 ? 115 : Math.round(38 + (28 - 38) * (1 - hot)))
+        const blue = light ? 11 : (hot > 0.62 ? 22 : Math.round(38 + (28 - 38) * (1 - hot)))
         data[o] = alpha > 0 ? red : 0
         data[o + 1] = alpha > 0 ? green : 0
         data[o + 2] = alpha > 0 ? blue : 0
@@ -261,8 +232,12 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
     staticDrawn = true
   }
 
+  function holdStill(): boolean {
+    return reduced.matches || themeLight()
+  }
+
   const job: Job = (dt) => {
-    if (!alive || !visible || reduced.matches) return
+    if (!alive || !visible || holdStill()) return
     rebuild()
     if (!img) return
     elapsed += dt
@@ -277,8 +252,9 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
 
   function sync() {
     if (!alive) return
-    if (reduced.matches) {
+    if (holdStill()) {
       unschedule(job)
+      staticDrawn = false
       paintStatic()
       return
     }
@@ -297,7 +273,10 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
     const prev = cols
     rebuild()
     if (cols !== prev) staticDrawn = false
-    if (reduced.matches) paintStatic()
+    if (holdStill()) {
+      staticDrawn = false
+      paintStatic()
+    }
   })
   ro.observe(canvas)
 
@@ -317,8 +296,7 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
   parent?.addEventListener('pointerleave', onLeave)
   reduced.addEventListener('change', sync)
   const onMode = () => {
-    staticDrawn = false
-    if (reduced.matches) paintStatic()
+    sync()
   }
   const modeObserver = new MutationObserver(onMode)
   modeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mode'] })
