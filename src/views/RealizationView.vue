@@ -249,6 +249,7 @@ td small { display: block; color: var(--muted); }
 .row { cursor: pointer; }
 .sort { border: 0; background: transparent; color: var(--muted); font-weight: 700; }
 .pill { display: inline-flex; margin-right: 4px; border-radius: 999px; padding: 2px 8px; background: var(--ink); color: #fff; font-size: 11px; }
+[data-mode='dark'] .pill { background: var(--bg-1); color: var(--ink); border: 1px solid var(--line); }
 .pill.blue { background: #d9e7f8; color: #1a4e86; }
 label { display: flex; gap: 4px; align-items: center; font-size: 12px; }
 .banner, .empty { color: var(--muted); }
