@@ -9,8 +9,8 @@
  * and rebuilt from scratch.
  *
  * This backdrop keeps that simulation and drops the button. Only the heat
- * pixels are drawn, masked toward the bottom of the row. Light is one steady
- * amber frame. Dark keeps the flicker in warm yellow.
+ * pixels are drawn, masked toward the bottom of the row. Both themes keep the
+ * cellular flicker, including when the system asks for reduced motion.
  */
 
 const CELL = 3
@@ -87,7 +87,6 @@ function buildPalette(dark: boolean) {
 let palette = buildPalette(isDark())
 
 export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   const context = canvas.getContext('2d', { alpha: true })
   if (!context) {
     canvas.classList.add('is-fallback')
@@ -108,11 +107,6 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
   let elapsed = 0
   let alive = true
   let visible = false
-  let staticDrawn = false
-
-  function themeLight(): boolean {
-    return !isDark()
-  }
 
   const PEAK = () => (isDark() ? 0.4 : 0.6)
 
@@ -130,7 +124,7 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
   }
 
   function igniteAt(x: number) {
-    if (reduced.matches || elapsed >= IGNITE_MS) return 1
+    if (elapsed >= IGNITE_MS) return 1
     const p = elapsed / IGNITE_MS
     const eased = 1 - (1 - p) ** 3
     const reach = eased * 1.22
@@ -157,7 +151,6 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
     for (let y = 0; y < rows; y++) mask[y] = maskAt(y)
     img = ctx.createImageData(cols, rows)
     pointerX = cols / 2
-    staticDrawn = false
   }
 
   function step() {
@@ -227,22 +220,8 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
     ctx.putImageData(img, 0, 0)
   }
 
-  function paintStatic() {
-    rebuild()
-    if (!img || staticDrawn) return
-    level = 1
-    elapsed = IGNITE_MS
-    for (let i = 0; i < 28; i++) step()
-    paint()
-    staticDrawn = true
-  }
-
-  function holdStill(): boolean {
-    return reduced.matches || themeLight()
-  }
-
   const job: Job = (dt) => {
-    if (!alive || !visible || holdStill()) return
+    if (!alive || !visible) return
     rebuild()
     if (!img) return
     elapsed += dt
@@ -257,13 +236,6 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
 
   function sync() {
     if (!alive) return
-    if (holdStill()) {
-      unschedule(job)
-      staticDrawn = false
-      paintStatic()
-      return
-    }
-    staticDrawn = false
     if (visible && !document.hidden) schedule(job)
     else unschedule(job)
   }
@@ -275,13 +247,8 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
   io.observe(canvas)
 
   const ro = new ResizeObserver(() => {
-    const prev = cols
     rebuild()
-    if (cols !== prev) staticDrawn = false
-    if (holdStill()) {
-      staticDrawn = false
-      paintStatic()
-    }
+    if (visible && !document.hidden) schedule(job)
   })
   ro.observe(canvas)
 
@@ -299,10 +266,8 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
   parent?.addEventListener('pointermove', onMove)
   parent?.addEventListener('pointerenter', onEnter)
   parent?.addEventListener('pointerleave', onLeave)
-  reduced.addEventListener('change', sync)
   const onMode = () => {
     palette = buildPalette(isDark())
-    staticDrawn = false
     sync()
   }
   const modeObserver = new MutationObserver(onMode)
@@ -317,6 +282,5 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
     parent?.removeEventListener('pointermove', onMove)
     parent?.removeEventListener('pointerenter', onEnter)
     parent?.removeEventListener('pointerleave', onLeave)
-    reduced.removeEventListener('change', sync)
   }
 }
