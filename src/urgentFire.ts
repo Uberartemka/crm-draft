@@ -8,18 +8,14 @@
  * The author notes it was inspired by the Forge landing page (ui8.ai/forge)
  * and rebuilt from scratch.
  *
- * The heat field still covers the row and still flickers in both themes,
- * including when the system asks for reduced motion. There is no brightness
- * pulse. After each frame the pixels are clipped to the Lucide flame path,
- * so the fire is only visible inside that silhouette.
+ * This backdrop keeps that simulation and drops the button. Only the heat
+ * pixels are drawn, masked toward the bottom of the row. Light is one steady
+ * amber frame. Dark keeps the flicker in warm yellow.
  */
-import { LUCIDE_FLAME } from './lucideFlame'
-
-const FLAME = new Path2D(LUCIDE_FLAME)
 
 const CELL = 3
 const STEPS = 38
-const TICK = 1000 / 22
+const TICK = 1000 / 30
 const IGNITE_MS = 800
 
 type Job = (dt: number) => void
@@ -91,6 +87,7 @@ function buildPalette(dark: boolean) {
 let palette = buildPalette(isDark())
 
 export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
   const context = canvas.getContext('2d', { alpha: true })
   if (!context) {
     canvas.classList.add('is-fallback')
@@ -102,6 +99,7 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
   let rows = 0
   let heat = new Uint8Array(0)
   let waterline = new Float32Array(0)
+  let mask = new Float32Array(0)
   let img: ImageData | null = null
   let level = 0
   let pointerX = 0
@@ -110,6 +108,11 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
   let elapsed = 0
   let alive = true
   let visible = false
+  let staticDrawn = false
+
+  function themeLight(): boolean {
+    return !isDark()
+  }
 
   const PEAK = () => (isDark() ? 0.4 : 0.6)
 
@@ -118,8 +121,16 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
     return PEAK() * (0.6 + 0.4 * u)
   }
 
+  const MASK_START = 0.6
+
+  function maskAt(y: number) {
+    const rise = rows <= 1 ? 1 : y / (rows - 1)
+    if (rise <= MASK_START) return 0
+    return ((rise - MASK_START) / (1 - MASK_START)) ** 1.8
+  }
+
   function igniteAt(x: number) {
-    if (elapsed >= IGNITE_MS) return 1
+    if (reduced.matches || elapsed >= IGNITE_MS) return 1
     const p = elapsed / IGNITE_MS
     const eased = 1 - (1 - p) ** 3
     const reach = eased * 1.22
@@ -142,8 +153,11 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
     canvas.height = rows
     heat = new Uint8Array(cols * rows)
     waterline = new Float32Array(cols)
+    mask = new Float32Array(rows)
+    for (let y = 0; y < rows; y++) mask[y] = maskAt(y)
     img = ctx.createImageData(cols, rows)
     pointerX = cols / 2
+    staticDrawn = false
   }
 
   function step() {
@@ -202,7 +216,8 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
         const v = heat[idx] ?? 0
         const pi = Math.min(STEPS - 1, v) * 4
         const a = palette[pi + 3] ?? 0
-        const alpha = Math.round(a * fade * spark)
+        const m = mask[y] ?? 0
+        const alpha = Math.round(a * fade * spark * m)
         data[o] = alpha > 0 ? (palette[pi] ?? 0) : 0
         data[o + 1] = alpha > 0 ? (palette[pi + 1] ?? 0) : 0
         data[o + 2] = alpha > 0 ? (palette[pi + 2] ?? 0) : 0
@@ -210,19 +225,24 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
       }
     }
     ctx.putImageData(img, 0, 0)
-    // Keep only the pixels inside the Lucide flame. The bitmap matches the
-    // card's aspect, so a uniform scale stays the icon's proportions on screen.
-    ctx.save()
-    ctx.globalCompositeOperation = 'destination-in'
-    const scale = Math.min(cols / 24, rows / 24)
-    ctx.translate((cols - 24 * scale) / 2, (rows - 24 * scale) / 2)
-    ctx.scale(scale, scale)
-    ctx.fill(FLAME)
-    ctx.restore()
+  }
+
+  function paintStatic() {
+    rebuild()
+    if (!img || staticDrawn) return
+    level = 1
+    elapsed = IGNITE_MS
+    for (let i = 0; i < 28; i++) step()
+    paint()
+    staticDrawn = true
+  }
+
+  function holdStill(): boolean {
+    return reduced.matches || themeLight()
   }
 
   const job: Job = (dt) => {
-    if (!alive || !visible) return
+    if (!alive || !visible || holdStill()) return
     rebuild()
     if (!img) return
     elapsed += dt
@@ -237,6 +257,13 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
 
   function sync() {
     if (!alive) return
+    if (holdStill()) {
+      unschedule(job)
+      staticDrawn = false
+      paintStatic()
+      return
+    }
+    staticDrawn = false
     if (visible && !document.hidden) schedule(job)
     else unschedule(job)
   }
@@ -248,8 +275,13 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
   io.observe(canvas)
 
   const ro = new ResizeObserver(() => {
+    const prev = cols
     rebuild()
-    if (visible && !document.hidden) schedule(job)
+    if (cols !== prev) staticDrawn = false
+    if (holdStill()) {
+      staticDrawn = false
+      paintStatic()
+    }
   })
   ro.observe(canvas)
 
@@ -267,8 +299,10 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
   parent?.addEventListener('pointermove', onMove)
   parent?.addEventListener('pointerenter', onEnter)
   parent?.addEventListener('pointerleave', onLeave)
+  reduced.addEventListener('change', sync)
   const onMode = () => {
     palette = buildPalette(isDark())
+    staticDrawn = false
     sync()
   }
   const modeObserver = new MutationObserver(onMode)
@@ -283,5 +317,6 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
     parent?.removeEventListener('pointermove', onMove)
     parent?.removeEventListener('pointerenter', onEnter)
     parent?.removeEventListener('pointerleave', onLeave)
+    reduced.removeEventListener('change', sync)
   }
 }
