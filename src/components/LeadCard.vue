@@ -3,11 +3,11 @@ import { AnimatePresence, motion } from 'motion-v'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { formatDay, leadNumber } from '../data/format'
-import { managerById, managerTone, managers, stages, type Deal, type ManagerId, type StageId } from '../data/mock'
+import { managerById, managerTone, managers, type Deal, type ManagerId } from '../data/mock'
 import { openLinkedDocument } from '../data/documents'
 import { ensureLeadChat, shareProposal } from '../port/chat'
 import { proposalsForLead } from '../data/proposals'
-import { closeLead, crm, moveDeal, openTask, removeDeal, toggleTaskUrgent } from '../data/store'
+import { closeLead, crm, openTask, removeDeal, toggleTaskUrgent } from '../data/store'
 import { proposalsApi, type LeadProposalRow } from '../port/proposals'
 import { leadsApi } from '../port/api'
 import { isMockMode } from '../port/mode'
@@ -115,7 +115,6 @@ const commAt = ref('2026-11-27T21:00')
 const commOn = ref(true)
 const pickerOpen = ref(false)
 const callFilter = ref<'all' | 'in' | 'out'>('all')
-const transfer = ref<string>('call')
 const saved = ref('')
 const confirmDelete = ref(false)
 const showShips = ref(false)
@@ -155,14 +154,6 @@ const visibleCalls = computed(() =>
     return true
   }),
 )
-const moveOptions = [...stages.map((item) => item.id), 'tender', 'later'] as const
-
-function titleOf(id: string): string {
-  if (id === 'tender') return 'Тендер'
-  if (id === 'later') return 'Долгий ящик'
-  return stages.find((item) => item.id === id)?.title ?? id
-}
-
 function seed(current: Deal) {
   if (!isMockMode() && /^\d+$/.test(current.id)) {
     void seedLive(Number(current.id))
@@ -210,7 +201,6 @@ function seed(current: Deal) {
   commOn.value = true
   pickerOpen.value = false
   callFilter.value = 'all'
-  transfer.value = current.park ?? current.stage
   saved.value = ''
   confirmDelete.value = false
   showShips.value = false
@@ -368,12 +358,6 @@ function save() {
   current.coExecutorIds = [...coowners.value]
   const chosen = managers.find((person) => person.name === owner.value)
   if (chosen) current.managerId = chosen.id
-  if (transfer.value === 'tender' || transfer.value === 'later') {
-    current.park = transfer.value
-  } else {
-    current.park = null
-    moveDeal(current.id, transfer.value as StageId, null)
-  }
   saved.value = 'Сохранено в этом черновике'
   window.setTimeout(() => {
     saved.value = ''
@@ -432,7 +416,7 @@ const ships = computed(() => {
           </div>
         </div>
         <ul v-if="showShips" class="ships">
-          <li v-if="ships.length === 0">Реализаций пока нет. Счётчик «Отгрузка +0».</li>
+          <li v-if="ships.length === 0">Реализаций пока нет.</li>
           <li v-for="row in ships" :key="row.id">{{ row.id }} · учебная отгрузка</li>
         </ul>
 
@@ -550,10 +534,10 @@ const ships = computed(() => {
                       <span class="field-label">Холдинг</span>
                       <select v-model="holding" class="field"><option v-for="item in holdings" :key="item">{{ item }}</option></select>
                     </div>
-                  </div>
-                  <div class="field-row">
-                    <span class="field-label">Потребность</span>
-                    <textarea v-model="need" rows="4"></textarea>
+                    <div class="field-row">
+                      <span class="field-label">Потребность</span>
+                      <textarea v-model="need" rows="4"></textarea>
+                    </div>
                   </div>
                 </template>
 
@@ -695,7 +679,7 @@ const ships = computed(() => {
                       <button type="button" class="btn-ghost" @click="shareDoc(doc)">В чат</button>
                     </li>
                   </ul>
-                  <div class="inline">
+                  <div class="inline docs-actions">
                     <button type="button" class="btn-primary" @click="openProposal({ doc: 'kp' })">Новое КП</button>
                     <button type="button" class="btn-ghost" @click="openProposal({ doc: 'invoice' })">Новый счёт</button>
                   </div>
@@ -703,7 +687,17 @@ const ships = computed(() => {
 
                 <template v-else-if="section === 'comments'">
                   <h2>Комментарии</h2>
-                  <form class="inline" @submit.prevent="sendComment">
+                  <ul class="thread">
+                    <li v-for="item in comments" :key="item.id">
+                      <span class="ava">{{ item.initials }}</span>
+                      <div>
+                        <b>{{ item.author }}</b>
+                        <span class="note">{{ item.at }}</span>
+                        <p>{{ item.text }}</p>
+                      </div>
+                    </li>
+                  </ul>
+                  <form class="inline comment-form" @submit.prevent="sendComment">
                     <input v-model="commentDraft" class="field" aria-label="Комментарий" />
                     <button class="btn-primary" type="submit" :disabled="!commentDraft.trim()">Отправить</button>
                   </form>
@@ -754,17 +748,6 @@ const ships = computed(() => {
         </aside>
 
         <footer>
-          <div class="move">
-            <span>Перенести</span>
-            <button
-              v-for="item in moveOptions"
-              :key="item"
-              type="button"
-              class="chip-btn"
-              :class="{ on: transfer === item }"
-              @click="transfer = item"
-            >{{ titleOf(item) }}</button>
-          </div>
           <div class="save">
             <span v-if="saved" class="note">{{ saved }}</span>
             <button type="button" class="btn-primary" @click="save">Сохранить</button>
@@ -798,6 +781,7 @@ const ships = computed(() => {
   align-items: center;
   padding: 14px 16px;
 }
+footer { justify-content: flex-end; }
 .head, footer { background: var(--lead-bg); }
 .head { align-items: center; border-bottom: 1px solid var(--lead-line); }
 .head-actions { margin-left: auto; }
@@ -812,7 +796,7 @@ const ships = computed(() => {
 .title { font-size: 22px; font-weight: 700; letter-spacing: -0.03em; }
 .official { font-size: 14px; }
 .owner { width: 180px; }
-.head-actions, .row-actions, .links, .inline, .save, .move { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.head-actions, .row-actions, .links, .inline, .save { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .head-actions .btn-ghost, .icon-btn { display: inline-flex; align-items: center; gap: 6px; }
 .icon-btn {
   width: 36px; height: 36px; border-radius: 50%;
@@ -996,7 +980,7 @@ const ships = computed(() => {
   font-feature-settings: normal;
 }
 .plain { border: 0; background: transparent; padding: 0; width: 100%; font: inherit; color: inherit; }
-.call-filter { margin: 0 0 12px; }
+.call-filter { margin: 12px 0; }
 .call-filter svg, .call-dir svg {
   width: 16px;
   height: 16px;
@@ -1121,6 +1105,10 @@ td { padding: 10px 8px 10px 0; border-top: 1px solid var(--hairline); vertical-a
 .wave i:nth-child(7) { height: 5px; }
 .ai { margin-left: 8px; border: 0; border-radius: 999px; padding: 3px 8px; background: color-mix(in srgb, var(--accent) 16%, white); color: var(--accent); font-weight: 700; }
 .empty-box { margin-top: 12px; padding: 16px; border-radius: 16px; background: var(--field); color: var(--muted); }
+.docs-actions { margin-top: 0; padding-top: 16px; }
+.comment-form { margin-top: 16px; }
+.thread { margin-top: 12px; }
+.thread p { margin: 4px 0 0; }
 .thread li { align-items: flex-start; justify-content: flex-start; }
 .ava { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: #d9e7f8; color: #1a4e86; font-size: 12px; font-weight: 800; flex: 0 0 auto; }
 .drop {

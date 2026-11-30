@@ -146,7 +146,6 @@ watch(
           <b>{{ deal.company }}</b>
           <span class="meta">{{ managerById(deal.managerId).name }}</span>
           <span class="sum">{{ formatRub(deal.sum) }}</span>
-          <span class="ship" :class="{ on: deal.shipmentsPlus > 0 }">Отгрузка +{{ deal.shipmentsPlus }}</span>
         </KanbanCard>
         </template>
         </template>
@@ -215,15 +214,6 @@ watch(
 .deal.live { cursor: pointer; width: 100%; text-align: left; color: inherit; }
 .id, .meta { color: var(--muted); font-size: 12px; }
 .sum { font-weight: 700; }
-.ship {
-  align-self: flex-start;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--muted) 12%, transparent);
-  color: var(--muted);
-  font-size: 12px;
-}
-.ship.on { background: color-mix(in srgb, var(--accent) 16%, white); color: var(--accent); }
 @media (max-width: 900px) {
   .view { height: calc(100dvh - 188px); }
   .board { grid-template-columns: repeat(5, minmax(240px, 78vw)); }
