@@ -50,6 +50,21 @@ export async function moveLiveLead(id: string, status: string): Promise<void> {
   if (lead) lead.status = status
 }
 
+export async function moveLiveTask(id: number, status: UserTask['status'], beforeId: number | null): Promise<void> {
+  await tasksApi.update(id, { status })
+  const from = liveTasks.value.findIndex((task) => task.id === id)
+  if (from < 0) return
+  const [item] = liveTasks.value.splice(from, 1)
+  if (!item) return
+  item.status = status
+  if (beforeId != null) {
+    const index = liveTasks.value.findIndex((task) => task.id === beforeId)
+    liveTasks.value.splice(index < 0 ? liveTasks.value.length : index, 0, item)
+    return
+  }
+  liveTasks.value.push(item)
+}
+
 export function taskColumn(task: UserTask): 'todo' | 'doing' | 'late' | 'done' {
   if (task.status === 'done') return 'done'
   if (task.status === 'blocked') return 'late'

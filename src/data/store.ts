@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import { boardTasks, deals, notices, type BoardTask, type Notice, type NoticeKind, type StageId } from './mock'
+import { boardTasks, deals, notices, type BoardTask, type Notice, type NoticeKind, type StageId, type TaskStatus } from './mock'
 import type { SalesPeriod } from './sales'
 
 export interface Settings {
@@ -156,6 +156,21 @@ export function moveDeal(id: string, stage: StageId, beforeId: string | null): v
   }
   const last = crm.deals.reduce((acc, deal, index) => (deal.stage === stage ? index : acc), -1)
   crm.deals.splice(last + 1, 0, item)
+}
+
+export function moveTask(id: string, status: TaskStatus, beforeId: string | null): void {
+  const from = crm.tasks.findIndex((task) => task.id === id)
+  if (from < 0) return
+  const [item] = crm.tasks.splice(from, 1)
+  if (!item) return
+  item.status = status
+  if (beforeId) {
+    const index = crm.tasks.findIndex((task) => task.id === beforeId)
+    crm.tasks.splice(index < 0 ? crm.tasks.length : index, 0, item)
+    return
+  }
+  const last = crm.tasks.reduce((acc, task, index) => (task.status === status ? index : acc), -1)
+  crm.tasks.splice(last + 1, 0, item)
 }
 
 let timer = 0
