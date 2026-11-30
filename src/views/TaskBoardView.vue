@@ -2,6 +2,7 @@
 import { motion } from 'motion-v'
 import { onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import FireIcon from '../components/FireIcon.vue'
 import Icon from '../components/Icon.vue'
 import UrgentFire from '../components/UrgentFire.vue'
 import { deals, managerById, taskColumns, type TaskKind, type TaskStatus } from '../data/mock'
@@ -125,7 +126,7 @@ watch(
                 :title="task.urgent ? 'Снять срочность' : 'Срочная'"
                 :aria-label="task.urgent ? 'Снять срочность' : 'Срочная'"
                 @click.stop="onFire(task)"
-              >🔥</button>
+              ><FireIcon :lit="task.urgent" /></button>
             </span>
             <span class="meta">{{ task.companyName || company(task.dealId) }}</span>
             <span class="row">
@@ -210,14 +211,19 @@ watch(
   justify-self: center;
   border: 0;
   background: transparent;
-  opacity: 0.28;
-  font-size: 14px;
-  line-height: 1;
+  opacity: 1;
+  color: var(--muted);
   padding: 0;
-  transform: scale(1.4);
-  transform-origin: center;
+  --flame-hot: #f59e0b;
+  --flame-deep: #ea580c;
 }
-.fire.on { opacity: 1; }
+.fire:hover { color: color-mix(in srgb, var(--muted) 45%, var(--ink)); }
+.fire.on { opacity: 1; color: #c2410c; }
+:global([data-mode='dark']) .fire.on {
+  --flame-hot: #fde047;
+  --flame-deep: #f97316;
+  color: #f59e0b;
+}
 .fire:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .kind { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .kind svg { width: 14px; height: 14px; }
