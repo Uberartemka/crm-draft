@@ -25,8 +25,9 @@ onBeforeUnmount(() => stop())
   pointer-events: none;
   z-index: 0;
   image-rendering: pixelated;
+  mix-blend-mode: normal;
 }
 .urgent-fire.is-fallback {
-  background: linear-gradient(90deg, rgba(255, 236, 140, 0.16), rgba(255, 214, 64, 0.28));
+  background: linear-gradient(90deg, rgba(220, 38, 38, 0.16), rgba(185, 28, 28, 0.28));
 }
 </style>
