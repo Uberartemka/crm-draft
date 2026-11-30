@@ -187,6 +187,13 @@ h1, h2, h3, p { margin: 0; }
   border-radius: 28px;
 }
 
+/* Columns share .glass, whose drop shadow is offset 18px down and 44px
+   of blur. The board clips that cast, so it reads as a band on the bottom
+   edge. Keep the inset highlight and drop the downward shadow. */
+.kanban-col.glass {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
 .kanban-scroll {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, currentColor 14%, transparent) transparent;
