@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import CountUp from '../components/CountUp.vue'
 import { formatRub, formatScore } from '../data/format'
 import { calls, profile } from '../data/mock'
+import { mockOrders } from '../data/orders'
 import { crm, noticeVisible, setSetting, type Settings } from '../data/store'
 import { logout, session } from '../port/session'
 import { clearAvatar, saveAvatar } from '../data/avatar'
@@ -14,6 +15,19 @@ import { applyTheme, mode, modes } from '../theme'
 const mine = computed(() => crm.deals.filter((deal) => deal.managerId === profile.id))
 const myCalls = computed(() => calls.filter((call) => call.managerId === profile.id && !call.missed))
 const revenue = computed(() => mine.value.reduce((sum, deal) => sum + deal.sum, 0))
+const newMoney = computed(() => {
+  const now = new Date()
+  const year = now.getFullYear()
+  const month = now.getMonth() + 1
+  return mine.value.reduce((sum, deal) => {
+    const [createdYear, createdMonth] = deal.createdAt.split('-').map(Number)
+    if (createdYear !== year || createdMonth !== month) return sum
+    return sum + deal.sum
+  }, 0)
+})
+/** Демо-константа. Реальный процент придёт из 1С, расчёта здесь нет. */
+const marginPct: number | null = 20
+const orderCount = mockOrders.length
 const avg = computed(() => {
   if (!myCalls.value.length) return 0
   return myCalls.value.reduce((sum, call) => sum + call.score, 0) / myCalls.value.length
@@ -148,8 +162,28 @@ const toggles: Array<{ key: keyof Settings; label: string; hint: string }> = [
         <article class="glass kpi"><p>Мои сделки</p><b><CountUp :value="mine.length" /></b></article>
         <article class="glass kpi"><p>Мои звонки</p><b><CountUp :value="myCalls.length" /></b></article>
         <article class="glass kpi"><p>Оценка</p><b>{{ formatScore(avg) }}</b></article>
-        <article class="solid kpi"><p>Сумма сделок</p><b>{{ formatRub(revenue) }}</b></article>
       </div>
+      <section class="deal-metrics">
+        <article class="solid kpi">
+          <p>Сумма сделок</p>
+          <b>{{ formatRub(revenue) }}</b>
+        </article>
+        <div class="metrics">
+          <article class="glass kpi">
+            <p>Новые деньги</p>
+            <b>{{ formatRub(newMoney) }}</b>
+          </article>
+          <article class="glass kpi">
+            <p>Средняя маржинальность</p>
+            <b>{{ marginPct == null ? '—' : `${marginPct}%` }}</b>
+            <small>демо, данные из 1С позже</small>
+          </article>
+          <article class="glass kpi">
+            <p>Количество заказов</p>
+            <b><CountUp :value="orderCount" /></b>
+          </article>
+        </div>
+      </section>
     </div>
 
     <div class="split">
@@ -221,7 +255,15 @@ const toggles: Array<{ key: keyof Settings; label: string; hint: string }> = [
 <style scoped>
 .top, .split, .stats { display: grid; gap: 14px; }
 .top { grid-template-columns: 0.9fr 1.4fr; margin-bottom: 14px; }
-.stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.deal-metrics {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.kpi small { display: block; margin-top: 6px; font-size: 12px; }
 .split { grid-template-columns: 1fr 1fr; margin-bottom: 14px; }
 .profile, .panel, .kpi { padding: 16px; border-radius: 26px; }
 .profile { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
@@ -264,9 +306,10 @@ small { color: var(--muted); }
 .toggles li { align-items: center; }
 .toggles b, .toggles small { display: block; }
 @media (max-width: 1100px) {
-  .top, .split, .stats { grid-template-columns: 1fr 1fr; }
+  .top, .split, .stats, .metrics { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 720px) {
+  .metrics { grid-template-columns: 1fr; }
   .profile { flex-wrap: wrap; }
   .leave { margin-left: 0; }
 }
