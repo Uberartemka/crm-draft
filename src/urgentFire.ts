@@ -8,9 +8,9 @@
  * The author notes it was inspired by the Forge landing page (ui8.ai/forge)
  * and rebuilt from scratch.
  *
- * This backdrop keeps that simulation and drops the button. The row itself
- * stays clear: only the flame is drawn, in warm yellow through pale yellow,
- * at 0.16–0.28 alpha. A new row ignites from both edges toward the centre.
+ * This backdrop keeps that simulation and drops the button. A yellow wash
+ * fills the row from both edges, its top edge keeps wobbling, and the heat
+ * field flickers on top of it. The wash stays in the 0.16–0.28 alpha range.
  */
 
 const CELL = 3
@@ -185,19 +185,32 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
   function paint() {
     if (!img) return
     const data = img.data
+    const pulse = 0.86 + 0.14 * Math.sin(elapsed / 210)
     for (let x = 0; x < cols; x++) {
       const fade = fadeAt(x)
       const spark = igniteAt(x)
+      const wave = waterline[x] ?? 0
+      const h = level * (rows * 0.82) + wave * (0.7 + level * (1 - level) * 2)
       for (let y = 0; y < rows; y++) {
         const idx = y * cols + x
         const o = idx * 4
+        if (spark <= 0) {
+          data[o] = 0
+          data[o + 1] = 0
+          data[o + 2] = 0
+          data[o + 3] = 0
+          continue
+        }
         const v = heat[idx] ?? 0
         const pi = Math.min(STEPS - 1, v) * 4
-        const a = palette[pi + 3] ?? 0
-        const alpha = Math.round(a * fade * spark)
-        data[o] = alpha > 0 ? (palette[pi] ?? 0) : 0
-        data[o + 1] = alpha > 0 ? (palette[pi + 1] ?? 0) : 0
-        data[o + 2] = alpha > 0 ? (palette[pi + 2] ?? 0) : 0
+        const heatAlpha = (palette[pi + 3] ?? 0) / 255
+        const fromBottom = rows - 1 - y
+        const inBody = fromBottom <= h
+        const flicker = inBody ? 0.72 + 0.28 * heatAlpha : heatAlpha
+        const alpha = Math.round(255 * fade * spark * pulse * flicker)
+        data[o] = alpha > 0 ? 255 : 0
+        data[o + 1] = alpha > 0 ? (inBody ? 168 : 210) : 0
+        data[o + 2] = alpha > 0 ? (inBody ? 24 : 48) : 0
         data[o + 3] = alpha
       }
     }
