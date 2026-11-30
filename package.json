@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc -b && vite build",
+    "prebuild": "node scripts/check-kanban-shadow.mjs",
+    "build": "vue-tsc -b && vite build && node scripts/check-kanban-shadow.mjs --dist",
     "preview": "vite preview"
   },
   "dependencies": {
