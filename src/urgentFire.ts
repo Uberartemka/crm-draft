@@ -114,7 +114,7 @@ export function mountUrgentFire(canvas: HTMLCanvasElement): () => void {
     return !isDark()
   }
 
-  const PEAK = () => (isDark() ? 0.3 : 0.5)
+  const PEAK = () => (isDark() ? 0.4 : 0.6)
 
   function fadeAt(x: number) {
     const u = cols <= 1 ? 1 : x / (cols - 1)
