@@ -194,7 +194,8 @@ function onMove(event: PointerEvent) {
 </template>
 
 <style scoped>
-.flow { --fact: var(--accent); --plan: #13b8a0; }
+.flow { --fact: var(--accent); --plan: #13b8a0; width: 100%; }
+.plot { position: relative; width: 100%; }
 .legend {
   display: flex;
   flex-wrap: wrap;
@@ -213,7 +214,6 @@ function onMove(event: PointerEvent) {
 }
 .fact { background: var(--fact); }
 .plan { background: var(--plan); }
-.plot { position: relative; }
 svg { width: 100%; height: 168px; display: block; touch-action: none; }
 .tall svg { height: 280px; }
 .grid line, .hair line { stroke: var(--hairline); stroke-width: 1; }

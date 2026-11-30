@@ -42,12 +42,7 @@ export const salesSlices: Record<SalesPeriod, SalesSlice> = {
     id: 'month',
     title: 'Месяц',
     deals: 36,
-    points: [
-      { label: '1–7', fact: 980000, plan: 1000000 },
-      { label: '8–14', fact: 1120000, plan: 1050000 },
-      { label: '15–21', fact: 860000, plan: 1050000 },
-      { label: '22–28', fact: 1240000, plan: 1100000 },
-    ],
+    points: [],
   },
   quarter: {
     id: 'quarter',
@@ -95,6 +90,43 @@ const managerMix: Array<{ id: ManagerId; fact: number; plan: number; deals: numb
   { id: 'par', fact: 0.23, plan: 0.24, deals: 0.24 },
   { id: 'cha', fact: 0.16, plan: 0.18, deals: 0.19 },
 ]
+
+const monthWeeks = [
+  { start: 1, fact: 980_000, plan: 1_000_000 },
+  { start: 8, fact: 1_120_000, plan: 1_050_000 },
+  { start: 15, fact: 860_000, plan: 1_050_000 },
+  { start: 22, fact: 1_240_000, plan: 1_100_000 },
+]
+
+function buildMonthDays(): SalesPoint[] {
+  const points: SalesPoint[] = []
+  monthWeeks.forEach((week, weekIndex) => {
+    const factWeights: number[] = []
+    const planWeights: number[] = []
+    for (let day = 0; day < 7; day += 1) {
+      const date = new Date(Date.UTC(2026, 10, week.start + day))
+      const weekend = date.getUTCDay() === 0 || date.getUTCDay() === 6 ? 0.45 : 1
+      factWeights.push((0.62 + unit(80 + weekIndex * 17 + day * 3) * 0.7) * weekend)
+      planWeights.push(0.85 + unit(240 + weekIndex * 17 + day * 5) * 0.25)
+    }
+    const facts = spread(factWeights, week.fact)
+    const plans = spread(planWeights, week.plan)
+    facts.forEach((fact, day) => {
+      const date = new Date(Date.UTC(2026, 10, week.start + day))
+      const index = points.length
+      const short = `${pad2(date.getUTCDate())}.${pad2(date.getUTCMonth() + 1)}`
+      points.push({
+        label: index % 3 === 0 || index === 27 ? String(date.getUTCDate()) : '',
+        tip: `${short}.2026`,
+        fact,
+        plan: plans[day] ?? 0,
+      })
+    })
+  })
+  return points
+}
+
+salesSlices.month.points = buildMonthDays()
 
 export function seriesTotal(points: SalesPoint[], key: 'fact' | 'plan'): number {
   return points.reduce((sum, point) => sum + point[key], 0)
