@@ -1097,7 +1097,7 @@ td { padding: 10px 8px 10px 0; border-top: 1px solid var(--hairline); vertical-a
 }
 .drop.over { outline: 2px solid var(--accent); }
 .drop input { position: absolute; inset: 0; opacity: 0; }
-footer { border-top: 1px solid var(--lead-line); justify-content: space-between; }
+footer { border-top: 1px solid var(--lead-line); justify-content: flex-end; }
 .chip-btn {
   border: 1px solid var(--line);
   background: var(--field);
