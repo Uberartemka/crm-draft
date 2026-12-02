@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { Deal } from '../../data/mock'
+import { managers, type Deal, type ManagerId } from '../../data/mock'
+import type { TaskPriority, UserTask } from '../../port/types'
 import Icon from '../Icon.vue'
+import OverlayBackdrop from '../OverlayBackdrop.vue'
 import { NEW_FUNNEL, PARKED_STATUSES } from '../../port/types'
 import { tasksApi } from '../../port/api'
 import {
@@ -49,7 +51,38 @@ const dragOver = ref(false)
 const uploading = ref(false)
 const shipments = ref<ProdShipment[]>([])
 const tasks = ref<Array<{ id: number | string; title: string; status: string }>>([])
-const taskTitle = ref('Позвонить по спецификации')
+const taskOpen = ref(false)
+const taskTitle = ref('')
+const taskDescription = ref('')
+const taskAssignee = ref<ManagerId | ''>('')
+const taskCos = ref<ManagerId[]>([])
+const taskDue = ref('')
+const taskPriority = ref<TaskPriority>('medium')
+const priorityOptions: Array<{ id: TaskPriority; label: string }> = [
+  { id: 'low', label: 'Низкий' },
+  { id: 'medium', label: 'Средний' },
+  { id: 'high', label: 'Высокий' },
+  { id: 'urgent', label: 'Срочный' },
+]
+interface ContractDoc {
+  id: string
+  name: string
+  number: string
+  date: string
+  url: string
+  fileId: number | null
+}
+const contractFiles = ref<ContractDoc[]>([])
+const contractQuery = ref('')
+const contractDrag = ref(false)
+const contractUploading = ref(false)
+const visibleContracts = computed(() => {
+  const query = contractQuery.value.trim().toLowerCase()
+  if (!query) return contractFiles.value
+  return contractFiles.value.filter((row) =>
+    [row.name, row.number, row.date].some((part) => part.toLowerCase().includes(query)),
+  )
+})
 const calls = ref<Array<{ id: string; when: string; kind: string; line: string }>>([])
 const callKind = ref<'outgoing' | 'incoming'>('outgoing')
 const callSummary = ref('')
@@ -93,6 +126,11 @@ function fillDemo() {
   ]
   localFiles.value = ['спецификация-demo-6204.pdf']
   tasks.value = [{ id: 't-demo', title: 'Первый звонок по DEMO-6204', status: 'todo' }]
+  contractFiles.value = [
+    { id: 'd1', name: 'Договор поставки №14-26.pdf', number: '14-26', date: '12.03.2026', url: '', fileId: null },
+    { id: 'd2', name: 'Допсоглашение №2.docx', number: '2', date: '04.11.2026', url: '', fileId: null },
+  ]
+  contractQuery.value = ''
   calls.value = [{ id: 'call-1', when: '27.11.2026 15:15', kind: 'Исходящий', line: 'Зафиксировали следующий шаг по карточке.' }]
   invite.value = ''
   cabinetLogin.value = ''
@@ -188,24 +226,59 @@ async function addComment() {
   }
 }
 
-async function addTask() {
+function openTaskForm() {
+  taskTitle.value = ''
+  taskDescription.value = ''
+  taskAssignee.value = ''
+  taskCos.value = []
+  taskDue.value = ''
+  taskPriority.value = 'medium'
+  taskOpen.value = true
+}
+
+function toggleTaskCo(id: ManagerId) {
+  if (taskAssignee.value === id) return
+  taskCos.value = taskCos.value.includes(id)
+    ? taskCos.value.filter((item) => item !== id)
+    : [...taskCos.value, id]
+}
+
+watch(taskAssignee, (id) => {
+  if (!id) return
+  taskCos.value = taskCos.value.filter((item) => item !== id)
+})
+
+function rememberTask(id: number | string, title: string, status: string) {
+  tasks.value = [{ id, title, status }, ...tasks.value]
+  taskOpen.value = false
+}
+
+async function submitTask() {
   const title = taskTitle.value.trim()
-  if (!title || !liveId.value) {
-    tasks.value = [{ id: `t-${Date.now()}`, title: title || 'Новая задача', status: 'todo' }, ...tasks.value]
+  if (!title) return
+  const assigneeId = Number(taskAssignee.value)
+  const coIds = taskCos.value.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0)
+  if (!liveId.value) {
+    rememberTask(`t-${Date.now()}`, title, 'todo')
     return
   }
   try {
-    const { data } = await tasksApi.create({
+    const body: Partial<UserTask> & { co_executor_ids?: number[] } = {
       title,
-      description: '',
+      description: taskDescription.value.trim(),
       status: 'todo',
-      priority: 'medium',
+      priority: taskPriority.value,
+      due_date: taskDue.value || undefined,
       client_id: liveId.value,
-    })
-    tasks.value = [{ id: data.id, title: data.title, status: data.status }, ...tasks.value]
+      tags: [],
+    }
+    if (Number.isFinite(assigneeId) && assigneeId > 0) body.assignee_id = assigneeId
+    if (coIds.length) body.co_executor_ids = coIds
+    const { data } = await tasksApi.create(body)
+    rememberTask(data.id, data.title, data.status)
   } catch {
-    apiNote.value = 'POST /api/tasks не прошёл.'
-    tasks.value = [{ id: `t-${Date.now()}`, title, status: 'todo' }, ...tasks.value]
+    rememberTask(`t-${Date.now()}`, title, 'todo')
+    apiNote.value = 'POST /api/tasks не прошёл. Задача осталась в списке черновика.'
   }
 }
 
@@ -287,6 +360,93 @@ function onDrop(event: DragEvent) {
   void ingest(Array.from(event.dataTransfer?.files ?? []))
 }
 
+function todayLabel() {
+  const now = new Date()
+  return `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`
+}
+
+function contractFromName(name: string, url = '', fileId: number | null = null): ContractDoc {
+  const number = name.match(/№\s*([0-9]+(?:[-/][0-9]+)?)/)?.[1] ?? 'б/н'
+  return { id: `d-${Date.now()}-${name}`, name, number, date: todayLabel(), url, fileId }
+}
+
+function previewContract(row: ContractDoc) {
+  if (row.url) {
+    const preview = /\.(pdf|doc|docx|png|jpe?g|webp)$/i.test(row.name)
+    const url = preview ? `${row.url}${row.url.includes('?') ? '&' : '?'}preview=pdf` : row.url
+    window.open(url, '_blank', 'noopener')
+    return
+  }
+  const blob = new Blob([`${row.name}\n№ ${row.number} от ${row.date}\n`], { type: 'text/plain;charset=utf-8' })
+  window.open(URL.createObjectURL(blob), '_blank', 'noopener')
+}
+
+function downloadContract(row: ContractDoc) {
+  const link = document.createElement('a')
+  link.download = row.name
+  if (row.url) {
+    link.href = row.url
+    link.target = '_blank'
+    link.rel = 'noopener'
+  } else {
+    const blob = new Blob([`${row.name}\n№ ${row.number} от ${row.date}\n`], { type: 'text/plain;charset=utf-8' })
+    link.href = URL.createObjectURL(blob)
+  }
+  link.click()
+}
+
+async function removeContract(row: ContractDoc) {
+  contractFiles.value = contractFiles.value.filter((item) => item.id !== row.id)
+  if (liveId.value && row.fileId) await leadCardApi.detach(liveId.value, row.fileId)
+}
+
+async function uploadContract(file: File) {
+  if (!liveId.value) {
+    contractFiles.value = [contractFromName(file.name), ...contractFiles.value]
+    return
+  }
+  const uploaded = await leadCardApi.uploadFile(file)
+  const fileId = Number(uploaded?.id ?? uploaded?.file_id)
+  if (!uploaded || !Number.isFinite(fileId) || fileId <= 0) {
+    contractFiles.value = [contractFromName(file.name), ...contractFiles.value]
+    apiNote.value = 'POST /api/files не прошёл. Договор остался в черновике.'
+    return
+  }
+  const attached = await leadCardApi.attach(liveId.value, fileId)
+  contractFiles.value = [contractFromName(file.name, '', fileId), ...contractFiles.value]
+  if (!attached) apiNote.value = 'POST /api/leads/{id}/attachments не прошёл.'
+}
+
+async function ingestContracts(list: File[]) {
+  if (!list.length || contractUploading.value) return
+  contractUploading.value = true
+  contractDrag.value = false
+  try {
+    for (const file of list) await uploadContract(file)
+  } finally {
+    contractUploading.value = false
+  }
+}
+
+function onContractUpload(event: Event) {
+  const input = event.target as HTMLInputElement
+  const list = Array.from(input.files ?? [])
+  input.value = ''
+  void ingestContracts(list)
+}
+
+function onContractLeave(event: DragEvent) {
+  const next = event.relatedTarget
+  const current = event.currentTarget
+  if (next instanceof Node && current instanceof Node && current.contains(next)) return
+  contractDrag.value = false
+}
+
+function onContractDrop(event: DragEvent) {
+  contractDrag.value = false
+  void ingestContracts(Array.from(event.dataTransfer?.files ?? []))
+}
+
 const funnel = [...NEW_FUNNEL, ...PARKED_STATUSES]
 
 function statusLabel(status: string) {
@@ -332,10 +492,10 @@ function statusLabel(status: string) {
 
   <div v-else-if="section === 'work'" class="pane-grid">
     <h2 class="span-2">Работа, задачи и встречи</h2>
-    <label class="cell"><span class="field-label">Задача</span><input v-model="taskTitle" class="field" aria-label="Задача" /></label>
-    <div class="cell">
-      <span class="field-label" aria-hidden="true"></span>
-      <button type="button" class="btn-primary stretch" @click="addTask">Поставить задачу</button>
+    <div class="cell span-2">
+      <span class="chips">
+        <button type="button" class="btn-primary" @click="openTaskForm">Поставить задачу</button>
+      </span>
     </div>
     <article v-for="task in tasks" :key="task.id" class="card span-2">
       <b>{{ task.title }}</b>
@@ -406,6 +566,38 @@ function statusLabel(status: string) {
     </div>
     <p v-if="bankLine" class="note span-2">{{ bankLine }}</p>
     <label class="cell span-2"><span class="field-label">Реквизиты</span><textarea v-model="requisites" class="field" rows="4" placeholder="Расчётный счёт и банк" @change="saveField('contract_requisites', requisites)" /></label>
+    <h3 class="span-2 section-title">Файлы договоров</h3>
+    <label
+      class="drop span-2"
+      :class="{ over: contractDrag, busy: contractUploading }"
+      @dragenter.prevent="contractDrag = true"
+      @dragover.prevent="contractDrag = true"
+      @dragleave="onContractLeave"
+      @drop.prevent="onContractDrop"
+    >
+      <Icon name="clip" />
+      <span>{{ contractUploading ? 'Загрузка…' : 'Перетащите договор' }}</span>
+      <input type="file" multiple :disabled="contractUploading" @change="onContractUpload" />
+    </label>
+    <label class="cell span-2">
+      <span class="field-label">Поиск</span>
+      <span class="search-box">
+        <Icon name="search" />
+        <input v-model="contractQuery" class="field" placeholder="Поиск по договорам…" aria-label="Поиск по договорам" />
+      </span>
+    </label>
+    <p v-if="contractQuery.trim() && !visibleContracts.length" class="empty span-2">Ничего не найдено</p>
+    <article v-for="row in visibleContracts" :key="row.id" class="card span-2">
+      <div class="who">
+        <b>{{ row.name }}</b>
+        <span class="note">№ {{ row.number }} · {{ row.date }}</span>
+      </div>
+      <span class="chips">
+        <button type="button" class="btn-ghost" @click="previewContract(row)">Открыть</button>
+        <button type="button" class="btn-ghost" @click="downloadContract(row)">Скачать</button>
+        <button type="button" class="btn-ghost" @click="removeContract(row)">Удалить</button>
+      </span>
+    </article>
   </div>
 
   <div v-else-if="section === 'cabinet'" class="pane-grid">
@@ -475,6 +667,55 @@ function statusLabel(status: string) {
       <button type="button" class="btn-primary stretch" @click="addComment">Отправить</button>
     </div>
   </div>
+
+  <OverlayBackdrop :open="taskOpen" :z="80" float @close="taskOpen = false">
+    <form class="task-sheet" @click.stop @submit.prevent="submitTask">
+      <header class="task-head">
+        <h2>Новая задача</h2>
+        <button type="button" class="icon-x" aria-label="Закрыть" @click="taskOpen = false"><Icon name="close" /></button>
+      </header>
+      <div class="task-grid">
+        <label class="cell span-2"><span class="field-label">Название задачи</span><input v-model="taskTitle" class="field" required aria-label="Название задачи" /></label>
+        <label class="cell span-2"><span class="field-label">Описание</span><textarea v-model="taskDescription" class="field" rows="3" aria-label="Описание" /></label>
+        <label class="cell">
+          <span class="field-label">Исполнитель</span>
+          <select v-model="taskAssignee" class="field" aria-label="Исполнитель">
+            <option value="">Не назначен</option>
+            <option v-for="person in managers" :key="person.id" :value="person.id">{{ person.full }}</option>
+          </select>
+        </label>
+        <div class="cell">
+          <span class="field-label">Соисполнители</span>
+          <span class="chips">
+            <button
+              v-for="person in managers"
+              :key="person.id"
+              type="button"
+              class="chip-btn"
+              :class="{ on: taskCos.includes(person.id) }"
+              :disabled="taskAssignee === person.id"
+              @click="toggleTaskCo(person.id)"
+            >{{ person.name }}</button>
+          </span>
+        </div>
+        <label class="cell"><span class="field-label">Срок</span><input v-model="taskDue" class="field" type="date" aria-label="Срок" /></label>
+        <label class="cell">
+          <span class="field-label">Приоритет</span>
+          <select v-model="taskPriority" class="field" aria-label="Приоритет">
+            <option v-for="item in priorityOptions" :key="item.id" :value="item.id">{{ item.label }}</option>
+          </select>
+        </label>
+        <label class="cell span-2">
+          <span class="field-label">Привязка</span>
+          <input class="field" readonly :value="`Лид: ${deal?.company || 'без названия'}`" aria-label="Лид" />
+        </label>
+      </div>
+      <footer class="task-actions">
+        <button type="button" class="btn-ghost" @click="taskOpen = false">Отмена</button>
+        <button type="submit" class="btn-primary">Поставить задачу</button>
+      </footer>
+    </form>
+  </OverlayBackdrop>
 </template>
 
 <style scoped>
@@ -580,6 +821,61 @@ textarea.field { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
   font-weight: 700;
   text-align: left;
 }
+.section-title {
+  margin: 8px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.search-box { position: relative; display: block; }
+.search-box svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.search-box .field { padding-left: 36px; }
+.task-sheet {
+  width: min(760px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  border-radius: 28px;
+  background: var(--lead-bg);
+  color: var(--ink);
+  border: 1px solid var(--lead-line);
+  box-shadow: var(--shadow);
+}
+.task-head, .task-actions { display: flex; align-items: center; gap: 12px; }
+.task-head h2 { flex: 1; margin: 0; }
+.task-actions { justify-content: flex-end; }
+.task-actions .btn-primary,
+.task-actions .btn-ghost { width: auto; flex: 0 0 auto; }
+.icon-x { flex: 0 0 36px; }
+.task-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: end;
+}
+.icon-x {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--lead-line);
+  background: var(--lead-side);
+  display: grid;
+  place-items: center;
+}
+.icon-x svg { width: 16px; height: 16px; }
+.chip-btn:disabled { opacity: 0.45; }
 .drop {
   display: flex;
   flex-direction: column;
@@ -589,7 +885,7 @@ textarea.field { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
   min-height: 148px;
   padding: 20px;
   border-radius: 16px;
-  border: 1px dashed var(--lead-line);
+  border: 1.5px dashed var(--lead-line);
   background: var(--lead-side);
   color: var(--muted);
   cursor: pointer;

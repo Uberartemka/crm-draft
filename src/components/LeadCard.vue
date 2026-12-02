@@ -6,7 +6,6 @@ import { managerById, managers, type Deal, type ManagerId } from '../data/mock'
 import { closeLead, crm, removeDeal } from '../data/store'
 import { leadsApi } from '../port/api'
 import { isMockMode } from '../port/mode'
-import ChatPane from './chat/ChatPane.vue'
 import Icon from './Icon.vue'
 import MonthCalendar from './MonthCalendar.vue'
 import LeadProdPane from './lead/LeadProdPane.vue'
@@ -29,7 +28,6 @@ const sections: Array<{ id: SectionId; label: string; icon: 'user' | 'phone' | '
 ]
 
 const section = ref<SectionId>('requisites')
-const chatOpen = ref(false)
 const working = ref('')
 const official = ref('')
 const owner = ref('Никитин')
@@ -245,7 +243,6 @@ const ships = computed(() => {
           </div>
           <div class="head-actions">
             <button type="button" class="btn-ghost" @click="section = 'calls'"><Icon name="phone" /> Позвонить</button>
-            <button type="button" class="btn-ghost" @click="chatOpen = !chatOpen"><Icon name="chat" /> Чат</button>
             <button type="button" class="btn-ghost" @click="showShips = !showShips">Реализации</button>
             <button type="button" class="icon-btn" aria-label="Удалить" @click="confirmDelete = !confirmDelete"><Icon name="trash" /></button>
             <button type="button" class="icon-btn" aria-label="Закрыть" @click="closeLead"><Icon name="close" /></button>
@@ -319,14 +316,6 @@ const ships = computed(() => {
             </AnimatePresence>
           </div>
         </div>
-
-        <aside v-if="chatOpen && shown" class="lead-chat" aria-label="Чат по лиду">
-          <header class="chat-head">
-            <b>Чат по лиду</b>
-            <button type="button" class="icon-btn" aria-label="Закрыть чат" @click="chatOpen = false">×</button>
-          </header>
-          <ChatPane mode="drawer" :lead-id="shown.id" :lead-title="shown.company" />
-        </aside>
 
         <footer>
           <div class="save">
@@ -727,23 +716,6 @@ footer { border-top: 1px solid var(--lead-line); justify-content: flex-end; }
   .field-label { padding-top: 0; }
   .contact-grid { grid-template-columns: minmax(0, 1fr); }
   footer { align-items: flex-start; }
-  .lead-chat { width: 100%; }
 }
 .owner-line { display: flex; gap: 8px; align-items: center; }
-.lead-chat {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: min(440px, 100%);
-  z-index: 6;
-  background: var(--lead-bg);
-  border-left: 1px solid var(--lead-line);
-  box-shadow: var(--shadow);
-  display: flex;
-  flex-direction: column;
-  padding: 10px;
-  overflow: auto;
-}
-.chat-head { display: flex; justify-content: space-between; align-items: center; }
 </style>
