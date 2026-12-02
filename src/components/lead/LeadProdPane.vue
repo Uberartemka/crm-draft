@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { managerById, managers, profile, type Deal, type ManagerId } from '../../data/mock'
 import { leadNoticeLog, notifyLeadChange } from '../../services/leadNotifications'
 import type { TaskPriority, UserTask } from '../../port/types'
@@ -23,6 +23,8 @@ const liveId = computed(() => {
 })
 
 const note = ref('')
+const workingName = ref('')
+const legalName = ref('')
 const inn = ref('')
 const kpp = ref('')
 const ogrn = ref('')
@@ -112,8 +114,119 @@ interface HistoryItem {
 const historyFilter = ref<'all' | 'call' | 'comment' | 'task' | 'meeting' | 'status' | 'file'>('all')
 const sessionEvents = ref<HistoryItem[]>([])
 
+interface PartyHit {
+  value: string
+  legal_name: string
+  short_name: string
+  inn: string
+  kpp: string
+  ogrn: string
+  address: string
+  city: string
+  okved: string
+  industry: string
+  site: string
+  director: string
+  director_post: string
+  status: string
+}
+const partyHits = ref<PartyHit[]>([])
+const partyAnchor = ref<'inn' | 'legal' | ''>('')
+const dadataToast = ref('')
+let partyTimer = 0
+let toastTimer = 0
+
+function showDadataToast(text: string) {
+  dadataToast.value = text
+  window.clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => {
+    dadataToast.value = ''
+  }, 4200)
+}
+
+function closePartyHits(event: MouseEvent) {
+  const target = event.target
+  if (!(target instanceof Node)) return
+  if ((target as Element).closest?.('[data-dadata-root]')) return
+  partyHits.value = []
+}
+
+async function fetchParty(query: string, anchor: 'inn' | 'legal') {
+  partyAnchor.value = anchor
+  try {
+    const response = await fetch(`/api/dadata/party?q=${encodeURIComponent(query)}`)
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      partyHits.value = []
+      showDadataToast(typeof body.detail === 'string' ? body.detail : 'DaData не ответила')
+      return
+    }
+    partyHits.value = Array.isArray(body) ? body : []
+    if (!partyHits.value.length) showDadataToast('DaData ничего не нашла')
+  } catch {
+    partyHits.value = []
+    showDadataToast('DaData недоступна')
+  }
+}
+
+function scheduleParty(query: string, anchor: 'inn' | 'legal') {
+  window.clearTimeout(partyTimer)
+  const text = query.trim()
+  if (text.length < 2 || text.length > 120) {
+    partyHits.value = []
+    return
+  }
+  partyTimer = window.setTimeout(() => {
+    void fetchParty(text, anchor)
+  }, 400)
+}
+
+function onInnInput() {
+  const digits = inn.value.replace(/\D/g, '')
+  if (digits.length === 10 || digits.length === 12) scheduleParty(digits, 'inn')
+  else partyHits.value = partyAnchor.value === 'inn' ? [] : partyHits.value
+}
+
+function onLegalInput() {
+  scheduleParty(legalName.value, 'legal')
+}
+
+function applyParty(party: PartyHit) {
+  if (party.legal_name) legalName.value = party.legal_name
+  if (party.inn) inn.value = party.inn
+  if (party.kpp) kpp.value = party.kpp
+  if (party.ogrn) ogrn.value = party.ogrn
+  if (party.address) address.value = party.address
+  if (party.okved) okved.value = party.okved
+  if (party.industry) category.value = party.industry
+  if (party.city) city.value = party.city
+  if (party.site) site.value = party.site
+  partyHits.value = []
+  const title = party.legal_name || party.value || party.inn
+  pushHistory('status', `DaData: ${title}`)
+  tell('Реквизиты из DaData', title)
+  if (!liveId.value) return
+  const body: Record<string, string> = {}
+  if (party.inn) body.inn = party.inn
+  if (party.kpp) body.kpp = party.kpp
+  if (party.legal_name) body.legal_name = party.legal_name
+  if (party.industry) body.category = party.industry
+  if (party.city) body.city = party.city
+  if (party.site) body.contacts = party.site
+  void leadCardApi.patch(liveId.value, body)
+}
+
+onMounted(() => window.addEventListener('mousedown', closePartyHits))
+onBeforeUnmount(() => {
+  window.removeEventListener('mousedown', closePartyHits)
+  window.clearTimeout(partyTimer)
+  window.clearTimeout(toastTimer)
+})
+
 function fillDemo() {
   const deal = props.deal
+  workingName.value = deal?.company || ''
+  legalName.value = ''
   inn.value = '3666000000'
   kpp.value = '366601001'
   ogrn.value = '1023600000000'
@@ -189,6 +302,7 @@ watch(() => props.deal?.id, () => {
 }, { immediate: true })
 
 const fieldTitle: Record<string, string> = {
+  name: 'рабочее название', legal_name: 'официальное название',
   inn: 'ИНН', kpp: 'КПП', contacts: 'сайт', category: 'отрасль', query: 'источник',
   city: 'город', region: 'регион', holding: 'холдинг', need_description: 'потребность',
   is_contract: 'договор', contract_signed: 'подпись договора', contract_requisites: 'реквизиты',
@@ -587,10 +701,53 @@ function statusLabel(status: string) {
 
 <template>
   <p v-if="apiNote || note" class="banner">{{ apiNote || note }}</p>
+  <p v-if="dadataToast" class="toast" role="status">{{ dadataToast }}</p>
 
   <div v-if="section === 'requisites'" class="pane-grid">
     <h2 class="span-2">Реквизиты и компания</h2>
-    <label class="cell"><span class="field-label">ИНН</span><input v-model="inn" class="field mono" @change="saveField('inn', inn)" /></label>
+    <label class="cell">
+      <span class="field-label">Рабочее название</span>
+      <input
+        v-model="workingName"
+        class="field"
+        placeholder="Рабочее название"
+        title="Как менеджер называет клиента. В поиск попадает и оно, и официальное"
+        aria-label="Рабочее название"
+        @change="saveField('name', workingName)"
+      />
+    </label>
+    <label class="cell suggest" data-dadata-root>
+      <span class="field-label">Официальное название</span>
+      <input
+        v-model="legalName"
+        class="field"
+        placeholder="Официальное название — из DaData"
+        title="Название из ЕГРЮЛ. DaData пишет сюда, рабочее название не меняет"
+        aria-label="Официальное название"
+        @input="onLegalInput"
+        @change="saveField('legal_name', legalName)"
+      />
+      <ul v-if="partyHits.length && partyAnchor === 'legal'" class="suggest-list" role="listbox">
+        <li v-for="(hit, index) in partyHits" :key="`${hit.inn}-${index}`">
+          <button type="button" @click="applyParty(hit)">
+            <b>{{ hit.short_name || hit.value || hit.legal_name }}</b>
+            <span class="note">{{ hit.inn }}<template v-if="hit.address"> · {{ hit.address }}</template></span>
+          </button>
+        </li>
+      </ul>
+    </label>
+    <label class="cell suggest" data-dadata-root>
+      <span class="field-label">ИНН</span>
+      <input v-model="inn" class="field mono" aria-label="ИНН" @input="onInnInput" @change="saveField('inn', inn)" />
+      <ul v-if="partyHits.length && partyAnchor === 'inn'" class="suggest-list" role="listbox">
+        <li v-for="(hit, index) in partyHits" :key="`${hit.inn}-inn-${index}`">
+          <button type="button" @click="applyParty(hit)">
+            <b>{{ hit.short_name || hit.value || hit.legal_name }}</b>
+            <span class="note">{{ hit.inn }}<template v-if="hit.address"> · {{ hit.address }}</template></span>
+          </button>
+        </li>
+      </ul>
+    </label>
     <label class="cell"><span class="field-label">КПП</span><input v-model="kpp" class="field mono" @change="saveField('kpp', kpp)" /></label>
     <label class="cell"><span class="field-label">ОГРН</span><input v-model="ogrn" class="field mono" /></label>
     <label class="cell"><span class="field-label">Сайт</span><input v-model="site" class="field" @change="saveField('contacts', site)" /></label>
@@ -884,6 +1041,50 @@ h2 {
   letter-spacing: -0.03em;
 }
 .cell { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.suggest { position: relative; }
+.suggest-list {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 12px;
+  border: 1px solid var(--lead-line);
+  background: var(--lead-bg);
+  box-shadow: var(--shadow);
+  max-height: 240px;
+  overflow: auto;
+}
+.suggest-list button {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  padding: 8px 10px;
+  text-align: left;
+}
+.suggest-list button:hover { background: var(--lead-side); }
+.toast {
+  position: fixed;
+  z-index: 80;
+  right: 24px;
+  bottom: 24px;
+  max-width: 360px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--lead-line);
+  background: var(--lead-bg);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
 .field-label { min-height: 16px; font-size: 12px; line-height: 16px; color: var(--muted); }
 .field, textarea.field {
   width: 100%;
