@@ -76,6 +76,12 @@ export const leadCardApi = {
     quiet(() => api.post(`/api/leads/${id}/shipment`).then((r) => r.data)),
   contractTask: (id: number) =>
     quiet(() => api.post(`/api/leads/${id}/contract-task`).then((r) => r.data)),
+  uploadFile: (file: File) =>
+    quiet(() => {
+      const body = new FormData()
+      body.append('file', file)
+      return api.post<{ id?: number; file_id?: number }>('/api/files', body).then((r) => r.data)
+    }),
   attachments: (id: number) =>
     quiet(() => api.get<ProdAttachment[]>(`/api/leads/${id}/attachments`).then((r) => r.data)),
   attach: (id: number, fileId: number) =>

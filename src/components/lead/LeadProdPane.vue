@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { Deal } from '../../data/mock'
+import Icon from '../Icon.vue'
 import { NEW_FUNNEL, PARKED_STATUSES } from '../../port/types'
 import { tasksApi } from '../../port/api'
 import {
@@ -45,6 +46,8 @@ const comments = ref<Array<{ id: string | number; author: string; at: string; te
 const commentText = ref('')
 const files = ref<ProdAttachment[]>([])
 const localFiles = ref<string[]>([])
+const dragOver = ref(false)
+const uploading = ref(false)
 const shipments = ref<ProdShipment[]>([])
 const tasks = ref<Array<{ id: number | string; title: string; status: string }>>([])
 const taskTitle = ref('Позвонить по спецификации')
@@ -234,22 +237,56 @@ function previewFile(file: ProdAttachment) {
   window.open(url, '_blank', 'noopener')
 }
 
-async function onUpload(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file) return
-  localFiles.value = [...localFiles.value, file.name]
-  if (!liveId.value) return
-  try {
-    const body = new FormData()
-    body.append('file', file)
-    const { data } = await tasksApi.list()
-    void data
-    apiNote.value = 'Файл выбран. Загрузка filesApi.upload не описана в leads.py — прикрепление ждёт file_id.'
-  } catch {
-    apiNote.value = 'Сеть недоступна. Имя файла осталось в списке черновика.'
+function onDragLeave(event: DragEvent) {
+  const next = event.relatedTarget
+  const current = event.currentTarget
+  if (next instanceof Node && current instanceof Node && current.contains(next)) return
+  dragOver.value = false
+}
+
+async function uploadOne(file: File) {
+  if (!liveId.value) {
+    localFiles.value = [...localFiles.value, file.name]
+    apiNote.value = 'Демо без числового id: файл в черновике, POST /api/files не уходит.'
+    return
   }
+  const uploaded = await leadCardApi.uploadFile(file)
+  const fileId = Number(uploaded?.id ?? uploaded?.file_id)
+  if (!uploaded || !Number.isFinite(fileId) || fileId <= 0) {
+    localFiles.value = [...localFiles.value, file.name]
+    apiNote.value = 'POST /api/files не прошёл. Файл остался в черновике.'
+    return
+  }
+  const attached = await leadCardApi.attach(liveId.value, fileId)
+  const fresh = await leadCardApi.attachments(liveId.value)
+  if (fresh) files.value = fresh
+  else {
+    files.value = [...files.value, { file_id: fileId, original_name: file.name, url: '' }]
+  }
+  apiNote.value = attached ? '' : 'POST /api/leads/{id}/attachments не прошёл.'
+}
+
+async function ingest(list: File[]) {
+  if (!list.length || uploading.value) return
+  uploading.value = true
+  dragOver.value = false
+  try {
+    for (const file of list) await uploadOne(file)
+  } finally {
+    uploading.value = false
+  }
+}
+
+function onUpload(event: Event) {
+  const input = event.target as HTMLInputElement
+  const list = Array.from(input.files ?? [])
+  input.value = ''
+  void ingest(list)
+}
+
+function onDrop(event: DragEvent) {
+  dragOver.value = false
+  void ingest(Array.from(event.dataTransfer?.files ?? []))
 }
 
 const funnel = [...NEW_FUNNEL, ...PARKED_STATUSES]
@@ -376,7 +413,18 @@ const funnel = [...NEW_FUNNEL, ...PARKED_STATUSES]
 
   <template v-else-if="section === 'files'">
     <h2>Файлы и вложения</h2>
-    <label class="btn-ghost">Загрузить<input type="file" class="sr" @change="onUpload" /></label>
+    <label
+      class="drop"
+      :class="{ over: dragOver, busy: uploading }"
+      @dragenter.prevent="dragOver = true"
+      @dragover.prevent="dragOver = true"
+      @dragleave="onDragLeave"
+      @drop.prevent="onDrop"
+    >
+      <Icon name="clip" />
+      <span>{{ uploading ? 'Загрузка…' : 'Перетащите файл' }}</span>
+      <input type="file" multiple :disabled="uploading" @change="onUpload" />
+    </label>
     <ul class="rows">
       <li v-for="name in localFiles" :key="name"><b>{{ name }}</b></li>
       <li v-for="file in files" :key="file.file_id">
@@ -409,5 +457,34 @@ h2 { margin-bottom: 12px; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 textarea, .field { width: 100%; }
 .check { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 148px;
+  margin: 0 0 14px;
+  padding: 20px;
+  border-radius: 18px;
+  border: 1px dashed var(--line);
+  background: var(--field);
+  color: var(--muted);
+  cursor: pointer;
+  position: relative;
+  text-align: center;
+}
+.drop svg { width: 28px; height: 28px; }
+.drop.over {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  color: var(--ink);
+}
+.drop.busy { opacity: 0.7; }
+.drop input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
 </style>

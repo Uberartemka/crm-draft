@@ -6,7 +6,6 @@ import { managerById, managers, type Deal, type ManagerId } from '../data/mock'
 import { closeLead, crm, removeDeal } from '../data/store'
 import { leadsApi } from '../port/api'
 import { isMockMode } from '../port/mode'
-import { leadLayout } from '../leadLayout'
 import ChatPane from './chat/ChatPane.vue'
 import Icon from './Icon.vue'
 import MonthCalendar from './MonthCalendar.vue'
@@ -80,7 +79,6 @@ const numberLabel = computed(() => (shown.value ? leadNumber(shown.value.id) : '
 const createdLabel = computed(() => (shown.value ? formatDay(shown.value.createdAt) : ''))
 const sheetTransition = {
   opacity: { duration: 0.12, ease: 'easeOut' as const },
-  layout: leadLayout.layout,
 }
 const overdue = computed(() => commOn.value && new Date(commAt.value).getTime() < new Date('2026-11-28T15:00').getTime())
 const commDate = computed(() => commAt.value.slice(0, 10))
@@ -227,15 +225,13 @@ const ships = computed(() => {
 </script>
 
 <template>
-  <OverlayBackdrop :open="Boolean(deal)" :z="40" @close="closeLead">
+  <OverlayBackdrop :open="Boolean(deal)" :z="40" fill @close="closeLead">
       <motion.section
         v-if="shown"
         class="sheet"
         role="dialog"
         aria-modal="true"
         :aria-labelledby="`lead-title-${shown.id}`"
-        :layout-id="`lead-${shown.id}`"
-        :crossfade="false"
         :initial="{ opacity: 0 }"
         :animate="{ opacity: 1 }"
         :exit="{ opacity: 0 }"
@@ -346,8 +342,12 @@ const ships = computed(() => {
 .sheet {
   position: relative;
   z-index: 1;
-  width: min(1080px, 100%);
-  height: min(860px, calc(100vh - 40px));
+  flex: 1 1 auto;
+  align-self: stretch;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -358,7 +358,6 @@ const ships = computed(() => {
   box-shadow: var(--shadow);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  will-change: transform;
 }
 .head, .strip, footer {
   display: flex;
@@ -716,7 +715,7 @@ footer { border-top: 1px solid var(--lead-line); justify-content: flex-end; }
 }
 .chip-btn.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 @media (max-width: 860px) {
-  .sheet { height: calc(100vh - 16px); border-radius: 20px; }
+  .sheet { border-radius: 20px; }
   .body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .side { border-right: 0; border-bottom: 1px solid var(--hairline); padding: 8px; }
   .side nav { flex-direction: row; overflow-x: auto; }

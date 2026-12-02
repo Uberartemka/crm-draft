@@ -2,9 +2,10 @@
 import { AnimatePresence, motion } from 'motion-v'
 import { useOverlay } from '../composables/overlay'
 
-const props = withDefaults(defineProps<{ open: boolean; z?: number; float?: boolean }>(), {
+const props = withDefaults(defineProps<{ open: boolean; z?: number; float?: boolean; fill?: boolean }>(), {
   z: 40,
   float: false,
+  fill: false,
 })
 const emit = defineEmits<{ close: [] }>()
 useOverlay(() => props.open)
@@ -16,6 +17,7 @@ useOverlay(() => props.open)
       <motion.div
         v-if="open"
         class="dim"
+        :class="{ fill }"
         :style="{ zIndex: z + 1 }"
         :initial="{ opacity: 0 }"
         :animate="{ opacity: 1 }"
@@ -40,7 +42,20 @@ useOverlay(() => props.open)
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
+.dim.fill {
+  display: flex;
+  padding: 12px;
+}
+.dim.fill :slotted(*) {
+  flex: 1 1 auto;
+  align-self: stretch;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
 @media (max-width: 860px) {
   .dim { padding: 8px; }
+  .dim.fill { padding: 8px; }
 }
 </style>
