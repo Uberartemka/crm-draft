@@ -7,15 +7,18 @@ import { closeLead, crm, removeDeal } from '../data/store'
 import { leadsApi } from '../port/api'
 import { isMockMode } from '../port/mode'
 import Icon from './Icon.vue'
+import UserAvatar from './UserAvatar.vue'
 import MonthCalendar from './MonthCalendar.vue'
 import LeadProdPane from './lead/LeadProdPane.vue'
 import OverlayBackdrop from './OverlayBackdrop.vue'
 
-type SectionId = 'requisites' | 'work' | 'contacts' | 'realizations' | 'contract' | 'cabinet' | 'calls' | 'files' | 'comments' | 'history'
+type SectionId = 'main' | 'activity' | 'requisites' | 'work' | 'contacts' | 'realizations' | 'contract' | 'cabinet' | 'calls' | 'files' | 'comments' | 'history'
 
 const deal = computed(() => crm.deals.find((item) => item.id === crm.openLeadId) ?? null)
 
-const sections: Array<{ id: SectionId; label: string; icon: 'user' | 'phone' | 'file' | 'tasks' | 'chat' | 'clip' | 'bill' | 'pin' | 'leads' | 'cal' }> = [
+const sections: Array<{ id: SectionId; label: string; icon: 'home' | 'user' | 'phone' | 'file' | 'tasks' | 'chat' | 'clip' | 'bill' | 'pin' | 'leads' | 'cal' | 'users' }> = [
+  { id: 'main', label: 'Основное', icon: 'home' },
+  { id: 'activity', label: 'Взаимодействие', icon: 'users' },
   { id: 'requisites', label: 'Реквизиты', icon: 'file' },
   { id: 'work', label: 'Работа', icon: 'tasks' },
   { id: 'contacts', label: 'Контакты', icon: 'user' },
@@ -28,7 +31,7 @@ const sections: Array<{ id: SectionId; label: string; icon: 'user' | 'phone' | '
   { id: 'history', label: 'История', icon: 'cal' },
 ]
 
-const section = ref<SectionId>('requisites')
+const section = ref<SectionId>('main')
 const working = ref('')
 const official = ref('')
 const owner = ref('Никитин')
@@ -62,6 +65,7 @@ const showShips = ref(false)
 const held = ref<Deal | null>(null)
 let holdTimer = 0
 const shown = computed(() => deal.value ?? held.value)
+const assignee = computed(() => (shown.value ? managerById(shown.value.managerId) : null))
 
 watch(deal, (value) => {
   window.clearTimeout(holdTimer)
@@ -92,7 +96,7 @@ function seed(current: Deal) {
     void seedLive(Number(current.id))
     return
   }
-  section.value = 'requisites'
+  section.value = 'main'
   working.value = current.company.replace(/^ООО |^АО |^ЗАО |^ИП /g, '').replace(/[«»]/g, '')
   official.value = current.company
   owner.value = current.id === 'L-2401' ? 'Никитин' : managerById(current.managerId).name
@@ -168,7 +172,7 @@ onBeforeUnmount(() => {
 })
 
 async function seedLive(id: number) {
-  section.value = 'requisites'
+  section.value = 'main'
   const { data } = await leadsApi.get(id)
   working.value = data.name
   official.value = data.legal_name || data.name
@@ -239,7 +243,13 @@ const ships = computed(() => {
       >
         <header class="head">
           <div class="titles">
-            <input v-model="working" class="title" :id="`lead-title-${shown.id}`" aria-label="Название лида" />
+            <div class="title-line">
+              <input v-model="working" class="title" :id="`lead-title-${shown.id}`" aria-label="Название лида" />
+              <span v-if="assignee" class="assignee">
+                <UserAvatar :id="assignee.id" :size="32" />
+                <span>{{ assignee.full }}</span>
+              </span>
+            </div>
             <p class="note">Лид №{{ numberLabel }} · создан {{ createdLabel }}</p>
           </div>
           <div class="head-actions">
@@ -306,13 +316,14 @@ const ships = computed(() => {
           <div class="pane">
             <AnimatePresence mode="wait">
               <motion.div
+                class="pane-body"
                 :key="section"
                 :initial="{ opacity: 0, x: 14 }"
                 :animate="{ opacity: 1, x: 0 }"
                 :exit="{ opacity: 0, x: -10 }"
                 :transition="{ duration: 0.22 }"
               >
-                <LeadProdPane :section="section" :deal="shown" />
+                <LeadProdPane :section="section" :deal="shown" @open-section="section = $event" />
               </motion.div>
             </AnimatePresence>
           </div>
@@ -360,6 +371,9 @@ footer { justify-content: flex-end; }
 .head { align-items: center; border-bottom: 1px solid var(--lead-line); }
 .head-actions { margin-left: auto; }
 .titles { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.title-line { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.title-line .title { flex: 1; min-width: 0; }
+.assignee { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; font-size: 14px; font-weight: 600; color: var(--ink); }
 .titles label, .owner, .stack { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .title, .official {
   border: 0;
@@ -626,7 +640,8 @@ footer { justify-content: flex-end; }
   font-size: 12px;
   color: var(--muted);
 }
-.pane { overflow: auto; padding: 20px; background: var(--lead-bg); }
+.pane { overflow: hidden; padding: 20px; background: var(--lead-bg); display: flex; flex-direction: column; min-height: 0; }
+.pane-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.03em; }
 .hint { color: var(--muted); margin: 4px 0 14px; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

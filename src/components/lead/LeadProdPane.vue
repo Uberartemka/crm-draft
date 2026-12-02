@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { formatRub } from '../../data/format'
 import { managerById, managers, profile, type Deal, type ManagerId } from '../../data/mock'
 import { leadNoticeLog, notifyLeadChange } from '../../services/leadNotifications'
 import { reminderNotes, syncLeadTasks, trackedLeadTasks } from '../../services/leadTaskReminders'
@@ -17,6 +18,7 @@ import {
 } from '../../port/leadCardApi'
 
 const props = defineProps<{ section: string; deal: Deal | null }>()
+const emit = defineEmits<{ 'open-section': [id: 'contract'] }>()
 
 const liveId = computed(() => {
   const id = props.deal?.id ?? ''
@@ -39,6 +41,22 @@ const region = ref('')
 const holding = ref('')
 const need = ref('')
 const status = ref('новый')
+const priority = ref<'high' | 'medium' | 'low'>('medium')
+const important = ref('')
+type ActivityKind = 'meeting' | 'call' | 'invoice' | 'proposal' | 'shipment' | 'message'
+interface ActivityReply { id: string; kind: ActivityKind; author: string; text: string }
+interface ActivityItem { id: string; kind: ActivityKind; at: string; author: string; text: string; replyTo?: ActivityReply }
+const activity = ref<ActivityItem[]>([])
+const activityDraft = ref('')
+const activityReply = ref<ActivityReply | null>(null)
+const activityLabel: Record<ActivityKind, string> = {
+  meeting: 'Встреча',
+  call: 'Звонок',
+  invoice: 'Счёт',
+  proposal: 'КП',
+  shipment: 'Отгрузка',
+  message: 'Сообщение',
+}
 const requisites = ref('')
 const bik = ref('')
 const bankLine = ref('')
@@ -241,6 +259,18 @@ function fillDemo() {
   holding.value = 'ЭКОНИВА'
   need.value = deal ? `Нужны ${deal.product}. Сумма в карточке учебная.` : ''
   status.value = 'целевой'
+  priority.value = deal?.id === 'L-2401' ? 'high' : 'medium'
+  important.value = 'Снабжение сравнивает с прошлым поставщиком. Срок раньше четверга не обещать.'
+  activity.value = [
+    { id: 'act-ship', kind: 'shipment', at: '20.11.2026, 14:10', author: 'Сергей Никитин', text: 'Отгрузка DEMO-6204, 40 шт. Реализация РЛ-8100.' },
+    { id: 'act-kp', kind: 'proposal', at: '25.11.2026, 11:05', author: 'Андрей Соколов', text: 'Отправлено КП №КП-2401 на учебную партию.' },
+    { id: 'act-bill', kind: 'invoice', at: '26.11.2026, 17:40', author: 'Андрей Соколов', text: 'Отправлен счёт №СЧ-2401 на 842 000 ₽.' },
+    { id: 'act-call', kind: 'call', at: '27.11.2026, 15:15', author: 'Сергей Никитин', text: 'Исходящий звонок: зафиксировали следующий шаг по карточке.' },
+    { id: 'act-meet', kind: 'meeting', at: '27.11.2026, 16:20', author: 'Сергей Никитин', text: 'Встреча 4 декабря в 10:00, офис клиента.' },
+    { id: 'act-reply', kind: 'message', at: '27.11.2026, 16:28', author: 'Андрей Соколов', text: 'Подтверждаю встречу, возьму спецификацию с собой.', replyTo: { id: 'act-meet', kind: 'meeting', author: 'Сергей Никитин', text: 'Встреча 4 декабря в 10:00, офис клиента.' } },
+  ]
+  activityDraft.value = ''
+  activityReply.value = null
   requisites.value = 'р/с 40702810000000000001, банк учебный'
   contractOn.value = false
   contractSigned.value = false
@@ -725,6 +755,41 @@ const visibleHistory = computed(() => {
 
 const leadNotices = computed(() => leadNoticeLog.filter((row) => row.leadId === props.deal?.id))
 
+const shipmentCount = computed(() => props.deal?.shipmentsPlus ?? 0)
+const shipmentSum = computed(() => (shipmentCount.value > 0 ? props.deal?.sum ?? 0 : 0))
+const avgCheck = computed(() => (shipmentCount.value ? Math.round(shipmentSum.value / shipmentCount.value) : 0))
+const currentContract = computed(() => contractFiles.value[0] ?? null)
+const lastTouch = computed(() => {
+  const call = calls.value[0]
+  return call ? `${call.when} · ${call.kind}` : 'Пока нет'
+})
+
+function beginReply(item: ActivityItem) {
+  activityReply.value = { id: item.id, kind: item.kind, author: item.author, text: item.text }
+}
+
+function sendActivity() {
+  const text = activityDraft.value.trim()
+  if (!text) return
+  activity.value = [...activity.value, {
+    id: `act-${Date.now()}`,
+    kind: 'message',
+    at: nowLabel(),
+    author: profile.full,
+    text,
+    replyTo: activityReply.value ? { ...activityReply.value } : undefined,
+  }]
+  activityDraft.value = ''
+  activityReply.value = null
+}
+
+function onActivityKey(event: KeyboardEvent) {
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault()
+    sendActivity()
+  }
+}
+
 function statusLabel(status: string) {
   if (status === 'todo') return 'К выполнению'
   if (status === 'in_progress' || status === 'doing') return 'В работе'
@@ -738,7 +803,75 @@ function statusLabel(status: string) {
   <p v-if="apiNote || note" class="banner">{{ apiNote || note }}</p>
   <p v-if="dadataToast" class="toast" role="status">{{ dadataToast }}</p>
 
-  <div v-if="section === 'requisites'" class="pane-grid">
+  <div v-if="section === 'main'" class="main-split">
+    <section class="main-col">
+      <h2>Основное</h2>
+      <div class="cell">
+        <span class="field-label">Приоритет</span>
+        <span class="chips">
+          <button type="button" class="chip-btn" :class="{ on: priority === 'high' }" @click="priority = 'high'">Высокий</button>
+          <button type="button" class="chip-btn" :class="{ on: priority === 'medium' }" @click="priority = 'medium'">Средний</button>
+          <button type="button" class="chip-btn" :class="{ on: priority === 'low' }" @click="priority = 'low'">Низкий</button>
+        </span>
+      </div>
+      <label class="cell"><span class="field-label">Отрасль</span><input v-model="category" class="field" @change="saveField('category', category)" /></label>
+      <label class="cell"><span class="field-label">Холдинг</span><input v-model="holding" class="field" @change="saveField('holding', holding)" /></label>
+      <label class="cell"><span class="field-label">Сайт</span><input v-model="site" class="field" @change="saveField('contacts', site)" /></label>
+      <label class="cell"><span class="field-label">Регион</span><input v-model="region" class="field" @change="saveField('region', region)" /></label>
+      <label class="cell"><span class="field-label">Потребность</span><textarea v-model="need" class="field" rows="3" @change="saveField('need_description', need)" /></label>
+      <label class="cell"><span class="field-label">Важно знать</span><textarea v-model="important" class="field" rows="3" @change="pushHistory('status', 'Изменил(а): важно знать')" /></label>
+    </section>
+    <aside class="side-col">
+      <article class="summary">
+        <h3>Договор</h3>
+        <p class="note">{{ contractSigned ? 'Подписан' : currentContract ? 'На согласовании' : 'Нет договора' }}</p>
+        <p v-if="currentContract"><b>№ {{ currentContract.number }}</b> · {{ currentContract.date }}</p>
+        <p v-else class="note">Номер и дата появятся после загрузки договора.</p>
+        <button type="button" class="btn-ghost" @click="emit('open-section', 'contract')">К договорам</button>
+      </article>
+      <article class="summary">
+        <h3>Краткая сводка</h3>
+        <dl>
+          <div><dt>Сумма отгрузок</dt><dd>{{ formatRub(shipmentSum) }}</dd></div>
+          <div><dt>Количество отгрузок</dt><dd>{{ shipmentCount }}</dd></div>
+          <div><dt>Средний чек</dt><dd>{{ formatRub(avgCheck) }}</dd></div>
+          <div><dt>Последнее взаимодействие</dt><dd>{{ lastTouch }}</dd></div>
+        </dl>
+      </article>
+    </aside>
+  </div>
+
+  <div v-else-if="section === 'activity'" class="activity">
+    <h2>Взаимодействие</h2>
+    <div class="feed">
+      <article v-for="item in activity" :key="item.id" class="bubble" :class="item.kind">
+        <header>
+          <span class="badge">{{ activityLabel[item.kind] }}</span>
+          <b>{{ item.author }}</b>
+          <time>{{ item.at }}</time>
+          <button type="button" class="reply" @click="beginReply(item)">Ответить</button>
+        </header>
+        <blockquote v-if="item.replyTo">
+          <span>{{ activityLabel[item.replyTo.kind] }} · {{ item.replyTo.author }}</span>
+          {{ item.replyTo.text }}
+        </blockquote>
+        <p>{{ item.text }}</p>
+      </article>
+    </div>
+    <form class="composer" @submit.prevent="sendActivity">
+      <div v-if="activityReply" class="quoting">
+        <span>{{ activityLabel[activityReply.kind] }} · {{ activityReply.author }}</span>
+        <b>{{ activityReply.text }}</b>
+        <button type="button" aria-label="Отменить ответ" @click="activityReply = null">×</button>
+      </div>
+      <div class="composer-row">
+        <input v-model="activityDraft" class="field" placeholder="Сообщение по лиду…" aria-label="Сообщение" @keydown="onActivityKey" />
+        <button type="submit" class="btn-primary">Отправить</button>
+      </div>
+    </form>
+  </div>
+
+  <div v-else-if="section === 'requisites'" class="pane-grid">
     <h2 class="span-2">Реквизиты и компания</h2>
     <label class="cell">
       <span class="field-label">Рабочее название</span>
@@ -1074,6 +1207,66 @@ h2 {
   font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.03em;
+}
+.main-split { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, 0.8fr); gap: 16px; align-items: start; }
+.main-col, .side-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--lead-line);
+  background: var(--lead-side);
+}
+.summary h3 { margin: 0; font-size: 16px; }
+.summary dl { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+.summary dl div { display: flex; justify-content: space-between; gap: 12px; }
+.summary dt { color: var(--muted); font-size: 13px; }
+.summary dd { margin: 0; font-weight: 700; text-align: right; }
+.activity { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.feed { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+.bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  border: 1px solid var(--lead-line);
+  background: var(--lead-side);
+}
+.bubble.message { background: var(--lead-bg); }
+.bubble header { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bubble header b { min-width: 0; }
+.bubble time { color: var(--muted); font-size: 12px; }
+.bubble .reply { margin-left: auto; border: 0; background: transparent; color: var(--accent); font-weight: 700; padding: 0; }
+.bubble p { margin: 0; }
+.bubble blockquote {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  background: var(--lead-bg);
+  color: var(--muted);
+  font-size: 13px;
+}
+.bubble blockquote span { display: block; font-weight: 700; color: var(--ink); margin-bottom: 2px; }
+.composer { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+.quoting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--lead-line);
+  background: var(--lead-side);
+}
+.quoting span { color: var(--muted); font-size: 12px; }
+.quoting b { grid-column: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quoting button { grid-row: 1 / span 2; grid-column: 2; border: 0; background: transparent; font-size: 18px; }
+.composer-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+@media (max-width: 860px) {
+  .main-split { grid-template-columns: minmax(0, 1fr); }
 }
 .cell { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
 .suggest { position: relative; }
