@@ -371,8 +371,8 @@ footer { justify-content: flex-end; }
 .head { align-items: center; border-bottom: 1px solid var(--lead-line); }
 .head-actions { margin-left: auto; }
 .titles { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.title-line { display: flex; align-items: center; gap: 16px; min-width: 0; }
-.title-line .title { flex: 1; min-width: 0; }
+.title-line { display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-width: 0; }
+.title-line .title { flex: 0 1 auto; width: auto; min-width: 8ch; max-width: min(520px, 100%); field-sizing: content; }
 .assignee { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; font-size: 14px; font-weight: 600; color: var(--ink); }
 .titles label, .owner, .stack { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .title, .official {

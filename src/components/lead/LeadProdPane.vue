@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { openContextMenu } from '../../composables/contextMenu'
 import { formatRub } from '../../data/format'
 import { managerById, managers, profile, type Deal, type ManagerId } from '../../data/mock'
 import { leadNoticeLog, notifyLeadChange } from '../../services/leadNotifications'
@@ -49,6 +50,8 @@ interface ActivityItem { id: string; kind: ActivityKind; at: string; author: str
 const activity = ref<ActivityItem[]>([])
 const activityDraft = ref('')
 const activityReply = ref<ActivityReply | null>(null)
+const swipeX = ref<Record<string, number>>({})
+let swipeStart: { id: string; x: number; y: number; pointerId: number } | null = null
 const activityLabel: Record<ActivityKind, string> = {
   meeting: 'Встреча',
   call: 'Звонок',
@@ -768,6 +771,50 @@ function beginReply(item: ActivityItem) {
   activityReply.value = { id: item.id, kind: item.kind, author: item.author, text: item.text }
 }
 
+function onActivityReply(item: ActivityItem) {
+  beginReply(item)
+}
+
+function onActivityMenu(item: ActivityItem, event: MouseEvent) {
+  event.preventDefault()
+  const node = event.currentTarget
+  if (!(node instanceof HTMLElement)) return
+  openContextMenu(event.clientX, event.clientY, [
+    { id: 'reply', label: 'Ответить', run: () => beginReply(item) },
+    { id: 'copy', label: 'Скопировать текст', run: () => void navigator.clipboard?.writeText(item.text) },
+  ])
+}
+
+function onSwipeDown(item: ActivityItem, event: PointerEvent) {
+  if (event.button !== 0) return
+  swipeStart = { id: item.id, x: event.clientX, y: event.clientY, pointerId: event.pointerId }
+}
+
+function onSwipeMove(event: PointerEvent) {
+  if (!swipeStart || event.pointerId !== swipeStart.pointerId) return
+  const dx = event.clientX - swipeStart.x
+  const dy = event.clientY - swipeStart.y
+  if (Math.abs(dy) > Math.abs(dx) && Math.abs(dx) < 8) return
+  swipeX.value = { ...swipeX.value, [swipeStart.id]: Math.max(0, Math.min(72, dx)) }
+}
+
+function onSwipeUp(item: ActivityItem, event: PointerEvent) {
+  if (!swipeStart || event.pointerId !== swipeStart.pointerId) return
+  const dx = swipeX.value[item.id] || 0
+  swipeX.value = { ...swipeX.value, [item.id]: 0 }
+  swipeStart = null
+  if (dx >= 48) beginReply(item)
+}
+
+function clockOf(at: string) {
+  const match = at.match(/(\d{2}:\d{2})/)
+  return match ? match[1] : at
+}
+
+function isMine(item: ActivityItem) {
+  return item.author === profile.full
+}
+
 function sendActivity() {
   const text = activityDraft.value.trim()
   if (!text) return
@@ -818,8 +865,8 @@ function statusLabel(status: string) {
       <label class="cell"><span class="field-label">Холдинг</span><input v-model="holding" class="field" @change="saveField('holding', holding)" /></label>
       <label class="cell"><span class="field-label">Сайт</span><input v-model="site" class="field" @change="saveField('contacts', site)" /></label>
       <label class="cell"><span class="field-label">Регион</span><input v-model="region" class="field" @change="saveField('region', region)" /></label>
-      <label class="cell"><span class="field-label">Потребность</span><textarea v-model="need" class="field" rows="3" @change="saveField('need_description', need)" /></label>
-      <label class="cell"><span class="field-label">Важно знать</span><textarea v-model="important" class="field" rows="3" @change="pushHistory('status', 'Изменил(а): важно знать')" /></label>
+      <label class="cell"><span class="field-label">Потребность</span><textarea v-model="need" class="field" rows="2" @change="saveField('need_description', need)" /></label>
+      <label class="cell"><span class="field-label">Важно знать</span><textarea v-model="important" class="field" rows="2" @change="pushHistory('status', 'Изменил(а): важно знать')" /></label>
     </section>
     <aside class="side-col">
       <article class="summary">
@@ -843,30 +890,50 @@ function statusLabel(status: string) {
 
   <div v-else-if="section === 'activity'" class="activity">
     <h2>Взаимодействие</h2>
-    <div class="feed">
-      <article v-for="item in activity" :key="item.id" class="bubble" :class="item.kind">
-        <header>
-          <span class="badge">{{ activityLabel[item.kind] }}</span>
-          <b>{{ item.author }}</b>
-          <time>{{ item.at }}</time>
-          <button type="button" class="reply" @click="beginReply(item)">Ответить</button>
-        </header>
-        <blockquote v-if="item.replyTo">
-          <span>{{ activityLabel[item.replyTo.kind] }} · {{ item.replyTo.author }}</span>
-          {{ item.replyTo.text }}
-        </blockquote>
-        <p>{{ item.text }}</p>
-      </article>
+    <div class="feed log">
+      <div
+        v-for="item in activity"
+        :key="item.id"
+        class="run"
+        :class="{ mine: isMine(item) }"
+      >
+        <div class="swipe" :class="{ armed: (swipeX[item.id] || 0) > 24 }">
+          <span class="swipe-icon" aria-hidden="true">↩</span>
+          <article
+            class="bubble tail"
+            :class="{ mine: isMine(item) }"
+            :style="{ transform: `translateX(${swipeX[item.id] || 0}px)` }"
+            data-ctx="lead-activity"
+            :data-ctx-id="item.id"
+            :data-ctx-text="item.text"
+            @contextmenu="onActivityMenu(item, $event)"
+            @activity-reply="onActivityReply(item)"
+            @pointerdown="onSwipeDown(item, $event)"
+            @pointermove="onSwipeMove"
+            @pointerup="onSwipeUp(item, $event)"
+            @pointercancel="onSwipeUp(item, $event)"
+          >
+            <div class="sheet">
+              <header v-if="!isMine(item)"><b>{{ item.author }}</b></header>
+              <p class="kind">{{ activityLabel[item.kind] }}</p>
+              <button v-if="item.replyTo" type="button" class="quote">
+                <b>{{ item.replyTo.author }}</b>
+                <span>{{ activityLabel[item.replyTo.kind] }} · {{ item.replyTo.text }}</span>
+              </button>
+              <p class="copy">{{ item.text }}<span class="stamp">{{ clockOf(item.at) }}</span></p>
+            </div>
+          </article>
+        </div>
+      </div>
     </div>
     <form class="composer" @submit.prevent="sendActivity">
-      <div v-if="activityReply" class="quoting">
-        <span>{{ activityLabel[activityReply.kind] }} · {{ activityReply.author }}</span>
-        <b>{{ activityReply.text }}</b>
+      <p v-if="activityReply" class="quote preview">
+        Ответ: {{ activityLabel[activityReply.kind] }} · {{ activityReply.text }}
         <button type="button" aria-label="Отменить ответ" @click="activityReply = null">×</button>
-      </div>
-      <div class="composer-row">
-        <input v-model="activityDraft" class="field" placeholder="Сообщение по лиду…" aria-label="Сообщение" @keydown="onActivityKey" />
-        <button type="submit" class="btn-primary">Отправить</button>
+      </p>
+      <div class="composer-line">
+        <textarea v-model="activityDraft" rows="1" placeholder="Сообщение, Enter — отправить" aria-label="Сообщение" @keydown="onActivityKey"></textarea>
+        <button class="btn-primary send" type="submit">Отправить</button>
       </div>
     </form>
   </div>
@@ -1203,13 +1270,19 @@ function statusLabel(status: string) {
 .inner { grid-column: 1 / -1; }
 h2 {
   margin: 0;
-  align-self: end;
+  align-self: stretch;
+  justify-self: start;
+  grid-column: 1 / -1;
+  width: 100%;
+  text-align: left;
   font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.03em;
 }
 .main-split { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, 0.8fr); gap: 16px; align-items: start; }
 .main-col, .side-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.main-col { gap: 4px; }
+.main-col textarea.field { height: 52px; min-height: 52px; padding: 6px 12px; }
 .summary {
   display: flex;
   flex-direction: column;
@@ -1224,47 +1297,43 @@ h2 {
 .summary dl div { display: flex; justify-content: space-between; gap: 12px; }
 .summary dt { color: var(--muted); font-size: 13px; }
 .summary dd { margin: 0; font-weight: 700; text-align: right; }
-.activity { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
-.feed { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
-.bubble {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 12px;
-  border-radius: 16px;
-  border: 1px solid var(--lead-line);
-  background: var(--lead-side);
-}
-.bubble.message { background: var(--lead-bg); }
-.bubble header { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.bubble header b { min-width: 0; }
-.bubble time { color: var(--muted); font-size: 12px; }
-.bubble .reply { margin-left: auto; border: 0; background: transparent; color: var(--accent); font-weight: 700; padding: 0; }
-.bubble p { margin: 0; }
-.bubble blockquote {
-  margin: 0;
-  padding: 8px 10px;
-  border-left: 3px solid var(--accent);
-  border-radius: 8px;
-  background: var(--lead-bg);
-  color: var(--muted);
-  font-size: 13px;
-}
-.bubble blockquote span { display: block; font-weight: 700; color: var(--ink); margin-bottom: 2px; }
-.composer { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
-.quoting {
+.activity { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.feed.log { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 4px 2px 8px; background: transparent; }
+.run { display: flex; flex-direction: column; align-items: flex-start; align-self: flex-start; width: max-content; max-width: 78%; gap: 3px; margin-top: 8px; }
+.run.mine { align-self: flex-end; align-items: flex-end; }
+.swipe { position: relative; display: flex; align-items: center; }
+.swipe-icon {
+  position: absolute;
+  left: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px 8px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  border: 1px solid var(--lead-line);
+  place-items: center;
   background: var(--lead-side);
+  color: var(--accent);
+  font-weight: 700;
+  opacity: 0;
+  transform: scale(0.8);
 }
-.quoting span { color: var(--muted); font-size: 12px; }
-.quoting b { grid-column: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.quoting button { grid-row: 1 / span 2; grid-column: 2; border: 0; background: transparent; font-size: 18px; }
-.composer-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.swipe.armed .swipe-icon { opacity: 1; transform: scale(1); }
+.bubble { display: flex; align-items: flex-end; width: fit-content; max-width: 100%; min-width: 0; transition: transform 0.16s ease; touch-action: pan-y; }
+.bubble .sheet { background: #f2f4f7; color: var(--ink); border: 0; border-radius: 15px 15px 15px 5px; padding: 6px 9px 4px; width: fit-content; max-width: 100%; }
+.bubble.mine .sheet { background: #d4e8f8; color: #102033; border-radius: 15px 15px 5px 15px; }
+.bubble header { display: flex; gap: 8px; }
+.bubble header b { color: #2b5278; font-size: 13px; }
+.kind { margin: 0; font-size: 11px; font-weight: 700; color: #2b5278; }
+.bubble .quote { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; margin: 2px 0 4px; padding: 1px 0 1px 8px; border: 0; border-left: 3px solid #3d8fd1; background: transparent; color: inherit; text-align: left; max-width: 100%; }
+.bubble .quote b { color: #2b5278; font-size: 13px; }
+.bubble .quote span { font-size: 13px; opacity: 0.82; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bubble p.copy { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.stamp { float: right; margin: 4px 0 0 8px; color: var(--muted); font-size: 11px; line-height: 14px; }
+.activity .composer { border-top: 1px solid var(--hairline); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
+.activity .composer .quote.preview { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 0 0 8px; border-left: 3px solid #3d8fd1; color: var(--ink); font-size: 13px; }
+.activity .composer .quote.preview button { margin-left: auto; border: 0; background: transparent; font-size: 18px; color: var(--muted); }
+.composer-line { display: flex; align-items: flex-end; gap: 8px; }
+.composer-line textarea { flex: 1 1 auto; width: auto; min-width: 0; min-height: 44px; height: 44px; resize: none; border-radius: 14px; border: 1px solid var(--line); background: var(--field); padding: 11px 12px; }
+.composer-line .send { flex: 0 0 auto; height: 44px; }
 @media (max-width: 860px) {
   .main-split { grid-template-columns: minmax(0, 1fr); }
 }

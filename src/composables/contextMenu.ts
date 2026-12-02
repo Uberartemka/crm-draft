@@ -135,6 +135,18 @@ function taskItems(id: string): MenuItem[] {
   ]
 }
 
+function leadActivityItems(node: HTMLElement | null): MenuItem[] {
+  const text = node?.dataset.ctxText || ''
+  return [
+    {
+      id: 'reply',
+      label: 'Ответить',
+      run: () => node?.dispatchEvent(new CustomEvent('activity-reply', { bubbles: true })),
+    },
+    { id: 'copy', label: 'Скопировать текст', run: () => copy(text) },
+  ]
+}
+
 function messageItems(id: string): MenuItem[] {
   const message = chatState.messages.find((item) => item.id === id)
   if (!message || message.deleted) return []
@@ -262,6 +274,7 @@ function itemsFor(target: Element): MenuItem[] {
     if (kind === 'lead' && id) return leadItems(id)
     if (kind === 'task' && id) return taskItems(id)
     if (kind === 'message' && id) return messageItems(id)
+    if (kind === 'lead-activity') return leadActivityItems(ctx instanceof HTMLElement ? ctx : null)
     if (kind === 'proposal' && id) return proposalItems(id)
     if (kind === 'day' && date) return dayItems(date)
     if (kind === 'event' && id) return eventItems(id)
