@@ -11,11 +11,11 @@ import MonthCalendar from './MonthCalendar.vue'
 import LeadProdPane from './lead/LeadProdPane.vue'
 import OverlayBackdrop from './OverlayBackdrop.vue'
 
-type SectionId = 'requisites' | 'work' | 'contacts' | 'realizations' | 'contract' | 'cabinet' | 'calls' | 'files' | 'comments'
+type SectionId = 'requisites' | 'work' | 'contacts' | 'realizations' | 'contract' | 'cabinet' | 'calls' | 'files' | 'comments' | 'history'
 
 const deal = computed(() => crm.deals.find((item) => item.id === crm.openLeadId) ?? null)
 
-const sections: Array<{ id: SectionId; label: string; icon: 'user' | 'phone' | 'file' | 'tasks' | 'chat' | 'clip' | 'bill' | 'pin' | 'leads' }> = [
+const sections: Array<{ id: SectionId; label: string; icon: 'user' | 'phone' | 'file' | 'tasks' | 'chat' | 'clip' | 'bill' | 'pin' | 'leads' | 'cal' }> = [
   { id: 'requisites', label: 'Реквизиты', icon: 'file' },
   { id: 'work', label: 'Работа', icon: 'tasks' },
   { id: 'contacts', label: 'Контакты', icon: 'user' },
@@ -25,6 +25,7 @@ const sections: Array<{ id: SectionId; label: string; icon: 'user' | 'phone' | '
   { id: 'calls', label: 'Звонки', icon: 'phone' },
   { id: 'files', label: 'Файлы', icon: 'clip' },
   { id: 'comments', label: 'Комментарии', icon: 'chat' },
+  { id: 'history', label: 'История', icon: 'cal' },
 ]
 
 const section = ref<SectionId>('requisites')

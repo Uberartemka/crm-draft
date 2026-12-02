@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { managers, type Deal, type ManagerId } from '../../data/mock'
+import { managerById, managers, profile, type Deal, type ManagerId } from '../../data/mock'
+import { leadNoticeLog, notifyLeadChange } from '../../services/leadNotifications'
 import type { TaskPriority, UserTask } from '../../port/types'
 import Icon from '../Icon.vue'
 import OverlayBackdrop from '../OverlayBackdrop.vue'
@@ -99,6 +100,18 @@ function maps(kind: 'yandex' | '2gis') {
     : `https://2gis.ru/search/${q}`
 }
 
+type HistoryKind = 'call' | 'comment' | 'task' | 'meeting' | 'status' | 'file' | 'contract'
+interface HistoryItem {
+  id: string
+  kind: HistoryKind
+  at: string
+  sort: number
+  author: string
+  text: string
+}
+const historyFilter = ref<'all' | 'call' | 'comment' | 'task' | 'meeting' | 'status' | 'file'>('all')
+const sessionEvents = ref<HistoryItem[]>([])
+
 function fillDemo() {
   const deal = props.deal
   inn.value = '3666000000'
@@ -131,7 +144,12 @@ function fillDemo() {
     { id: 'd2', name: 'Допсоглашение №2.docx', number: '2', date: '04.11.2026', url: '', fileId: null },
   ]
   contractQuery.value = ''
-  calls.value = [{ id: 'call-1', when: '27.11.2026 15:15', kind: 'Исходящий', line: 'Зафиксировали следующий шаг по карточке.' }]
+  historyFilter.value = 'all'
+  sessionEvents.value = [
+    { id: 'hx-status', kind: 'status', at: '24.11.2026, 11:40', sort: Date.parse('2026-11-24T11:40:00'), author: 'Сергей Никитин', text: 'Этап: новый → целевой' },
+    { id: 'hx-meet', kind: 'meeting', at: '27.11.2026, 16:20', sort: Date.parse('2026-11-27T16:20:00'), author: 'Сергей Никитин', text: 'Встреча 4 декабря, 10:00' },
+  ]
+  calls.value = [{ id: 'call-1', when: '27.11.2026, 15:15', kind: 'Исходящий', line: 'Зафиксировали следующий шаг по карточке.' }]
   invite.value = ''
   cabinetLogin.value = ''
   requests.value = []
@@ -170,7 +188,16 @@ watch(() => props.deal?.id, () => {
   if (liveId.value) void loadLive(liveId.value)
 }, { immediate: true })
 
+const fieldTitle: Record<string, string> = {
+  inn: 'ИНН', kpp: 'КПП', contacts: 'сайт', category: 'отрасль', query: 'источник',
+  city: 'город', region: 'регион', holding: 'холдинг', need_description: 'потребность',
+  is_contract: 'договор', contract_signed: 'подпись договора', contract_requisites: 'реквизиты',
+}
+
 async function saveField(field: string, value: unknown) {
+  const label = fieldTitle[field] || field
+  pushHistory('status', `Изменил(а): ${label}`)
+  tell(`Карточка: ${label}`, String(value ?? ''))
   if (!liveId.value) return
   const ok = await leadCardApi.patch(liveId.value, { [field]: value })
   if (!ok) apiNote.value = 'PATCH /api/leads/{id} не прошёл. Значение осталось в карточке.'
@@ -178,6 +205,8 @@ async function saveField(field: string, value: unknown) {
 
 async function moveStatus(next: string) {
   status.value = next
+  pushHistory('status', `Этап: ${next}`)
+  tell('Смена этапа', next)
   if (!liveId.value) return
   const ok = await leadCardApi.status(liveId.value, next)
   if (!ok) apiNote.value = 'PUT /api/leads/{id}/status не прошёл.'
@@ -185,6 +214,8 @@ async function moveStatus(next: string) {
 
 async function backToNew() {
   status.value = 'новый'
+  pushHistory('status', 'Вернул(а) в новые')
+  tell('Смена этапа', 'новый')
   if (!liveId.value) return
   const ok = await leadCardApi.returnToNew(liveId.value)
   if (!ok) apiNote.value = 'POST /api/leads/{id}/return-to-new не прошёл.'
@@ -200,16 +231,24 @@ async function addContact() {
   } else {
     contacts.value = [...contacts.value, { id: `c-${Date.now()}`, ...body }]
   }
+  const label = body.name || body.phone
+  pushHistory('status', `Контакт: ${label}`)
+  tell('Контакт', label)
   contactForm.value = { name: '', position: '', phone: '' }
 }
 
 async function removeContact(id: number | string) {
-  contacts.value = contacts.value.filter((row) => row.id !== id)
+  const row = contacts.value.find((item) => item.id === id)
+  contacts.value = contacts.value.filter((item) => item.id !== id)
+  pushHistory('status', `Контакт удалён: ${row?.name || id}`)
+  tell('Контакт удалён', row?.name || String(id))
   if (liveId.value && typeof id === 'number') await leadCardApi.deleteContact(liveId.value, id)
 }
 
 async function saveContact(row: { id: number | string; name: string; position: string; phone: string }) {
   editing.value = null
+  pushHistory('status', `Контакт: ${row.name}`)
+  tell('Контакт', row.name)
   if (liveId.value && typeof row.id === 'number') {
     await leadCardApi.patchContact(liveId.value, row.id, { name: row.name, position: row.position, phone: row.phone })
   }
@@ -218,8 +257,9 @@ async function saveContact(row: { id: number | string; name: string; position: s
 async function addComment() {
   const text = commentText.value.trim()
   if (!text) return
-  comments.value = [...comments.value, { id: `m-${Date.now()}`, author: 'Вы', at: 'сейчас', text }]
+  comments.value = [...comments.value, { id: `m-${Date.now()}`, author: profile.full, at: nowLabel(), text }]
   commentText.value = ''
+  tell('Комментарий', text)
   if (liveId.value) {
     const ok = await leadCardApi.addComment(liveId.value, text)
     if (!ok) apiNote.value = 'POST /api/leads/{id}/comments не прошёл.'
@@ -251,6 +291,7 @@ watch(taskAssignee, (id) => {
 function rememberTask(id: number | string, title: string, status: string) {
   tasks.value = [{ id, title, status }, ...tasks.value]
   taskOpen.value = false
+  tell('Новая задача', title)
 }
 
 async function submitTask() {
@@ -287,12 +328,13 @@ function logCall() {
   if (!line) return
   calls.value = [{
     id: `call-${Date.now()}`,
-    when: 'сейчас',
+    when: nowLabel(),
     kind: callKind.value === 'incoming' ? 'Входящий' : 'Исходящий',
     line,
   }, ...calls.value]
   callSummary.value = ''
   callText.value = ''
+  tell('Звонок', line)
   note.value = 'Журнал звонков в карточке есть. URL callsApi.listForLead в переданных файлах нет, поэтому запись остаётся в черновике.'
 }
 
@@ -316,6 +358,7 @@ function onDragLeave(event: DragEvent) {
 }
 
 async function uploadOne(file: File) {
+  tell('Файл', file.name)
   if (!liveId.value) {
     localFiles.value = [...localFiles.value, file.name]
     apiNote.value = 'Демо без числового id: файл в черновике, POST /api/files не уходит.'
@@ -397,10 +440,13 @@ function downloadContract(row: ContractDoc) {
 
 async function removeContract(row: ContractDoc) {
   contractFiles.value = contractFiles.value.filter((item) => item.id !== row.id)
+  pushHistory('file', `Откреплён договор ${row.name}`)
+  tell('Договор откреплён', row.name)
   if (liveId.value && row.fileId) await leadCardApi.detach(liveId.value, row.fileId)
 }
 
 async function uploadContract(file: File) {
+  tell('Договор', file.name)
   if (!liveId.value) {
     contractFiles.value = [contractFromName(file.name), ...contractFiles.value]
     return
@@ -448,6 +494,88 @@ function onContractDrop(event: DragEvent) {
 }
 
 const funnel = [...NEW_FUNNEL, ...PARKED_STATUSES]
+
+const historyFilters: Array<{ id: typeof historyFilter.value; label: string }> = [
+  { id: 'all', label: 'Все' },
+  { id: 'call', label: 'Звонки' },
+  { id: 'comment', label: 'Комментарии' },
+  { id: 'task', label: 'Задачи' },
+  { id: 'meeting', label: 'Встречи' },
+  { id: 'status', label: 'Статусы' },
+  { id: 'file', label: 'Файлы' },
+]
+const historyLabel: Record<HistoryKind, string> = {
+  call: 'Звонок',
+  comment: 'Комментарий',
+  task: 'Задача',
+  meeting: 'Встреча',
+  status: 'Статус',
+  file: 'Файл',
+  contract: 'Договор',
+}
+
+function eventTime(at: string, fallback = 0): number {
+  const match = at.match(/(\d{2})\.(\d{2})\.(\d{4})(?:(?:,|\s)+(\d{2}):(\d{2}))?/)
+  if (!match) return fallback
+  return new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1]), Number(match[4] || 0), Number(match[5] || 0)).getTime()
+}
+
+function nowLabel(): string {
+  const now = new Date()
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${now.getFullYear()}, ${pad(now.getHours())}:${pad(now.getMinutes())}`
+}
+
+function pushHistory(kind: HistoryKind, text: string) {
+  const at = nowLabel()
+  sessionEvents.value = [{ id: `hx-${Date.now()}`, kind, at, sort: Date.now(), author: profile.full, text }, ...sessionEvents.value]
+}
+
+function tell(title: string, body: string) {
+  const deal = props.deal
+  if (!deal) return
+  notifyLeadChange({
+    leadId: deal.id,
+    live: Boolean(liveId.value),
+    actorId: profile.id,
+    actorName: profile.full,
+    assignee: { id: deal.managerId, name: managerById(deal.managerId).full },
+    coExecutors: deal.coExecutorIds.map((id) => ({ id, name: managerById(id).full })),
+    title,
+    body,
+  })
+}
+
+const timeline = computed<HistoryItem[]>(() => {
+  const rows: HistoryItem[] = [...sessionEvents.value]
+  calls.value.forEach((row, index) => {
+    rows.push({ id: `call-${row.id}`, kind: 'call', at: row.when, sort: eventTime(row.when, 1_700_000_000_000 - index), author: profile.full, text: `${row.kind}. ${row.line}` })
+  })
+  comments.value.forEach((row, index) => {
+    rows.push({ id: `comment-${row.id}`, kind: 'comment', at: row.at, sort: eventTime(row.at, 1_690_000_000_000 - index), author: row.author, text: row.text })
+  })
+  tasks.value.forEach((row, index) => {
+    rows.push({ id: `task-${row.id}`, kind: 'task', at: 'в работе', sort: 1_680_000_000_000 - index, author: profile.full, text: row.title })
+  })
+  localFiles.value.forEach((name, index) => {
+    rows.push({ id: `file-${name}`, kind: 'file', at: 'в карточке', sort: 1_670_000_000_000 - index, author: profile.full, text: name })
+  })
+  files.value.forEach((row) => {
+    rows.push({ id: `att-${row.file_id}`, kind: 'file', at: 'вложение', sort: row.file_id, author: profile.full, text: row.original_name })
+  })
+  contractFiles.value.forEach((row, index) => {
+    rows.push({ id: `contract-${row.id}`, kind: 'contract', at: row.date, sort: eventTime(row.date, 1_660_000_000_000 - index), author: profile.full, text: `№ ${row.number}. ${row.name}` })
+  })
+  return rows.sort((a, b) => b.sort - a.sort)
+})
+
+const visibleHistory = computed(() => {
+  if (historyFilter.value === 'all') return timeline.value
+  if (historyFilter.value === 'file') return timeline.value.filter((row) => row.kind === 'file' || row.kind === 'contract')
+  return timeline.value.filter((row) => row.kind === historyFilter.value)
+})
+
+const leadNotices = computed(() => leadNoticeLog.filter((row) => row.leadId === props.deal?.id))
 
 function statusLabel(status: string) {
   if (status === 'todo') return 'К выполнению'
@@ -668,6 +796,26 @@ function statusLabel(status: string) {
     </div>
   </div>
 
+  <div v-else-if="section === 'history'" class="pane-grid">
+    <h2 class="span-2">История</h2>
+    <div class="chips span-2">
+      <button v-for="item in historyFilters" :key="item.id" type="button" class="chip-btn" :class="{ on: historyFilter === item.id }" @click="historyFilter = item.id">{{ item.label }}</button>
+    </div>
+    <p v-if="!visibleHistory.length" class="empty span-2">Событий этого типа пока нет</p>
+    <article v-for="row in visibleHistory" :key="row.id" class="card history span-2">
+      <div class="who">
+        <span class="badge">{{ historyLabel[row.kind] }}</span>
+        <b>{{ row.text }}</b>
+        <span class="note">{{ row.author }} · {{ row.at }}</span>
+      </div>
+    </article>
+    <aside class="card notice-log span-2">
+      <b>Уведомления</b>
+      <p v-if="!leadNotices.length" class="note">Ответственный и соисполнители получат колокольчик, когда карточка изменится. Автор изменения в список не входит.</p>
+      <p v-for="row in leadNotices" :key="row.id" class="note">{{ row.at }} · {{ row.recipients.length ? row.recipients.join(', ') : 'без получателей' }} · {{ row.channels.join(', ') || 'не отправлено' }}</p>
+    </aside>
+  </div>
+
   <OverlayBackdrop :open="taskOpen" :z="80" float @close="taskOpen = false">
     <form class="task-sheet" @click.stop @submit.prevent="submitTask">
       <header class="task-head">
@@ -790,7 +938,19 @@ textarea.field { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
   padding: 12px 14px;
   align-self: stretch;
 }
-.comment { grid-template-columns: minmax(0, 1fr); }
+.comment, .history, .notice-log { grid-template-columns: minmax(0, 1fr); }
+.badge {
+  display: inline-flex;
+  width: fit-content;
+  margin-bottom: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--lead-line);
+  background: var(--lead-bg);
+  font-size: 12px;
+  font-weight: 700;
+}
+.notice-log p { margin: 6px 0 0; }
 .comment p { margin: 0; }
 .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .who b, .card b { overflow: hidden; text-overflow: ellipsis; }
