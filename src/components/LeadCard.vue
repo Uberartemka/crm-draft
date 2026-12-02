@@ -12,15 +12,15 @@ import MonthCalendar from './MonthCalendar.vue'
 import LeadProdPane from './lead/LeadProdPane.vue'
 import OverlayBackdrop from './OverlayBackdrop.vue'
 
-type SectionId = 'requisites' | 'work' | 'contacts' | 'onec' | 'contract' | 'cabinet' | 'calls' | 'files' | 'comments'
+type SectionId = 'requisites' | 'work' | 'contacts' | 'realizations' | 'contract' | 'cabinet' | 'calls' | 'files' | 'comments'
 
 const deal = computed(() => crm.deals.find((item) => item.id === crm.openLeadId) ?? null)
 
-const sections: Array<{ id: SectionId; label: string; icon: 'user' | 'phone' | 'file' | 'tasks' | 'chat' | 'clip' | 'bill' | 'pin' }> = [
+const sections: Array<{ id: SectionId; label: string; icon: 'user' | 'phone' | 'file' | 'tasks' | 'chat' | 'clip' | 'bill' | 'pin' | 'leads' }> = [
   { id: 'requisites', label: 'Реквизиты', icon: 'file' },
   { id: 'work', label: 'Работа', icon: 'tasks' },
   { id: 'contacts', label: 'Контакты', icon: 'user' },
-  { id: 'onec', label: '1С', icon: 'pin' },
+  { id: 'realizations', label: 'Реализации', icon: 'leads' },
   { id: 'contract', label: 'Договоры', icon: 'bill' },
   { id: 'cabinet', label: 'Кабинет', icon: 'user' },
   { id: 'calls', label: 'Звонки', icon: 'phone' },
@@ -636,7 +636,7 @@ footer { justify-content: flex-end; }
   font-size: 12px;
   color: var(--muted);
 }
-.pane { overflow: auto; padding: 18px 20px 28px; background: var(--lead-bg); }
+.pane { overflow: auto; padding: 20px; background: var(--lead-bg); }
 h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.03em; }
 .hint { color: var(--muted); margin: 4px 0 14px; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

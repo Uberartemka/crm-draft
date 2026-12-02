@@ -38,7 +38,6 @@ const bik = ref('')
 const bankLine = ref('')
 const contractOn = ref(false)
 const contractSigned = ref(false)
-const linked = ref(false)
 const contacts = ref<Array<ProdContact | { id: string; name: string; position: string; phone: string }>>([])
 const contactForm = ref({ name: '', position: '', phone: '' })
 const editing = ref<number | string | null>(null)
@@ -85,7 +84,6 @@ function fillDemo() {
   requisites.value = 'р/с 40702810000000000001, банк учебный'
   contractOn.value = false
   contractSigned.value = false
-  linked.value = false
   contacts.value = [
     { id: 'c1', name: 'Елена Волкова', position: 'Закупщик', phone: '+79001112036' },
   ]
@@ -290,131 +288,163 @@ function onDrop(event: DragEvent) {
 }
 
 const funnel = [...NEW_FUNNEL, ...PARKED_STATUSES]
+
+function statusLabel(status: string) {
+  if (status === 'todo') return 'К выполнению'
+  if (status === 'in_progress' || status === 'doing') return 'В работе'
+  if (status === 'done') return 'Готово'
+  return status
+}
 </script>
 
 <template>
   <p v-if="apiNote || note" class="banner">{{ apiNote || note }}</p>
 
-  <template v-if="section === 'requisites'">
-    <h2>Реквизиты и компания</h2>
-    <div class="fields">
-      <label class="field-row"><span class="field-label">ИНН</span><input v-model="inn" class="field mono" @change="saveField('inn', inn)" /></label>
-      <label class="field-row"><span class="field-label">КПП</span><input v-model="kpp" class="field mono" @change="saveField('kpp', kpp)" /></label>
-      <label class="field-row"><span class="field-label">ОГРН</span><input v-model="ogrn" class="field mono" /></label>
-      <label class="field-row"><span class="field-label">Сайт</span><input v-model="site" class="field" @change="saveField('contacts', site)" /></label>
-      <label class="field-row"><span class="field-label">Адрес</span><input v-model="address" class="field" /></label>
-      <div class="field-row">
-        <span class="field-label">Карты</span>
-        <span class="inline">
-          <a class="btn-ghost" :href="maps('yandex')" target="_blank" rel="noopener">Яндекс.Карты</a>
-          <a class="btn-ghost" :href="maps('2gis')" target="_blank" rel="noopener">2ГИС</a>
-        </span>
-      </div>
-      <label class="field-row"><span class="field-label">ОКВЭД</span><input v-model="okved" class="field" /></label>
-      <label class="field-row"><span class="field-label">Отрасль</span><input v-model="category" class="field" @change="saveField('category', category)" /></label>
-      <label class="field-row"><span class="field-label">Источник</span><input v-model="source" class="field" @change="saveField('query', source)" /></label>
-      <label class="field-row"><span class="field-label">Город</span><input v-model="city" class="field" @change="saveField('city', city)" /></label>
-      <label class="field-row"><span class="field-label">Регион</span><input v-model="region" class="field" @change="saveField('region', region)" /></label>
-      <label class="field-row"><span class="field-label">Холдинг</span><input v-model="holding" class="field" @change="saveField('holding', holding)" /></label>
-      <label class="field-row"><span class="field-label">Потребность</span><textarea v-model="need" rows="3" @change="saveField('need_description', need)" /></label>
-      <div class="field-row">
-        <span class="field-label">Этап</span>
-        <span class="inline">
-          <button v-for="item in funnel" :key="item" type="button" class="chip-btn" :class="{ on: status === item }" @click="moveStatus(item)">{{ item }}</button>
-          <button type="button" class="btn-ghost" @click="backToNew">Вернуть в новые</button>
-        </span>
-      </div>
+  <div v-if="section === 'requisites'" class="pane-grid">
+    <h2 class="span-2">Реквизиты и компания</h2>
+    <label class="cell"><span class="field-label">ИНН</span><input v-model="inn" class="field mono" @change="saveField('inn', inn)" /></label>
+    <label class="cell"><span class="field-label">КПП</span><input v-model="kpp" class="field mono" @change="saveField('kpp', kpp)" /></label>
+    <label class="cell"><span class="field-label">ОГРН</span><input v-model="ogrn" class="field mono" /></label>
+    <label class="cell"><span class="field-label">Сайт</span><input v-model="site" class="field" @change="saveField('contacts', site)" /></label>
+    <label class="cell span-2"><span class="field-label">Адрес</span><input v-model="address" class="field" /></label>
+    <div class="cell span-2">
+      <span class="field-label">Карты</span>
+      <span class="chips">
+        <a class="btn-ghost" :href="maps('yandex')" target="_blank" rel="noopener">Яндекс.Карты</a>
+        <a class="btn-ghost" :href="maps('2gis')" target="_blank" rel="noopener">2ГИС</a>
+      </span>
     </div>
-    <p class="hint">Подсказки ЕГРЮЛ вызываются из карточки через dadataApi.party. URL этого клиента в переданных файлах нет, поэтому ИНН и КПП пишутся PATCH-ом.</p>
-  </template>
-
-  <template v-else-if="section === 'work'">
-    <h2>Работа, задачи и встречи</h2>
-    <div class="inline">
-      <input v-model="taskTitle" class="field" aria-label="Задача" />
-      <button type="button" class="btn-primary" @click="addTask">Поставить задачу</button>
+    <label class="cell"><span class="field-label">ОКВЭД</span><input v-model="okved" class="field" /></label>
+    <label class="cell"><span class="field-label">Отрасль</span><input v-model="category" class="field" @change="saveField('category', category)" /></label>
+    <label class="cell"><span class="field-label">Источник</span><input v-model="source" class="field" @change="saveField('query', source)" /></label>
+    <label class="cell"><span class="field-label">Город</span><input v-model="city" class="field" @change="saveField('city', city)" /></label>
+    <label class="cell"><span class="field-label">Регион</span><input v-model="region" class="field" @change="saveField('region', region)" /></label>
+    <label class="cell"><span class="field-label">Холдинг</span><input v-model="holding" class="field" @change="saveField('holding', holding)" /></label>
+    <label class="cell span-2"><span class="field-label">Потребность</span><textarea v-model="need" class="field" rows="3" @change="saveField('need_description', need)" /></label>
+    <div class="cell span-2">
+      <span class="field-label">Этап</span>
+      <span class="chips">
+        <button v-for="item in funnel" :key="item" type="button" class="chip-btn" :class="{ on: status === item }" @click="moveStatus(item)">{{ item }}</button>
+        <button type="button" class="btn-ghost" @click="backToNew">Вернуть в новые</button>
+      </span>
     </div>
-    <ul class="rows">
-      <li v-for="task in tasks" :key="task.id"><b>{{ task.title }}</b><span class="note">{{ task.status }}</span></li>
-    </ul>
-    <p class="hint">Список: GET /api/tasks?client_id=. Создание: POST /api/tasks. Соисполнители: GET/POST/DELETE /api/leads/{id}/participants.</p>
-  </template>
+  </div>
 
-  <template v-else-if="section === 'contacts'">
-    <h2>Контакты</h2>
-    <ul class="rows">
-      <li v-for="row in contacts" :key="row.id">
-        <template v-if="editing === row.id">
-          <input v-model="row.name" class="field" />
-          <input v-model="row.position" class="field" />
-          <input v-model="row.phone" class="field" />
-          <button type="button" class="btn-primary" @click="saveContact(row)">Сохранить</button>
-        </template>
-        <template v-else>
+  <div v-else-if="section === 'work'" class="pane-grid">
+    <h2 class="span-2">Работа, задачи и встречи</h2>
+    <label class="cell"><span class="field-label">Задача</span><input v-model="taskTitle" class="field" aria-label="Задача" /></label>
+    <div class="cell">
+      <span class="field-label" aria-hidden="true"></span>
+      <button type="button" class="btn-primary stretch" @click="addTask">Поставить задачу</button>
+    </div>
+    <article v-for="task in tasks" :key="task.id" class="card span-2">
+      <b>{{ task.title }}</b>
+      <span class="note">{{ statusLabel(task.status) }}</span>
+    </article>
+    <p v-if="!tasks.length" class="empty span-2">Задач по этому лиду пока нет</p>
+  </div>
+
+  <div v-else-if="section === 'contacts'" class="pane-grid">
+    <h2 class="span-2">Контакты</h2>
+    <article v-for="row in contacts" :key="row.id" class="card span-2">
+      <template v-if="editing === row.id">
+        <div class="pane-grid inner">
+          <label class="cell"><span class="field-label">Имя</span><input v-model="row.name" class="field" /></label>
+          <label class="cell"><span class="field-label">Должность</span><input v-model="row.position" class="field" /></label>
+          <label class="cell"><span class="field-label">Телефон</span><input v-model="row.phone" class="field" /></label>
+          <div class="cell">
+            <span class="field-label" aria-hidden="true"></span>
+            <button type="button" class="btn-primary stretch" @click="saveContact(row)">Сохранить</button>
+          </div>
+        </div>
+      </template>
+      <template v-else>
+        <div class="who">
           <b>{{ row.name || 'Без имени' }}</b>
           <span class="note">{{ row.position }} · {{ row.phone }}</span>
+        </div>
+        <span class="chips">
           <button type="button" class="btn-ghost" @click="editing = row.id">Править</button>
           <button type="button" class="btn-ghost" @click="removeContact(row.id)">Удалить</button>
-        </template>
-      </li>
-    </ul>
-    <div class="inline">
-      <input v-model="contactForm.name" class="field" placeholder="Имя" aria-label="Имя контакта" />
-      <input v-model="contactForm.position" class="field" placeholder="Должность" aria-label="Должность" />
-      <input v-model="contactForm.phone" class="field" placeholder="Телефон" aria-label="Телефон" />
-      <button type="button" class="btn-primary" @click="addContact">Добавить</button>
+        </span>
+      </template>
+    </article>
+    <label class="cell"><span class="field-label">Имя</span><input v-model="contactForm.name" class="field" placeholder="Имя" aria-label="Имя контакта" /></label>
+    <label class="cell"><span class="field-label">Должность</span><input v-model="contactForm.position" class="field" placeholder="Должность" aria-label="Должность" /></label>
+    <label class="cell"><span class="field-label">Телефон</span><input v-model="contactForm.phone" class="field" placeholder="Телефон" aria-label="Телефон" /></label>
+    <div class="cell">
+      <span class="field-label" aria-hidden="true"></span>
+      <button type="button" class="btn-primary stretch" @click="addContact">Добавить</button>
     </div>
-  </template>
+  </div>
 
-  <template v-else-if="section === 'onec'">
-    <h2>1С</h2>
-    <p class="hint">Контрагент, заказы и реализации. Кнопки linkOneC, ordersOneC и createShipmentOneC есть в продовом компоненте, но их URL нет в leads.py.</p>
-    <div class="inline">
-      <button type="button" class="btn-primary" :disabled="linked" @click="linked = true">{{ linked ? 'Связан с 1С' : 'Связать с 1С' }}</button>
+  <div v-else-if="section === 'realizations'" class="pane-grid">
+    <h2 class="span-2">Реализации</h2>
+    <p v-if="!shipments.length" class="empty span-2">Реализаций пока нет</p>
+    <div v-else class="ship head span-2">
+      <span>Дата</span><span>Поставщик</span><span>Комментарий</span><span>Сумма</span>
     </div>
-    <p v-if="!shipments.length" class="empty-box">Заказов и реализаций в 1С ещё нет</p>
-    <ul v-else class="rows">
-      <li v-for="row in shipments" :key="row.id"><b>{{ row.supplier_name || 'Реализация' }}</b><span class="note">{{ row.comment }}</span></li>
-    </ul>
-  </template>
+    <article v-for="row in shipments" :key="row.id" class="card ship span-2">
+      <b>{{ row.shipped_at || '—' }}</b>
+      <span>{{ row.supplier_name || '—' }}</span>
+      <span>{{ row.comment || '—' }}</span>
+      <b class="sum">{{ row.amount ?? '—' }}</b>
+    </article>
+  </div>
 
-  <template v-else-if="section === 'contract'">
-    <h2>Договоры и банк</h2>
-    <label class="check"><input v-model="contractOn" type="checkbox" @change="saveField('is_contract', contractOn)" /> Договор</label>
-    <button type="button" class="chip-btn" :class="{ on: contractSigned }" @click="contractSigned = !contractSigned; saveField('contract_signed', contractSigned)">{{ contractSigned ? 'Подписан' : 'Не подписан' }}</button>
-    <button type="button" class="btn-ghost" @click="liveId && leadCardApi.contractTask(liveId)">Задача на договор</button>
-    <label class="field-row"><span class="field-label">БИК</span><input v-model="bik" class="field mono" placeholder="9 цифр" @change="bankLine = bik ? `БИК ${bik}` : bankLine" /></label>
-    <p v-if="bankLine" class="note">{{ bankLine }}. Подсказки банка идут через dadataApi.bank; URL в переданных файлах нет.</p>
-    <textarea v-model="requisites" rows="4" placeholder="Реквизиты контрагента…" @change="saveField('contract_requisites', requisites)" />
-  </template>
-
-  <template v-else-if="section === 'cabinet'">
-    <h2>Личный кабинет</h2>
-    <p class="hint">Одноразовая ссылка. Клиент сам задаёт пароль и попадает в оборудование, дефектовку и заявки.</p>
-    <button type="button" class="btn-primary" @click="issueInvite">{{ invite ? 'Новая ссылка' : 'Ссылка для входа' }}</button>
-    <p v-if="cabinetLogin" class="note">Вход: {{ cabinetLogin }}</p>
-    <input v-if="invite" class="field" readonly :value="invite" aria-label="Ссылка кабинета" />
-    <p class="empty-box">{{ requests.length ? requests.join(', ') : 'Заявки из кабинета: пока нет' }}</p>
-  </template>
-
-  <template v-else-if="section === 'calls'">
-    <h2>Звонки и расшифровки</h2>
-    <div class="seg">
-      <button type="button" :class="{ on: callKind === 'outgoing' }" @click="callKind = 'outgoing'">Исходящий</button>
-      <button type="button" :class="{ on: callKind === 'incoming' }" @click="callKind = 'incoming'">Входящий</button>
+  <div v-else-if="section === 'contract'" class="pane-grid">
+    <h2 class="span-2">Договоры и банк</h2>
+    <label class="cell check"><input v-model="contractOn" type="checkbox" @change="saveField('is_contract', contractOn)" /><span>Договор</span></label>
+    <div class="cell">
+      <span class="field-label">Подпись</span>
+      <button type="button" class="chip-btn stretch" :class="{ on: contractSigned }" @click="contractSigned = !contractSigned; saveField('contract_signed', contractSigned)">{{ contractSigned ? 'Подписан' : 'Не подписан' }}</button>
     </div>
-    <input v-model="callSummary" class="field" placeholder="Одно предложение" aria-label="Суть звонка" />
-    <textarea v-model="callText" rows="3" placeholder="Расшифровка" />
-    <button type="button" class="btn-primary" @click="logCall">Записать звонок</button>
-    <ul class="rows">
-      <li v-for="row in calls" :key="row.id"><b>{{ row.kind }}</b><span class="note">{{ row.when }} · {{ row.line }}</span></li>
-    </ul>
-  </template>
+    <label class="cell"><span class="field-label">БИК</span><input v-model="bik" class="field mono" placeholder="9 цифр" @change="bankLine = bik ? `БИК ${bik}` : bankLine" /></label>
+    <div class="cell">
+      <span class="field-label" aria-hidden="true"></span>
+      <button type="button" class="btn-ghost stretch" @click="liveId && leadCardApi.contractTask(liveId)">Задача на договор</button>
+    </div>
+    <p v-if="bankLine" class="note span-2">{{ bankLine }}</p>
+    <label class="cell span-2"><span class="field-label">Реквизиты</span><textarea v-model="requisites" class="field" rows="4" placeholder="Расчётный счёт и банк" @change="saveField('contract_requisites', requisites)" /></label>
+  </div>
 
-  <template v-else-if="section === 'files'">
-    <h2>Файлы и вложения</h2>
+  <div v-else-if="section === 'cabinet'" class="pane-grid">
+    <h2 class="span-2">Личный кабинет</h2>
+    <p class="hint span-2">Одноразовая ссылка. Клиент сам задаёт пароль и попадает в оборудование, дефектовку и заявки.</p>
+    <div class="cell">
+      <span class="field-label">Вход</span>
+      <button type="button" class="btn-primary stretch" @click="issueInvite">{{ invite ? 'Новая ссылка' : 'Ссылка для входа' }}</button>
+    </div>
+    <label class="cell"><span class="field-label">Ссылка</span><input class="field" readonly :value="invite || 'Ссылка ещё не создана'" aria-label="Ссылка кабинета" /></label>
+    <p v-if="cabinetLogin" class="note span-2">Вход: {{ cabinetLogin }}</p>
+    <p class="empty span-2">{{ requests.length ? requests.join(', ') : 'Заявок из кабинета пока нет' }}</p>
+  </div>
+
+  <div v-else-if="section === 'calls'" class="pane-grid">
+    <h2 class="span-2">Звонки и расшифровки</h2>
+    <div class="cell">
+      <span class="field-label">Направление</span>
+      <div class="seg">
+        <button type="button" :class="{ on: callKind === 'outgoing' }" @click="callKind = 'outgoing'">Исходящий</button>
+        <button type="button" :class="{ on: callKind === 'incoming' }" @click="callKind = 'incoming'">Входящий</button>
+      </div>
+    </div>
+    <label class="cell"><span class="field-label">Суть</span><input v-model="callSummary" class="field" placeholder="Одно предложение" aria-label="Суть звонка" /></label>
+    <label class="cell span-2"><span class="field-label">Расшифровка</span><textarea v-model="callText" class="field" rows="3" placeholder="Расшифровка" /></label>
+    <div class="cell span-2">
+      <span class="field-label" aria-hidden="true"></span>
+      <span class="chips"><button type="button" class="btn-primary" @click="logCall">Записать звонок</button></span>
+    </div>
+    <article v-for="row in calls" :key="row.id" class="card span-2">
+      <div class="who"><b>{{ row.kind }}</b><span class="note">{{ row.when }}</span></div>
+      <span class="note">{{ row.line }}</span>
+    </article>
+  </div>
+
+  <div v-else-if="section === 'files'" class="pane-grid">
+    <h2 class="span-2">Файлы и вложения</h2>
     <label
-      class="drop"
+      class="drop span-2"
       :class="{ over: dragOver, busy: uploading }"
       @dragenter.prevent="dragOver = true"
       @dragover.prevent="dragOver = true"
@@ -425,38 +455,131 @@ const funnel = [...NEW_FUNNEL, ...PARKED_STATUSES]
       <span>{{ uploading ? 'Загрузка…' : 'Перетащите файл' }}</span>
       <input type="file" multiple :disabled="uploading" @change="onUpload" />
     </label>
-    <ul class="rows">
-      <li v-for="name in localFiles" :key="name"><b>{{ name }}</b></li>
-      <li v-for="file in files" :key="file.file_id">
-        <button type="button" class="btn-ghost" @click="previewFile(file)">{{ file.original_name }}</button>
-        <button type="button" class="btn-ghost" @click="leadCardApi.detach(liveId || 0, file.file_id)">Открепить</button>
-      </li>
-    </ul>
-    <p class="hint">Список и открепление: /api/leads/{id}/attachments. Для .doc, PDF и картинок к ссылке добавляется preview=pdf.</p>
-  </template>
+    <article v-for="name in localFiles" :key="name" class="card span-2"><b>{{ name }}</b></article>
+    <article v-for="file in files" :key="file.file_id" class="card span-2">
+      <button type="button" class="link" @click="previewFile(file)">{{ file.original_name }}</button>
+      <button type="button" class="btn-ghost" @click="leadCardApi.detach(liveId || 0, file.file_id)">Открепить</button>
+    </article>
+    <p class="hint span-2">Документы .doc, PDF и изображения открываются с предпросмотром.</p>
+  </div>
 
-  <template v-else-if="section === 'comments'">
-    <h2>Комментарии и история</h2>
-    <ul class="rows">
-      <li v-for="row in comments" :key="row.id"><b>{{ row.author }}</b><span class="note">{{ row.at }}</span><p>{{ row.text }}</p></li>
-    </ul>
-    <div class="inline">
-      <input v-model="commentText" class="field" placeholder="Комментарий по лиду…" aria-label="Комментарий" @keydown.enter.prevent="addComment" />
-      <button type="button" class="btn-primary" @click="addComment">Отправить</button>
+  <div v-else-if="section === 'comments'" class="pane-grid">
+    <h2 class="span-2">Комментарии и история</h2>
+    <article v-for="row in comments" :key="row.id" class="card comment span-2">
+      <div class="who"><b>{{ row.author }}</b><span class="note">{{ row.at }}</span></div>
+      <p>{{ row.text }}</p>
+    </article>
+    <label class="cell"><span class="field-label">Комментарий</span><input v-model="commentText" class="field" placeholder="Комментарий по лиду…" aria-label="Комментарий" @keydown.enter.prevent="addComment" /></label>
+    <div class="cell">
+      <span class="field-label" aria-hidden="true"></span>
+      <button type="button" class="btn-primary stretch" @click="addComment">Отправить</button>
     </div>
-  </template>
+  </div>
 </template>
 
 <style scoped>
-h2 { margin-bottom: 12px; }
-.fields { display: flex; flex-direction: column; gap: 14px; }
-.field-row { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 12px; align-items: start; }
-.inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.hint, .note { color: var(--muted); font-size: 12px; }
-.banner { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--field); }
+.pane-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: end;
+}
+.pane-grid > * { min-width: 0; }
+.span-2 { grid-column: 1 / -1; }
+.inner { grid-column: 1 / -1; }
+h2 {
+  margin: 0;
+  align-self: end;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.cell { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.field-label { min-height: 16px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.field, textarea.field {
+  width: 100%;
+  box-sizing: border-box;
+  height: 42px;
+  min-height: 42px;
+  border-radius: 12px;
+  border: 1px solid var(--lead-line);
+  background: var(--lead-side);
+  padding: 0 12px;
+}
+textarea.field { height: auto; min-height: 96px; padding: 10px 12px; resize: vertical; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-textarea, .field { width: 100%; }
-.check { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+.stretch { width: 100%; min-height: 42px; }
+.btn-ghost {
+  border-color: var(--lead-line);
+  background: var(--lead-bg);
+  min-height: 42px;
+}
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chip-btn {
+  min-height: 42px;
+  border: 1px solid var(--lead-line);
+  background: var(--lead-bg);
+  border-radius: 999px;
+  padding: 8px 12px;
+}
+.chip-btn.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.check {
+  min-height: 42px;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--lead-line);
+  border-radius: 12px;
+  background: var(--lead-side);
+}
+.banner, .empty, .card, .hint {
+  border: 1px solid var(--lead-line);
+  border-radius: 16px;
+  background: var(--lead-side);
+}
+.banner, .empty, .hint { margin: 0; padding: 14px 16px; color: var(--muted); }
+.banner { margin-bottom: 16px; color: var(--ink); }
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 16px;
+  align-items: center;
+  padding: 12px 14px;
+  align-self: stretch;
+}
+.comment { grid-template-columns: minmax(0, 1fr); }
+.comment p { margin: 0; }
+.who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.who b, .card b { overflow: hidden; text-overflow: ellipsis; }
+.note { color: var(--muted); font-size: 13px; }
+.ship {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+.ship > :nth-child(1) { grid-column: span 2; }
+.ship > :nth-child(2) { grid-column: span 4; }
+.ship > :nth-child(3) { grid-column: span 4; }
+.ship > :nth-child(4) { grid-column: span 2; text-align: right; }
+.ship.head {
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  min-height: 16px;
+}
+.sum { font-variant-numeric: tabular-nums; }
+.seg { width: 100%; min-height: 42px; box-sizing: border-box; }
+.seg button { flex: 1; }
+.link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--accent);
+  font-weight: 700;
+  text-align: left;
+}
 .drop {
   display: flex;
   flex-direction: column;
@@ -464,27 +587,21 @@ textarea, .field { width: 100%; }
   justify-content: center;
   gap: 8px;
   min-height: 148px;
-  margin: 0 0 14px;
   padding: 20px;
-  border-radius: 18px;
-  border: 1px dashed var(--line);
-  background: var(--field);
+  border-radius: 16px;
+  border: 1px dashed var(--lead-line);
+  background: var(--lead-side);
   color: var(--muted);
   cursor: pointer;
   position: relative;
   text-align: center;
 }
 .drop svg { width: 28px; height: 28px; }
-.drop.over {
-  border-color: var(--accent);
-  outline: 2px solid var(--accent);
-  color: var(--ink);
-}
+.drop.over { border-color: var(--accent); outline: 2px solid var(--accent); color: var(--ink); }
 .drop.busy { opacity: 0.7; }
-.drop input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
+.drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+@media (max-width: 860px) {
+  .pane-grid { grid-template-columns: minmax(0, 1fr); }
+  .span-2, .inner { grid-column: auto; }
 }
 </style>
