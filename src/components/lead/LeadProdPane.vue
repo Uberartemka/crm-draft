@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { managerById, managers, profile, type Deal, type ManagerId } from '../../data/mock'
 import { leadNoticeLog, notifyLeadChange } from '../../services/leadNotifications'
+import { reminderNotes, syncLeadTasks, trackedLeadTasks } from '../../services/leadTaskReminders'
 import type { TaskPriority, UserTask } from '../../port/types'
 import Icon from '../Icon.vue'
 import OverlayBackdrop from '../OverlayBackdrop.vue'
@@ -53,7 +54,7 @@ const localFiles = ref<string[]>([])
 const dragOver = ref(false)
 const uploading = ref(false)
 const shipments = ref<ProdShipment[]>([])
-const tasks = ref<Array<{ id: number | string; title: string; status: string }>>([])
+const tasks = ref<Array<{ id: number | string; title: string; status: string; due?: string }>>([])
 const taskOpen = ref(false)
 const taskTitle = ref('')
 const taskDescription = ref('')
@@ -251,7 +252,11 @@ function fillDemo() {
     { id: 'm1', author: 'Сергей Никитин', at: '27.11.2026', text: 'Снабжение смотрит КП внутри.' },
   ]
   localFiles.value = ['спецификация-demo-6204.pdf']
-  tasks.value = [{ id: 't-demo', title: 'Первый звонок по DEMO-6204', status: 'todo' }]
+  const yesterday = new Date()
+  yesterday.setDate(yesterday.getDate() - 1)
+  const pad = (value: number) => String(value).padStart(2, '0')
+  const overdueDue = `${yesterday.getFullYear()}-${pad(yesterday.getMonth() + 1)}-${pad(yesterday.getDate())}`
+  tasks.value = [{ id: 't-demo', title: 'Первый звонок по DEMO-6204', status: 'todo', due: overdueDue }]
   contractFiles.value = [
     { id: 'd1', name: 'Договор поставки №14-26.pdf', number: '14-26', date: '12.03.2026', url: '', fileId: null },
     { id: 'd2', name: 'Допсоглашение №2.docx', number: '2', date: '04.11.2026', url: '', fileId: null },
@@ -268,6 +273,7 @@ function fillDemo() {
   requests.value = []
   shipments.value = []
   apiNote.value = liveId.value ? '' : 'Демо без числового id: поля на месте, запросы к crmdot не уходят.'
+  publishTasks()
 }
 
 async function loadLive(id: number) {
@@ -281,7 +287,7 @@ async function loadLive(id: number) {
     leadCardApi.shipments(id),
   ])
   void people
-  if (taskRows) tasks.value = taskRows.map((row) => ({ id: row.id, title: row.title, status: row.status }))
+  if (taskRows) tasks.value = taskRows.map((row) => ({ id: row.id, title: row.title, status: row.status, due: row.due_date || '' }))
   if (contactRows) contacts.value = contactRows
   if (commentRows) {
     comments.value = commentRows.map((row: ProdComment) => ({
@@ -294,6 +300,7 @@ async function loadLive(id: number) {
   if (fileRows) files.value = fileRows
   if (shipRows) shipments.value = shipRows
   if (!contactRows && !commentRows) apiNote.value = 'Прод не ответил (сеть или 401). Показан учебный фолбэк.'
+  publishTasks()
 }
 
 watch(() => props.deal?.id, () => {
@@ -403,10 +410,37 @@ watch(taskAssignee, (id) => {
 })
 
 function rememberTask(id: number | string, title: string, status: string) {
-  tasks.value = [{ id, title, status }, ...tasks.value]
+  tasks.value = [{ id, title, status, due: taskDue.value }, ...tasks.value]
   taskOpen.value = false
   tell('Новая задача', title)
 }
+
+function publishTasks() {
+  if (!props.deal) return
+  syncLeadTasks(props.deal.id, props.deal.company, tasks.value)
+}
+
+watch(tasks, publishTasks, { deep: true })
+watch(trackedLeadTasks, () => {
+  if (!props.deal) return
+  for (const row of trackedLeadTasks) {
+    if (row.leadId !== props.deal.id) continue
+    const local = tasks.value.find((task) => String(task.id) === row.id)
+    if (!local) continue
+    if (local.status !== row.status) local.status = row.status
+    if ((local.due || '') !== row.due) local.due = row.due
+  }
+}, { deep: true })
+
+const seenReminderNotes = new Set<string>()
+watch(reminderNotes, (list) => {
+  if (!props.deal) return
+  for (const row of list) {
+    if (row.leadId !== props.deal.id || seenReminderNotes.has(row.id)) continue
+    seenReminderNotes.add(row.id)
+    pushHistory('task', row.text)
+  }
+})
 
 async function submitTask() {
   const title = taskTitle.value.trim()
@@ -695,6 +729,7 @@ function statusLabel(status: string) {
   if (status === 'todo') return 'К выполнению'
   if (status === 'in_progress' || status === 'doing') return 'В работе'
   if (status === 'done') return 'Готово'
+  if (status === 'cancelled') return 'Отменена'
   return status
 }
 </script>
