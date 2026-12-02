@@ -1,54 +1,41 @@
 <script setup lang="ts">
 import { AnimatePresence, motion } from 'motion-v'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { formatDay, leadNumber } from '../data/format'
-import { managerById, managerTone, managers, type Deal, type ManagerId } from '../data/mock'
-import { openLinkedDocument } from '../data/documents'
-import { ensureLeadChat, shareProposal } from '../port/chat'
-import { proposalsForLead } from '../data/proposals'
-import { closeLead, crm, openTask, removeDeal, toggleTaskUrgent } from '../data/store'
-import { proposalsApi, type LeadProposalRow } from '../port/proposals'
+import { managerById, managers, type Deal, type ManagerId } from '../data/mock'
+import { closeLead, crm, removeDeal } from '../data/store'
 import { leadsApi } from '../port/api'
 import { isMockMode } from '../port/mode'
 import { leadLayout } from '../leadLayout'
 import ChatPane from './chat/ChatPane.vue'
-import FireIcon from './FireIcon.vue'
 import Icon from './Icon.vue'
-import UserAvatar from './UserAvatar.vue'
 import MonthCalendar from './MonthCalendar.vue'
+import LeadProdPane from './lead/LeadProdPane.vue'
 import OverlayBackdrop from './OverlayBackdrop.vue'
-import UrgentFire from './UrgentFire.vue'
 
-type SectionId = 'main' | 'contacts' | 'requisites' | 'calls' | 'tasks' | 'docs' | 'comments' | 'files'
+type SectionId = 'requisites' | 'work' | 'contacts' | 'onec' | 'contract' | 'cabinet' | 'calls' | 'files' | 'comments'
 
-const router = useRouter()
 const deal = computed(() => crm.deals.find((item) => item.id === crm.openLeadId) ?? null)
 
-const sections: Array<{ id: SectionId; label: string; icon: 'user' | 'phone' | 'file' | 'tasks' | 'chat' | 'clip' | 'key' | 'pin' | 'bill' }> = [
-  { id: 'main', label: 'Основное', icon: 'user' },
-  { id: 'contacts', label: 'Контакты', icon: 'phone' },
-  { id: 'requisites', label: 'Реквизиты и 1С', icon: 'file' },
+const sections: Array<{ id: SectionId; label: string; icon: 'user' | 'phone' | 'file' | 'tasks' | 'chat' | 'clip' | 'bill' | 'pin' }> = [
+  { id: 'requisites', label: 'Реквизиты', icon: 'file' },
+  { id: 'work', label: 'Работа', icon: 'tasks' },
+  { id: 'contacts', label: 'Контакты', icon: 'user' },
+  { id: 'onec', label: '1С', icon: 'pin' },
+  { id: 'contract', label: 'Договоры', icon: 'bill' },
+  { id: 'cabinet', label: 'Кабинет', icon: 'user' },
   { id: 'calls', label: 'Звонки', icon: 'phone' },
-  { id: 'tasks', label: 'Задачи', icon: 'tasks' },
-  { id: 'docs', label: 'КП и счета', icon: 'bill' },
+  { id: 'files', label: 'Файлы', icon: 'clip' },
   { id: 'comments', label: 'Комментарии', icon: 'chat' },
-  { id: 'files', label: 'Вложения', icon: 'clip' },
 ]
 
-const industries = ['Производство', 'СХП', 'Маслозавод', 'Торгующий', 'OEM', 'Сервис']
-const holdings = ['Не в холдинге', 'РУСАГРО', 'ЭКОНИВА', 'Авангард-Агро']
-const people = ['Не назначен', ...managers.map((person) => person.name)]
-
-const section = ref<SectionId>('main')
+const section = ref<SectionId>('requisites')
 const chatOpen = ref(false)
 const working = ref('')
 const official = ref('')
 const owner = ref('Никитин')
-const ownerId = computed(() => managers.find((person) => person.name === owner.value)?.id)
 const coowners = ref<ManagerId[]>([])
 const coOpen = ref(false)
-const coFocus = ref(0)
 const extraContacts = ref('')
 const need = ref('')
 const industry = ref('Производство')
@@ -56,7 +43,6 @@ const city = ref('Воронеж')
 const region = ref('Воронежская область')
 const holding = ref('ЭКОНИВА')
 const contacts = ref<Array<{ id: string; name: string; role: string; phone: string; email: string }>>([])
-const editingContact = ref<string | null>(null)
 const inn = ref('9900000802')
 const kpp = ref('990001001')
 const counterpartyQuery = ref('')
@@ -64,49 +50,9 @@ const linked1c = ref(false)
 const delivery = ref<'Самовывоз' | 'Доставка'>('Доставка')
 const contractOn = ref(false)
 const calls = ref<Array<{ id: string; when: string; type: string; who: string; about: string; listen: boolean }>>([])
-const taskDraft = ref('')
-const liveDocs = ref<LeadProposalRow[]>([])
-const leadDocs = computed(() => (shown.value ? proposalsForLead(shown.value.id) : []))
-
-function openProposal(query: Record<string, string>) {
-  const id = shown.value?.id
-  if (!id) return
-  closeLead()
-  void router.push({ path: '/proposals', query: { lead: id, ...query } })
-}
-
-function docTitle(row: { id: number; seq_num?: number; doc_type?: string }): string {
-  return row.doc_type === 'invoice' ? `СЧ-2026/${row.id}` : `KP-${row.seq_num || row.id}`
-}
-
-function shareDoc(row: { id: number; seq_num?: number; doc_type?: string }) {
-  const deal = shown.value
-  if (!deal) return
-  const chat = ensureLeadChat(deal.id, deal.company)
-  shareProposal(chat.id, row.id, docTitle(row), deal.id)
-  chatOpen.value = true
-}
-
-watch(section, () => {
-  const id = shown.value?.id
-  if (section.value !== 'docs' || !id || isMockMode() || !/^\d+$/.test(id)) {
-    liveDocs.value = []
-    return
-  }
-  void proposalsApi.byLead(Number(id)).then((response) => {
-    liveDocs.value = response.data
-  }).catch(() => {
-    liveDocs.value = []
-  })
-})
-
-const leadTasks = computed(() =>
-  crm.tasks.filter((task) => task.dealId === shown.value?.id),
-)
 const comments = ref<Array<{ id: string; author: string; initials: string; at: string; text: string }>>([])
 const commentDraft = ref('')
 const files = ref<string[]>([])
-const dragFile = ref(false)
 const commKind = ref<'Встреча' | 'Звонок'>('Звонок')
 const commAt = ref('2026-11-27T21:00')
 const commOn = ref(true)
@@ -144,19 +90,12 @@ const commLabel = computed(() => {
   const [year, month, day] = date.split('-')
   return `${day}.${month}.${year}${time ? `, ${time.slice(0, 5)}` : ''}`
 })
-const visibleCalls = computed(() =>
-  calls.value.filter((row) => {
-    if (callFilter.value === 'in') return row.type === 'Входящий'
-    if (callFilter.value === 'out') return row.type === 'Исходящий'
-    return true
-  }),
-)
 function seed(current: Deal) {
   if (!isMockMode() && /^\d+$/.test(current.id)) {
     void seedLive(Number(current.id))
     return
   }
-  section.value = 'main'
+  section.value = 'requisites'
   working.value = current.company.replace(/^ООО |^АО |^ЗАО |^ИП /g, '').replace(/[«»]/g, '')
   official.value = current.company
   owner.value = current.id === 'L-2401' ? 'Никитин' : managerById(current.managerId).name
@@ -199,7 +138,6 @@ function seed(current: Deal) {
   saved.value = ''
   confirmDelete.value = false
   showShips.value = false
-  taskDraft.value = ''
   commentDraft.value = ''
 }
 
@@ -220,47 +158,12 @@ function onKey(event: KeyboardEvent) {
   closeLead()
 }
 
-function toggleCo(id: ManagerId) {
-  coowners.value = coowners.value.includes(id)
-    ? coowners.value.filter((item) => item !== id)
-    : [...coowners.value, id]
-}
-
-function onCoKey(event: KeyboardEvent) {
-  if (!coOpen.value && (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ')) {
-    event.preventDefault()
-    coOpen.value = true
-    return
-  }
-  if (!coOpen.value) return
-  if (event.key === 'ArrowDown') {
-    event.preventDefault()
-    coFocus.value = (coFocus.value + 1) % managers.length
-  } else if (event.key === 'ArrowUp') {
-    event.preventDefault()
-    coFocus.value = (coFocus.value + managers.length - 1) % managers.length
-  } else if (event.key === 'Enter' || event.key === ' ') {
-    event.preventDefault()
-    const person = managers[coFocus.value]
-    if (person) toggleCo(person.id)
-  } else if (event.key === 'Escape') {
-    event.preventDefault()
-    event.stopPropagation()
-    coOpen.value = false
-  }
-}
-
 function setCommDate(iso: string) {
   const time = commAt.value.split('T')[1]?.slice(0, 5) || '21:00'
   commAt.value = `${iso}T${time}`
   pickerOpen.value = false
 }
 
-function shortWhen(when: string): string {
-  const [date, time] = when.split(' ')
-  const [day, month] = (date ?? '').split('.')
-  return `${day}.${month} ${time ?? ''}`.trim()
-}
 onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => {
   window.clearTimeout(holdTimer)
@@ -268,7 +171,7 @@ onBeforeUnmount(() => {
 })
 
 async function seedLive(id: number) {
-  section.value = 'main'
+  section.value = 'requisites'
   const { data } = await leadsApi.get(id)
   working.value = data.name
   official.value = data.legal_name || data.name
@@ -300,48 +203,6 @@ async function seedLive(id: number) {
   files.value = filesRes.data.map((item) => item.original_name)
 }
 
-function addContact() {
-  contacts.value.push({ id: `c-${Date.now()}`, name: 'Новый контакт', role: 'Снабжение', phone: '+7 (900) 000-00-00', email: '' })
-}
-
-function addTask(title?: string) {
-  const text = (title ?? taskDraft.value).trim()
-  const current = shown.value
-  if (!text || !current) return
-  const manager = managers.find((person) => person.name === owner.value)
-  crm.tasks.unshift({
-    id: `t-${Date.now()}`,
-    title: text,
-    kind: 'call',
-    status: 'todo',
-    dealId: current.id,
-    due: '04.12.2026',
-    managerId: manager?.id ?? 'kol',
-    urgent: false,
-  })
-  taskDraft.value = ''
-}
-
-function sendComment() {
-  const text = commentDraft.value.trim()
-  if (!text) return
-  comments.value.push({ id: `m-${Date.now()}`, author: 'Андрей Соколов', initials: 'АС', at: '28.11.2026, сейчас', text })
-  commentDraft.value = ''
-}
-
-function onFile(event: Event) {
-  const list = (event.target as HTMLInputElement).files
-  if (!list) return
-  for (const file of list) files.value.push(file.name)
-}
-
-function onDropFile(event: DragEvent) {
-  dragFile.value = false
-  const list = event.dataTransfer?.files
-  if (!list) return
-  for (const file of list) files.value.push(file.name)
-}
-
 function save() {
   const current = deal.value
   if (!current) return
@@ -353,11 +214,6 @@ function save() {
   window.setTimeout(() => {
     saved.value = ''
   }, 2200)
-}
-
-function goAnalysis() {
-  closeLead()
-  void router.push('/analysis')
 }
 
 const ships = computed(() => {
@@ -462,253 +318,7 @@ const ships = computed(() => {
                 :exit="{ opacity: 0, x: -10 }"
                 :transition="{ duration: 0.22 }"
               >
-                <template v-if="section === 'main'">
-                  <h2>Основное</h2>
-                  <div class="fields">
-                    <div class="field-row">
-                      <span class="field-label">Ответственный</span>
-                      <span class="owner-line">
-                        <UserAvatar v-if="ownerId" :id="ownerId" :size="28" />
-                        <select v-model="owner" class="field"><option v-for="person in people.slice(1)" :key="person">{{ person }}</option></select>
-                      </span>
-                    </div>
-                    <div class="field-row">
-                      <span class="field-label">Соисполнитель</span>
-                      <div class="multi" @click.stop>
-                        <div
-                          class="multi-box"
-                          role="combobox"
-                          tabindex="0"
-                          aria-label="Соисполнитель"
-                          aria-haspopup="listbox"
-                          :aria-expanded="coOpen"
-                          @click="coOpen = !coOpen"
-                          @keydown="onCoKey"
-                        >
-                          <span v-for="id in coowners" :key="id" class="person-chip">
-                            <i :style="{ background: managerTone[id].bg, color: managerTone[id].fg }">{{ managerById(id).initials }}</i>
-                            {{ managerById(id).name }}
-                            <button type="button" :aria-label="`Убрать ${managerById(id).name}`" @click.stop="toggleCo(id)">×</button>
-                          </span>
-                        </div>
-                        <ul v-if="coOpen" class="multi-list" role="listbox" aria-multiselectable="true" aria-label="Сотрудники">
-                          <li v-for="(person, index) in managers" :key="person.id" role="option" :aria-selected="coowners.includes(person.id)">
-                            <button
-                              type="button"
-                              :class="{ on: coowners.includes(person.id), focus: coFocus === index }"
-                              @click="toggleCo(person.id)"
-                            >
-                              <span class="mark">{{ coowners.includes(person.id) ? '✓' : '' }}</span>
-                              {{ person.full }}
-                            </button>
-                          </li>
-                        </ul>
-                      </div>
-                    </div>
-                    <div class="field-row">
-                      <span class="field-label">Доп. контакты</span>
-                      <input v-model="extraContacts" class="field" />
-                    </div>
-                    <div class="field-row">
-                      <span class="field-label">Отрасль</span>
-                      <select v-model="industry" class="field"><option v-for="item in industries" :key="item">{{ item }}</option></select>
-                    </div>
-                    <div class="field-row">
-                      <span class="field-label">Город</span>
-                      <input v-model="city" class="field" />
-                    </div>
-                    <div class="field-row">
-                      <span class="field-label">Регион</span>
-                      <input v-model="region" class="field" />
-                    </div>
-                    <div class="field-row">
-                      <span class="field-label">Холдинг</span>
-                      <select v-model="holding" class="field"><option v-for="item in holdings" :key="item">{{ item }}</option></select>
-                    </div>
-                    <div class="field-row">
-                      <span class="field-label">Потребность</span>
-                      <textarea v-model="need" rows="4"></textarea>
-                    </div>
-                  </div>
-                </template>
-
-                <template v-else-if="section === 'contacts'">
-                  <h2>Контакты</h2>
-                  <div class="contact-grid">
-                    <span class="field-label">Имя</span>
-                    <span class="field-label">Телефон</span>
-                    <span class="field-label">Почта</span>
-                    <span></span>
-                    <template v-for="contact in contacts" :key="contact.id">
-                      <span class="who">
-                        <template v-if="editingContact === contact.id">
-                          <input v-model="contact.name" class="plain" aria-label="Имя" />
-                          <input v-model="contact.role" class="plain" aria-label="Роль" />
-                        </template>
-                        <template v-else>{{ contact.name }}<span v-if="contact.role"> · {{ contact.role }}</span></template>
-                      </span>
-                      <input v-if="editingContact === contact.id" v-model="contact.phone" class="plain phone" aria-label="Телефон" />
-                      <span v-else class="phone">{{ contact.phone }}</span>
-                      <input v-if="editingContact === contact.id" v-model="contact.email" class="plain" aria-label="Почта" />
-                      <span v-else>{{ contact.email }}</span>
-                      <span class="row-actions">
-                        <button type="button" @click="editingContact = editingContact === contact.id ? null : contact.id">Изм.</button>
-                        <button type="button" @click="section = 'calls'">Звонок</button>
-                        <button type="button" @click="contacts = contacts.filter((item) => item.id !== contact.id)">Удалить</button>
-                      </span>
-                    </template>
-                  </div>
-                  <button type="button" class="btn-ghost add" @click="addContact">+ Добавить контакт</button>
-                </template>
-
-                <template v-else-if="section === 'requisites'">
-                  <h2>Реквизиты и 1С</h2>
-                  <div class="fields">
-                    <div class="field-row">
-                      <span class="field-label">Контрагент</span>
-                      <input v-model="counterpartyQuery" class="field" aria-label="Контрагент" />
-                    </div>
-                    <div class="field-row">
-                      <span class="field-label">ИНН</span>
-                      <input v-model="inn" class="field mono" />
-                    </div>
-                    <div class="field-row">
-                      <span class="field-label">КПП</span>
-                      <input v-model="kpp" class="field mono" />
-                    </div>
-                    <div class="field-row">
-                      <span class="field-label">1С</span>
-                      <span class="value-line">
-                        <span>Управление торговлей</span>
-                        <button type="button" class="btn-primary" @click="linked1c = true">Связать с 1С</button>
-                      </span>
-                    </div>
-                    <div class="field-row">
-                      <span class="field-label">Доставка</span>
-                      <div class="seg">
-                        <button type="button" :class="{ on: delivery === 'Самовывоз' }" @click="delivery = 'Самовывоз'">Самовывоз</button>
-                        <button type="button" :class="{ on: delivery === 'Доставка' }" @click="delivery = 'Доставка'">Доставка</button>
-                      </div>
-                    </div>
-                    <div class="field-row">
-                      <span class="field-label">Договор</span>
-                      <button type="button" class="switch" :class="{ on: contractOn }" role="switch" :aria-checked="contractOn" @click="contractOn = !contractOn"><span></span></button>
-                    </div>
-                  </div>
-                  <button type="button" class="btn-ghost add" @click="addTask('Задача на договор')">＋ Задача на договор</button>
-                </template>
-
-                <template v-else-if="section === 'calls'">
-                  <h2>Звонки</h2>
-                  <div class="seg call-filter" role="group" aria-label="Фильтр звонков">
-                    <button type="button" :class="{ on: callFilter === 'all' }" @click="callFilter = 'all'">Все</button>
-                    <button type="button" :class="{ on: callFilter === 'in' }" aria-label="Входящие" title="Входящие" @click="callFilter = 'in'">
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3v5h5" /><path d="m21 3-5 5" /><path d="M22 16.9v2a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.1-8.7A2 2 0 0 1 4.1 2h2a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L7.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z" /></svg>
-                    </button>
-                    <button type="button" :class="{ on: callFilter === 'out' }" aria-label="Исходящие" title="Исходящие" @click="callFilter = 'out'">
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 8V3h-5" /><path d="m16 8 6-6" /><path d="M22 16.9v2a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.1-8.7A2 2 0 0 1 4.1 2h2a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L7.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z" /></svg>
-                    </button>
-                  </div>
-                  <ul class="call-list">
-                    <li v-for="row in visibleCalls" :key="row.id" class="call-row">
-                      <span class="call-when">{{ shortWhen(row.when) }}</span>
-                      <span class="call-who" :title="row.who">{{ row.who }}</span>
-                      <span
-                        class="call-dir"
-                        :class="row.type === 'Входящий' ? 'in' : row.type === 'Пропущенный' ? 'miss' : 'out'"
-                        :title="row.type"
-                        :aria-label="row.type"
-                      >
-                        <svg v-if="row.type === 'Входящий' || row.type === 'Пропущенный'" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3v5h5" /><path d="m21 3-5 5" /><path d="M22 16.9v2a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.1-8.7A2 2 0 0 1 4.1 2h2a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L7.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z" /></svg>
-                        <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M22 8V3h-5" /><path d="m16 8 6-6" /><path d="M22 16.9v2a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.1-8.7A2 2 0 0 1 4.1 2h2a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L7.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z" /></svg>
-                      </span>
-                      <button type="button" class="call-about" :title="row.about" @click="goAnalysis">{{ row.about }}</button>
-                    </li>
-                  </ul>
-                </template>
-
-                <template v-else-if="section === 'tasks'">
-                  <h2>Задачи по лиду</h2>
-                  <p v-if="leadTasks.length === 0" class="empty-box">По этому лиду задач пока нет.</p>
-                  <ul v-else class="rows">
-                    <li v-for="task in leadTasks" :key="task.id" class="task-row" @click="openTask(task.id)">
-                      <UrgentFire v-if="task.urgent" />
-                      <b>{{ task.title }}</b>
-                      <button
-                        type="button"
-                        class="fire"
-                        :class="{ on: task.urgent }"
-                        :title="task.urgent ? 'Снять срочность' : 'Срочная'"
-                        :aria-label="task.urgent ? 'Снять срочность' : 'Срочная'"
-                        @click.stop="toggleTaskUrgent(task.id)"
-                      ><FireIcon :lit="task.urgent" /></button>
-                      <span class="note">{{ managerById(task.managerId).name }} · до {{ task.due }}</span>
-                    </li>
-                  </ul>
-                  <form class="task-add inline" @submit.prevent="addTask()">
-                    <input v-model="taskDraft" class="field" aria-label="Задача" />
-                    <button type="submit" class="btn-primary">Поставить задачу</button>
-                  </form>
-                </template>
-
-                <template v-else-if="section === 'docs'">
-                  <h2>КП и счета</h2>
-                  <p v-if="leadDocs.length === 0 && liveDocs.length === 0" class="empty-box">По этому лиду документов пока нет.</p>
-                  <ul v-else class="rows">
-                    <li v-for="doc in leadDocs" :key="doc.id">
-                      <b>{{ docTitle(doc) }}</b>
-                      <span class="note">{{ doc.status === 'sent' ? 'Отправлено' : doc.status === 'draft' ? 'Черновик' : doc.status }} · {{ Math.round(doc.total_amount).toLocaleString('ru-RU') }} ₽</span>
-                      <button v-if="doc.doc_type !== 'invoice'" type="button" class="btn-ghost" @click="openLinkedDocument(doc.id, 'kp', `lead-doc-${doc.id}-kp`)">Открыть КП</button>
-                      <button v-if="doc.doc_type !== 'kp'" type="button" class="btn-ghost" @click="openLinkedDocument(doc.id, 'invoice', `lead-doc-${doc.id}-invoice`)">Открыть счёт</button>
-                      <button type="button" class="btn-ghost" @click="shareDoc(doc)">В чат</button>
-                    </li>
-                    <li v-for="doc in liveDocs" :key="`live-${doc.id}`">
-                      <b>{{ docTitle(doc) }}</b>
-                      <span class="note">{{ doc.status }} · {{ Math.round(doc.total_amount).toLocaleString('ru-RU') }} ₽</span>
-                      <button v-if="doc.doc_type !== 'invoice'" type="button" class="btn-ghost" @click="openLinkedDocument(doc.id, 'kp', `lead-doc-${doc.id}-kp`)">Открыть КП</button>
-                      <button v-if="doc.doc_type !== 'kp'" type="button" class="btn-ghost" @click="openLinkedDocument(doc.id, 'invoice', `lead-doc-${doc.id}-invoice`)">Открыть счёт</button>
-                      <button type="button" class="btn-ghost" @click="shareDoc(doc)">В чат</button>
-                    </li>
-                  </ul>
-                  <div class="inline docs-actions">
-                    <button type="button" class="btn-primary" @click="openProposal({ doc: 'kp' })">Новое КП</button>
-                    <button type="button" class="btn-ghost" @click="openProposal({ doc: 'invoice' })">Новый счёт</button>
-                  </div>
-                </template>
-
-                <template v-else-if="section === 'comments'">
-                  <h2>Комментарии</h2>
-                  <ul class="thread">
-                    <li v-for="item in comments" :key="item.id">
-                      <span class="ava">{{ item.initials }}</span>
-                      <div>
-                        <b>{{ item.author }}</b>
-                        <span class="note">{{ item.at }}</span>
-                        <p>{{ item.text }}</p>
-                      </div>
-                    </li>
-                  </ul>
-                  <form class="inline comment-form" @submit.prevent="sendComment">
-                    <input v-model="commentDraft" class="field" aria-label="Комментарий" />
-                    <button class="btn-primary" type="submit" :disabled="!commentDraft.trim()">Отправить</button>
-                  </form>
-                </template>
-
-                <template v-else-if="section === 'files'">
-                  <h2 class="with-icon">
-                    <svg class="clip clip-lg" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.4 11.1 12.1 20.4a5 5 0 0 1-7.1-7.1l9.2-9.2a3.5 3.5 0 0 1 5 5L9.9 18.4a2 2 0 0 1-2.8-2.8l8.5-8.5" /></svg>
-                    Вложения ({{ files.length }})
-                  </h2>
-                  <label class="drop" :class="{ over: dragFile }" @dragover.prevent="dragFile = true" @dragleave="dragFile = false" @drop.prevent="onDropFile">
-                    <input type="file" multiple aria-label="Файл" @change="onFile" />
-                  </label>
-                  <ul class="rows">
-                    <li v-for="file in files" :key="file" class="file-row">
-                      <svg class="clip" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.4 11.1 12.1 20.4a5 5 0 0 1-7.1-7.1l9.2-9.2a3.5 3.5 0 0 1 5 5L9.9 18.4a2 2 0 0 1-2.8-2.8l8.5-8.5" /></svg>
-                      <b>{{ file }}</b>
-                    </li>
-                  </ul>
-                </template>
+                <LeadProdPane :section="section" :deal="shown" />
               </motion.div>
             </AnimatePresence>
           </div>
