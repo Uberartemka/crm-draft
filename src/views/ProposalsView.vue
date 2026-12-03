@@ -4,6 +4,7 @@ import { useOverlay } from '../composables/overlay'
 import { useRoute } from 'vue-router'
 import { motion } from 'motion-v'
 import { documentDesk, showDocument } from '../data/documents'
+import { presentProposal, proposalItemArticle, proposalItemTitle, rememberProposalArticle, rememberProposalOrder } from '../data/proposalPresentation'
 import { crm } from '../data/store'
 import {
   catalog,
@@ -12,6 +13,7 @@ import {
   mockGet,
   mockPost,
   mockRemoveItem,
+  mockReorderItems,
   mockSend,
   mockSetClient,
   mockSetDelivery,
@@ -23,7 +25,7 @@ import {
   mockUpdateItem,
   proposalBook,
 } from '../data/proposals'
-import { proposalsApi, type DocType, type Proposal, type ProposalItem } from '../port/proposals'
+import { proposalsApi, type DocType, type NomenclatureItem, type Proposal, type ProposalItem, type ProposalItemInput } from '../port/proposals'
 import { isMockMode } from '../port/mode'
 import { priceQuote } from '../utils/kpPricing'
 import { proposalClientUrl, type ClientDocKind } from '../utils/proposalLinks'
@@ -44,6 +46,10 @@ const discount = ref(0)
 const deliveryDraft = ref('')
 const manualItem = ref({ name: '', price: 0, qty: 1 })
 const catalogQuery = ref('')
+const nomenclature = ref<NomenclatureItem[]>([])
+const catalogStatus = ref('')
+const draggedId = ref<number | null>(null)
+const dropTarget = ref<{ id: number; after: boolean } | null>(null)
 const notice = ref('')
 const error = ref('')
 const shipOpen = ref(false)
@@ -59,7 +65,31 @@ const filteredCatalog = computed(() => {
   const query = catalogQuery.value.trim().toLowerCase()
   return catalog.filter((item) => !query || `${item.sku} ${item.type} ${item.brand}`.toLowerCase().includes(query))
 })
-const items = computed(() => [...(current.value?.items ?? [])].sort((a, b) => a.id - b.id))
+const items = computed(() => current.value?.items ?? [])
+
+watch(catalogQuery, (value, _, onCleanup) => {
+  if (mock) return
+  const query = value.trim()
+  nomenclature.value = []
+  catalogStatus.value = ''
+  if (!query) return
+  let outdated = false
+  const timer = window.setTimeout(async () => {
+    catalogStatus.value = 'Поиск в каталоге 1С…'
+    try {
+      const { data } = await proposalsApi.searchNomenclature(query)
+      if (outdated) return
+      nomenclature.value = data
+      catalogStatus.value = data.length ? '' : 'Ничего не найдено'
+    } catch {
+      if (!outdated) catalogStatus.value = 'Каталог 1С недоступен'
+    }
+  }, 250)
+  onCleanup(() => {
+    outdated = true
+    window.clearTimeout(timer)
+  })
+})
 const priced = computed(() => priceQuote(
   items.value.map((item) => ({ qty: item.qty, priceFinal: item.price_final, purchase: item.purchase_price })),
   Number(current.value?.delivery_sum) || 0,
@@ -98,7 +128,7 @@ function docNumber(proposal: Proposal): string {
 }
 
 function lineTitle(item: ProposalItem): string {
-  return item.manual_name || item.sku || 'позиция'
+  return proposalItemTitle(item)
 }
 
 function inputValue(event: Event): string {
@@ -117,7 +147,7 @@ async function loadHistory() {
 }
 
 function applyCurrent(proposal: Proposal | null) {
-  current.value = proposal
+  current.value = proposal && !mock ? presentProposal(proposal) : proposal
   if (!proposal) return
   const kind = proposal.doc_type
   docType.value = kind === 'kp' || kind === 'both' || kind === 'invoice' ? kind : 'invoice'
@@ -188,9 +218,123 @@ async function addSku(skuId: number) {
   if (!currentId.value) return
   const sku = catalog.find((item) => item.id === skuId)
   if (!sku) return
-  if (mock) mockAddItem(currentId.value, { sku_id: sku.id, qty: 1, discount_item: 0 })
+  if (mock) mockAddItem(currentId.value, { sku_id: sku.id, qty: 1, discount_item: 0, manual_name: `${sku.type} ${sku.sku}`, nomen_guid: `demo-nomen-${sku.id}` })
   else await proposalsApi.addItem(currentId.value, { sku_id: sku.id, qty: 1, discount_item: 0 })
   await refresh()
+}
+
+async function addNomenclature(row: NomenclatureItem) {
+  const price = row.price
+  if (!row.guid || !row.name.trim() || typeof price !== 'number' || !Number.isFinite(price) || price <= 0 || busy.value) return
+  await ensure()
+  const id = currentId.value
+  if (!id || busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    const { data } = await proposalsApi.addItem(id, {
+      sku_id: null, nomen_guid: row.guid, qty: 1, discount_item: 0, manual_name: row.name, manual_price: price,
+    })
+    if (row.article && !rememberProposalArticle(id, data.item_id, row.article)) {
+      error.value = 'Позиция добавлена. Браузер не сохранил артикул для предпросмотра.'
+    }
+    if (currentId.value === id) await refresh()
+  } catch {
+    error.value = 'Не удалось добавить позицию из 1С'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function saveLineEdit(item: ProposalItem, input: ProposalItemInput, message: string) {
+  const id = currentId.value
+  if (!id || busy.value) return false
+  busy.value = true
+  error.value = ''
+  try {
+    if (mock) mockUpdateItem(id, item.id, input)
+    else await proposalsApi.updateItem(id, item.id, input)
+    if (currentId.value === id) await refresh()
+    return true
+  } catch {
+    error.value = message
+    return false
+  } finally {
+    busy.value = false
+  }
+}
+
+async function renameLine(item: ProposalItem, event: Event) {
+  const field = event.target as HTMLInputElement
+  const name = field.value.trim()
+  const original = lineTitle(item)
+  if (!item.nomen_guid || !name || name === original || busy.value) {
+    field.value = original
+    if (!name) error.value = 'Введите наименование позиции'
+    return
+  }
+  const saved = await saveLineEdit(item, {
+    qty: item.qty, discount_item: item.discount_item, manual_name: name,
+  }, 'Не удалось сохранить наименование')
+  field.value = saved ? name : original
+}
+
+function reorderLine(id: number, index: number) {
+  const proposal = current.value
+  if (!proposal || index < 0 || index >= items.value.length || busy.value) return
+  const from = items.value.findIndex((item) => item.id === id)
+  if (from < 0 || from === index) return
+  const ordered = [...items.value]
+  const [item] = ordered.splice(from, 1)
+  if (!item) return
+  ordered.splice(index, 0, item)
+  if (mock) {
+    mockReorderItems(proposal.id, ordered)
+  } else {
+    current.value = { ...proposal, items: ordered }
+    if (!rememberProposalOrder(proposal.id, ordered.map((row) => row.id))) {
+      error.value = 'Порядок изменён в открытой форме. Браузер не смог его сохранить.'
+    } else {
+      notice.value = 'Порядок сохранён для предпросмотра в этом браузере'
+    }
+  }
+}
+
+function startLineDrag(id: number, event: DragEvent) {
+  if (!event.dataTransfer || busy.value) {
+    event.preventDefault()
+    return
+  }
+  draggedId.value = id
+  event.dataTransfer.effectAllowed = 'move'
+  event.dataTransfer.setData('text/plain', String(id))
+}
+
+function overLine(id: number, event: DragEvent) {
+  if (draggedId.value === null) return
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+  const bounds = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  dropTarget.value = { id, after: event.clientY >= bounds.top + bounds.height / 2 }
+}
+
+function endLineDrag() {
+  draggedId.value = null
+  dropTarget.value = null
+}
+
+function dropLine(id: number, event: DragEvent) {
+  if (draggedId.value === null) return
+  overLine(id, event)
+  const from = items.value.findIndex((item) => item.id === draggedId.value)
+  const target = items.value.findIndex((item) => item.id === id)
+  const insertion = target + (dropTarget.value?.after ? 1 : 0)
+  if (from >= 0 && target >= 0) reorderLine(draggedId.value, insertion - (from < insertion ? 1 : 0))
+  endLineDrag()
+}
+
+function previewClient(kind: ClientDocKind) {
+  if (current.value) showDocument(current.value, kind, `preview-${kind}`, false, true)
 }
 
 async function addManual() {
@@ -208,21 +352,15 @@ async function addManual() {
   await refresh()
 }
 
-async function changeQty(item: ProposalItem, qty: number) {
-  if (!currentId.value) return
-  const data = { sku_id: item.sku_id, qty: Math.max(1, qty), discount_item: item.discount_item, manual_name: item.manual_name, manual_price: item.price_base }
-  if (mock) mockUpdateItem(currentId.value, item.id, data)
-  else await proposalsApi.updateItem(currentId.value, item.id, data)
-  await refresh()
+function changeQty(item: ProposalItem, qty: number) {
+  if (!Number.isFinite(qty)) return
+  void saveLineEdit(item, { qty: Math.max(1, qty), discount_item: item.discount_item }, 'Не удалось сохранить количество')
 }
 
-async function changeDiscount(item: ProposalItem, value: number) {
-  if (!currentId.value) return
+function changeDiscount(item: ProposalItem, value: number) {
+  if (!Number.isFinite(value)) return
   const discountItem = Math.max(0, Math.min(100, value))
-  const data = { sku_id: item.sku_id, qty: item.qty, discount_item: discountItem, manual_name: item.manual_name, manual_price: item.price_base }
-  if (mock) mockUpdateItem(currentId.value, item.id, data)
-  else await proposalsApi.updateItem(currentId.value, item.id, data)
-  await refresh()
+  void saveLineEdit(item, { qty: item.qty, discount_item: discountItem }, 'Не удалось сохранить скидку')
 }
 
 async function changePurchase(item: ProposalItem, raw: string) {
@@ -382,6 +520,7 @@ function reset() {
   deliveryDraft.value = ''
   notice.value = ''
   error.value = ''
+  endLineDrag()
   revealForm()
 }
 
@@ -462,7 +601,8 @@ watch(
     <p v-if="notice" class="banner">{{ notice }}</p>
     <p v-if="error" class="banner bad">{{ error }}</p>
 
-    <section class="glass panel">
+    <section class="form-panel panel">
+      <h2>Получатель</h2>
       <div class="row">
         <div v-if="!leadContext" class="seg">
           <button type="button" :class="{ on: !useManual }" @click="useManual = false">Из лидов</button>
@@ -496,6 +636,11 @@ watch(
             <textarea v-model="manual.requisites" class="field" rows="3"></textarea>
           </label>
         </template>
+      </div>
+    </section>
+    <section class="form-panel panel">
+      <h2>Условия и доставка</h2>
+      <div class="grid">
         <label>
           <span>Глобальная скидка, %</span>
           <span class="split">
@@ -515,73 +660,120 @@ watch(
           <button type="button" class="field choice" @click="openShip">{{ shipSummary || 'Выбрать…' }}</button>
         </label>
       </div>
+    </section>
+    <section class="form-panel panel">
+      <h2>Документы и действия</h2>
       <div class="row">
         <motion.button type="button" class="btn-ghost" :disabled="!currentId" :layout-id="documentDesk.open && documentDesk.layoutId === 'client-invoice' ? undefined : 'client-invoice'" @click="openClient('invoice')">Открыть счёт</motion.button>
         <button type="button" class="btn-ghost" :disabled="!currentId" @click="copyClient('invoice')">Ссылка счёта</button>
         <motion.button type="button" class="btn-ghost" :disabled="!currentId" :layout-id="documentDesk.open && documentDesk.layoutId === 'client-kp' ? undefined : 'client-kp'" @click="openClient('kp')">Открыть КП</motion.button>
         <button type="button" class="btn-ghost" :disabled="!currentId" @click="copyClient('kp')">Ссылка КП</button>
+        <template v-if="!mock && currentId">
+          <button v-if="docType !== 'kp'" type="button" class="btn-ghost" @click="previewClient('invoice')">Локальный предпросмотр счёта</button>
+          <button v-if="docType !== 'invoice'" type="button" class="btn-ghost" @click="previewClient('kp')">Локальный предпросмотр КП</button>
+        </template>
         <button v-if="docType !== 'kp'" type="button" class="btn-primary" :disabled="!currentId || current?.posted" @click="postInvoice">{{ current?.posted ? 'Проведён' : 'Провести' }}</button>
         <button v-if="current?.email_sent && current?.lead_id && current?.status !== 'shipped'" type="button" class="btn-ghost" @click="shipDocument">Отгрузить</button>
       </div>
     </section>
 
-    <div class="split-grid" :class="{ 'manual-only': leadContext && !mock }">
-      <section v-if="!leadContext || mock" class="glass panel">
-        <h2>Каталог позиций</h2>
-        <input v-model="catalogQuery" class="field" placeholder="Артикул, тип или бренд" aria-label="Поиск по каталогу" />
-        <div class="scroll">
+    <section class="form-panel panel">
+      <h2>Позиции документа</h2>
+      <div class="item-source">
+        <h3>{{ mock ? 'Демо-каталог' : 'Каталог 1С' }}</h3>
+        <input v-model="catalogQuery" class="field" placeholder="Артикул или название" aria-label="Поиск по каталогу" />
+        <div v-if="mock" class="scroll">
           <table>
-            <thead>
-              <tr><th>Артикул</th><th>Тип</th><th>d×D×B</th><th>Бренд</th><th>Цена</th><th></th></tr>
-            </thead>
+            <thead><tr><th>Артикул</th><th>Тип</th><th>d×D×B</th><th>Бренд</th><th>Цена</th><th></th></tr></thead>
             <tbody>
               <tr v-for="sku in filteredCatalog" :key="sku.id">
-                <td>{{ sku.sku }}</td>
-                <td>{{ sku.type }}</td>
-                <td>{{ sku.d }}×{{ sku.D }}×{{ sku.B }}</td>
-                <td>{{ sku.brand }}</td>
-                <td class="num">{{ sku.price.toLocaleString('ru-RU') }} ₽</td>
-                <td><button type="button" class="btn-primary tiny" @click="addSku(sku.id)">+</button></td>
+                <td>{{ sku.sku }}</td><td>{{ sku.type }}</td><td>{{ sku.d }}×{{ sku.D }}×{{ sku.B }}</td><td>{{ sku.brand }}</td>
+                <td class="num">{{ money(sku.price) }} ₽</td>
+                <td><button type="button" class="btn-ghost tiny" :aria-label="`Добавить ${sku.sku}`" @click="addSku(sku.id)">+</button></td>
               </tr>
             </tbody>
           </table>
         </div>
-      </section>
+        <p v-else-if="catalogStatus" class="note" role="status">{{ catalogStatus }}</p>
+        <ul v-else-if="nomenclature.length" class="nomen-list">
+          <li v-for="row in nomenclature" :key="row.guid">
+            <div><strong>{{ row.name }}</strong><small v-if="row.article">{{ row.article }}</small></div>
+            <span>{{ row.price ? `${money(row.price)} ₽` : 'Нет цены' }}</span>
+            <button type="button" class="btn-ghost tiny" :disabled="!row.price || busy" :aria-label="`Добавить ${row.name}`" @click="addNomenclature(row)">Добавить</button>
+          </li>
+        </ul>
+      </div>
 
-      <section class="glass panel">
-        <h2>Текущий {{ docType === 'kp' ? 'КП' : docType === 'both' ? 'счёт + КП' : 'счёт' }} <span v-if="current">{{ docNumber(current) }}</span></h2>
+      <div class="item-source">
+        <h3>Ручная позиция</h3>
         <div class="manual">
           <input v-model="manualItem.name" class="field" placeholder="Название позиции" aria-label="Название позиции" />
           <input v-model.number="manualItem.price" class="field" type="number" min="0" step="0.01" aria-label="Цена" />
           <input v-model.number="manualItem.qty" class="field" type="number" min="1" aria-label="Количество" />
           <button type="button" class="btn-primary" @click="addManual">Добавить</button>
         </div>
-        <table>
+      </div>
+      <div class="item-source">
+        <h3>Добавленные позиции</h3>
+        <p v-if="items.length > 1" class="note">Перетащите строку за маркер или используйте кнопки вверх и вниз.<template v-if="!mock"> Порядок сохраняется в этом браузере для локального предпросмотра.</template></p>
+        <div class="line-scroll">
+        <table class="line-table">
           <thead>
-            <tr><th>Позиция</th><th>Кол</th><th>Скидка</th><th>Цена</th><th>Закупка</th><th></th></tr>
+            <tr><th>Порядок</th><th>Позиция</th><th>Кол-во</th><th>Скидка</th><th>Цена</th><th>Закупка</th><th></th></tr>
           </thead>
           <tbody>
-            <tr v-if="items.length === 0"><td colspan="6" class="empty">Позиций пока нет</td></tr>
-            <tr v-for="(item, index) in items" :key="item.id">
-              <td>{{ lineTitle(item) }}<small v-if="item.sku">{{ item.sku }}</small></td>
-              <td><input class="tiny-input" type="number" min="1" :value="item.qty" @change="changeQty(item, Number(inputValue($event)))" /></td>
-              <td><input class="tiny-input" type="number" min="0" max="100" :value="item.discount_item" @change="changeDiscount(item, Number(inputValue($event)))" /></td>
+            <tr v-if="items.length === 0"><td colspan="7" class="empty">Позиций пока нет</td></tr>
+            <tr
+              v-for="(item, index) in items"
+              :key="item.id"
+              :class="{ 'drop-before': dropTarget?.id === item.id && !dropTarget.after, 'drop-after': dropTarget?.id === item.id && dropTarget.after }"
+              @dragover="overLine(item.id, $event)"
+              @drop="dropLine(item.id, $event)"
+            >
+              <td>
+                <div class="line-order">
+                  <span class="drag-handle" aria-hidden="true" :draggable="items.length > 1" @dragstart="startLineDrag(item.id, $event)" @dragend="endLineDrag">⠿</span>
+                  <button type="button" class="text" :aria-label="`Выше — ${lineTitle(item)}`" :disabled="index === 0 || busy" @click="reorderLine(item.id, index - 1)">↑</button>
+                  <button type="button" class="text" :aria-label="`Ниже — ${lineTitle(item)}`" :disabled="index === items.length - 1 || busy" @click="reorderLine(item.id, index + 1)">↓</button>
+                </div>
+              </td>
+              <td class="line-name">
+                <input
+                  v-if="item.nomen_guid"
+                  class="field"
+                  maxlength="300"
+                  :aria-label="`Наименование в документе — ${proposalItemArticle(item) || index + 1}`"
+                  :value="lineTitle(item)"
+                  :readonly="busy"
+                  @change="renameLine(item, $event)"
+                  @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+                />
+                <span v-else>{{ lineTitle(item) }}</span>
+                <small v-if="proposalItemArticle(item)">{{ proposalItemArticle(item) }}</small>
+              </td>
+              <td><input class="tiny-input" type="number" min="1" :value="item.qty" :readonly="busy" @change="changeQty(item, Number(inputValue($event)))" /></td>
+              <td><input class="tiny-input" type="number" min="0" max="100" :value="item.discount_item" :readonly="busy" @change="changeDiscount(item, Number(inputValue($event)))" /></td>
               <td class="num">{{ money(priced.lines[index]?.clientUnit || 0) }}</td>
               <td><input class="tiny-input" :value="item.purchase_price ?? ''" @change="changePurchase(item, inputValue($event))" /></td>
               <td><button type="button" class="text" @click="removeLine(item.id)">✕</button></td>
             </tr>
           </tbody>
         </table>
-        <dl class="totals">
+        </div>
+      </div>
+    </section>
+
+    <section class="form-panel panel">
+      <h2>Итоги документа</h2>
+      <dl class="totals">
           <div><dt>Сумма без скидки</dt><dd>{{ Math.round(subtotal).toLocaleString('ru-RU') }} ₽</dd></div>
           <div><dt>Глобальная скидка</dt><dd>{{ current?.discount_global || 0 }}%</dd></div>
           <div v-if="(current?.delivery_sum || 0) > 0"><dt>Доставка в ценах</dt><dd>{{ money(current?.delivery_sum || 0) }} ₽</dd></div>
           <div class="grand"><dt>Итого</dt><dd>{{ money(priced.clientTotal) }} ₽</dd></div>
           <div v-if="showVat"><dt>В том числе НДС {{ VAT_PERCENT }}%</dt><dd>{{ money(vat) }} ₽</dd></div>
           <div><dt>Маржа без доставки</dt><dd>{{ priced.margin == null ? '—' : `${money(priced.margin)} ₽` }}</dd></div>
-        </dl>
-      </section>
-    </div>
+      </dl>
+    </section>
 
     <section v-if="!leadContext" class="glass panel">
       <h2>История КП</h2>
@@ -645,11 +837,27 @@ watch(
 .tools { margin-left: auto; }
 .grow { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .slim { width: auto; }
+.form-panel { min-width: 0; border: 1px solid var(--lead-line); border-radius: 16px; background: var(--lead-bg); }
+.form-panel h2, .item-source h3 { margin: 0; }
+.item-source { min-width: 0; display: grid; gap: 8px; padding: 12px; border: 1px solid var(--lead-line); border-radius: 12px; background: var(--lead-side); }
+.item-source h3 { font-size: 14px; }
+.item-source .note { margin: 0; }
+.nomen-list { list-style: none; padding: 0; margin: 0; }
+.nomen-list li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--lead-line); }
+.nomen-list small { display: block; color: var(--muted); }
+.line-scroll { overflow-x: auto; }
+.line-table { min-width: 660px; }
+.line-name { width: 48%; }
+.line-name input { width: 100%; }
+.line-order { display: inline-flex; align-items: center; white-space: nowrap; }
+.drag-handle { cursor: grab; padding: 5px 4px; font-size: 18px; color: var(--muted); }
+.line-order button { padding: 6px 4px; }
+.line-order button:disabled, .nomen-list button:disabled { opacity: 0.45; cursor: default; }
+.drop-before td { box-shadow: inset 0 2px var(--accent); }
+.drop-after td { box-shadow: inset 0 -2px var(--accent); }
 .panel { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-.grid, .split-grid { display: grid; gap: 12px; }
+.grid { display: grid; gap: 12px; }
 .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.split-grid { grid-template-columns: 1.1fr 0.9fr; }
-.split-grid.manual-only { grid-template-columns: minmax(0, 1fr); }
 label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .wide { grid-column: 1 / -1; }
 .choice { text-align: left; cursor: pointer; }
@@ -686,6 +894,6 @@ td small { display: block; color: var(--muted); }
   gap: 12px;
 }
 @media (max-width: 980px) {
-  .grid, .split-grid, .manual { grid-template-columns: 1fr; }
+  .grid, .manual { grid-template-columns: 1fr; }
 }
 </style>

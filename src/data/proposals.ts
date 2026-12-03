@@ -162,6 +162,7 @@ export function mockAddItem(proposalId: number, data: ProposalItemInput) {
     purchase_price: sku?.purchase ?? null,
     manual_name: data.manual_name || '',
     nomen_guid: data.nomen_guid,
+    article: sku?.sku,
   }
   proposal.items = [...(proposal.items ?? []), item]
   recompute(proposal)
@@ -172,10 +173,16 @@ export function mockUpdateItem(proposalId: number, itemId: number, data: Proposa
   const item = proposal?.items?.find((row) => row.id === itemId)
   if (!proposal || !item) return
   item.qty = Math.max(1, data.qty || item.qty)
+  if (data.manual_name?.trim()) item.manual_name = data.manual_name.trim().slice(0, 300)
   if (typeof data.discount_item === 'number') item.discount_item = data.discount_item
   if (typeof data.manual_price === 'number' && data.manual_price > 0) item.price_base = data.manual_price
   item.price_final = item.price_base * (1 - (item.discount_item || 0) / 100)
   recompute(proposal)
+}
+
+export function mockReorderItems(proposalId: number, items: ProposalItem[]) {
+  const proposal = mockGet(proposalId)
+  if (proposal) proposal.items = items
 }
 
 export function mockRemoveItem(proposalId: number, itemId: number) {

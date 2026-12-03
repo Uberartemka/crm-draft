@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { showDocument } from '../../data/documents'
 import { formatDay, formatRub } from '../../data/format'
 import { mockOrders, orderProposal, type Order } from '../../data/orders'
+import { presentProposal } from '../../data/proposalPresentation'
 import { proposalBook } from '../../data/proposals'
 import { api } from '../../port/client'
 import type { ProdShipment } from '../../port/leadCardApi'
@@ -74,7 +75,7 @@ async function openOrderDocument(row: Order, kind: ClientDocKind) {
     else {
       const { data } = await proposalsApi.get(row.id)
       if (String(data.lead_id) !== props.leadId) throw new Error('Unexpected lead')
-      openProposal(data, kind)
+      openProposal(presentProposal(data), kind)
     }
   } catch {
     error.value = 'Не удалось открыть документ.'

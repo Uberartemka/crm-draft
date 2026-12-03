@@ -4,6 +4,7 @@ import { managerById } from '../data/mock'
 import { crm } from '../data/store'
 import type { Proposal } from '../port/proposals'
 import type { ClientDocKind } from '../utils/proposalLinks'
+import { proposalItemArticle, proposalItemTitle } from '../data/proposalPresentation'
 import { priceQuote } from '../utils/kpPricing'
 import { rublesWords } from '../utils/rublesWords'
 import { includedVat, VAT_PERCENT } from '../utils/vat'
@@ -43,8 +44,8 @@ const priced = computed(() => priceQuote(
 ))
 
 const lines = computed(() => (props.proposal.items ?? []).map((item, index) => ({
-  name: item.manual_name || [item.type, item.sku].filter(Boolean).join(' ') || 'Позиция',
-  sku: item.sku,
+  name: proposalItemTitle(item),
+  sku: proposalItemArticle(item),
   brand: item.brand,
   qty: item.qty,
   price: priced.value.lines[index]?.clientUnit || 0,

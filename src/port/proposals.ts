@@ -14,6 +14,7 @@ export interface ProposalItem {
   discount_item: number
   price_final: number
   nomen_guid?: string
+  article?: string
   purchase_price?: number | null
   manual_name?: string
 }
@@ -82,7 +83,16 @@ export interface LeadProposalRow {
   posted: boolean
 }
 
+export interface NomenclatureItem {
+  guid: string
+  name: string
+  article?: string
+  price: number | null
+}
+
 export const proposalsApi = {
+  searchNomenclature: (search: string) =>
+    api.get<NomenclatureItem[]>('/api/integrations/1c/nomen', { params: { search, limit: 12 } }),
   list: () => api.get<Proposal[]>('/api/proposals'),
   create: (data: ProposalInput) =>
     api.post<{ status: string; proposal_id: number; seq_num: number }>('/api/proposals', data),
@@ -100,7 +110,7 @@ export const proposalsApi = {
     api.put(`/api/proposals/${proposalId}/items/${itemId}/purchase`, { purchase_price: purchasePrice }),
   send: (id: number, data?: { recipient_email?: string; subject?: string }) =>
     api.post(`/api/proposals/${id}/send`, data || {}),
-  addItem: (proposalId: number, data: ProposalItemInput) => api.post(`/api/proposals/${proposalId}/items`, data),
+  addItem: (proposalId: number, data: ProposalItemInput) => api.post<{ item_id: number }>(`/api/proposals/${proposalId}/items`, data),
   updateItem: (proposalId: number, itemId: number, data: ProposalItemInput) =>
     api.put(`/api/proposals/${proposalId}/items/${itemId}`, data),
   removeItem: (proposalId: number, itemId: number) => api.delete(`/api/proposals/${proposalId}/items/${itemId}`),

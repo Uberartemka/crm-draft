@@ -45,14 +45,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       <div class="doc-toolbar">
         <button type="button" class="btn-primary" @click="printSheet">Печать / PDF</button>
         <button
-          v-if="documentDesk.kind === 'kp'"
+          v-if="documentDesk.kind === 'kp' && !documentDesk.previewOnly"
           type="button"
           class="btn-ghost"
           :disabled="documentDesk.proposal.status === 'accepted'"
           @click="accept"
         >{{ documentDesk.proposal.status === 'accepted' ? 'КП принято' : (acceptState || 'Принять') }}</button>
+        <span v-if="documentDesk.previewOnly" class="note">Локальный предпросмотр</span>
         <a
-          v-if="!mock"
+          v-if="!mock && !documentDesk.previewOnly"
           class="btn-ghost link"
           :href="proposalClientUrl(documentDesk.proposal.id, documentDesk.kind, documentDesk.proposal.public_token)"
           target="_blank"

@@ -12,6 +12,7 @@ export const documentDesk = reactive({
   kind: 'kp' as ClientDocKind,
   layoutId: '',
   persist: false,
+  previewOnly: false,
   proposal: null as Proposal | null,
 })
 
@@ -21,11 +22,12 @@ export function closeDocument(): void {
   documentDesk.open = false
 }
 
-export function showDocument(proposal: Proposal, kind: ClientDocKind, layoutId = '', persist = false): void {
+export function showDocument(proposal: Proposal, kind: ClientDocKind, layoutId = '', persist = false, previewOnly = false): void {
   documentDesk.proposal = proposal
   documentDesk.kind = kind
   documentDesk.layoutId = layoutId
   documentDesk.persist = persist
+  documentDesk.previewOnly = previewOnly
   documentDesk.open = true
 }
 
