@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { openContextMenu } from '../../composables/contextMenu'
 import { formatRub } from '../../data/format'
 import { managerById, managers, profile, type Deal, type ManagerId } from '../../data/mock'
@@ -39,7 +39,13 @@ const region = ref('')
 const holding = ref('')
 const need = ref('')
 const status = ref('новый')
-const priority = ref<'high' | 'medium' | 'low'>('medium')
+const leadPriorities = [
+  { id: 'high', label: 'Высокий' },
+  { id: 'medium', label: 'Средний' },
+  { id: 'low', label: 'Низкий' },
+] as const
+const priority = ref<(typeof leadPriorities)[number]['id']>('medium')
+const priorityId = useId()
 const important = ref('')
 type ActivityKind = 'meeting' | 'call' | 'invoice' | 'proposal' | 'shipment' | 'message'
 interface ActivityReply { id: string; kind: ActivityKind; author: string; text: string }
@@ -887,12 +893,14 @@ function statusLabel(status: string) {
     <section class="main-col">
       <h2>Основное</h2>
       <div class="cell">
-        <span class="field-label">Приоритет</span>
-        <span class="chips">
-          <button type="button" class="chip-btn" :class="{ on: priority === 'high' }" @click="priority = 'high'">Высокий</button>
-          <button type="button" class="chip-btn" :class="{ on: priority === 'medium' }" @click="priority = 'medium'">Средний</button>
-          <button type="button" class="chip-btn" :class="{ on: priority === 'low' }" @click="priority = 'low'">Низкий</button>
-        </span>
+        <span :id="priorityId" class="field-label">Приоритет</span>
+        <div class="lead-priority" role="radiogroup" :aria-labelledby="priorityId" :data-priority="priority">
+          <span class="lead-priority-indicator" aria-hidden="true"></span>
+          <label v-for="option in leadPriorities" :key="option.id" class="lead-priority-option">
+            <input v-model="priority" :name="priorityId" type="radio" :value="option.id" />
+            <span>{{ option.label }}</span>
+          </label>
+        </div>
       </div>
       <label class="cell"><span class="field-label">Отрасль</span><input v-model="category" class="field" @change="saveField('category', category)" /></label>
       <label class="cell"><span class="field-label">Холдинг</span><input v-model="holding" class="field" @change="saveField('holding', holding)" /></label>
@@ -1433,6 +1441,56 @@ textarea.field { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
   border-color: var(--lead-line);
   background: var(--lead-bg);
   min-height: 42px;
+}
+.lead-priority {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, 300px);
+  border: 1px solid var(--lead-line);
+  border-radius: 16px;
+  background: var(--lead-side);
+}
+.lead-priority-indicator {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  width: calc(100% / 3);
+  pointer-events: none;
+  transition: transform 200ms ease;
+}
+.lead-priority-indicator::before {
+  content: '';
+  position: absolute;
+  inset: 0 3px;
+  border-radius: 12px;
+  background: color-mix(in srgb, #c58b36 26%, var(--lead-bg));
+  transition: background-color 200ms ease;
+}
+.lead-priority[data-priority='medium'] .lead-priority-indicator { transform: translateX(100%); }
+.lead-priority[data-priority='medium'] .lead-priority-indicator::before {
+  background-color: color-mix(in srgb, var(--accent) 22%, var(--lead-bg));
+}
+.lead-priority[data-priority='low'] .lead-priority-indicator { transform: translateX(200%); }
+.lead-priority[data-priority='low'] .lead-priority-indicator::before {
+  background-color: color-mix(in srgb, var(--ink) 12%, var(--lead-bg));
+}
+.lead-priority-option { position: relative; min-width: 0; cursor: pointer; }
+.lead-priority-option input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.lead-priority-option span {
+  display: grid;
+  min-height: 42px;
+  place-items: center;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.lead-priority-option input:checked + span { text-decoration: underline; text-underline-offset: 3px; }
+.lead-priority-option input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) {
+  .lead-priority-indicator, .lead-priority-indicator::before { transition: none; }
 }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .chip-btn {
