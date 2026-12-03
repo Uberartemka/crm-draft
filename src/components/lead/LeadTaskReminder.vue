@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { crm, openLead } from '../../data/store'
+import { session } from '../../port/session'
 import {
   cancelLeadTask,
   completeLeadTask,
   dueKind,
+  eligibleLeadReminder,
+  reminderViewerId,
   shiftDue,
   snoozeLeadTask,
   trackedLeadTasks,
@@ -17,16 +20,11 @@ const manualDate = ref('')
 let popTimer = 0
 let pollTimer = 0
 
-const current = computed(() => trackedLeadTasks.find((task) => task.id === shownId.value) ?? null)
+const current = computed(() => trackedLeadTasks.find((task) => task.id === shownId.value && eligibleLeadReminder(task, crm.openLeadId)) ?? null)
 const kind = computed<DueKind | null>(() => (current.value ? dueKind(current.value.due) : null))
 
 function pick() {
-  const leadId = crm.openLeadId
-  if (!leadId) {
-    shownId.value = ''
-    return
-  }
-  const hit = trackedLeadTasks.find((task) => task.leadId === leadId && task.status !== 'done' && task.status !== 'cancelled' && dueKind(task.due))
+  const hit = trackedLeadTasks.find((task) => eligibleLeadReminder(task, crm.openLeadId))
   if (!hit) {
     shownId.value = ''
     extendOpen.value = false
@@ -46,26 +44,40 @@ function arm() {
 
 function applyDue(due: string) {
   if (!current.value || !due) return
-  snoozeLeadTask(current.value.id, due)
+  snoozeLeadTask(current.value.leadId, current.value.id, due)
   extendOpen.value = false
   shownId.value = ''
 }
 
 function finish() {
   if (!current.value) return
-  completeLeadTask(current.value.id)
+  completeLeadTask(current.value.leadId, current.value.id)
   shownId.value = ''
 }
 
 function cancel() {
   if (!current.value) return
-  cancelLeadTask(current.value.id)
+  cancelLeadTask(current.value.leadId, current.value.id)
   shownId.value = ''
 }
 
-watch(() => crm.openLeadId, arm)
+function openCurrentLead() {
+  if (current.value) openLead(current.value.leadId)
+}
+
+function toggleExtend() {
+  if (current.value) extendOpen.value = !extendOpen.value
+}
+
+watch([() => crm.openLeadId, reminderViewerId, () => session.token, () => session.demoEmail], () => {
+  shownId.value = ''
+  extendOpen.value = false
+  manualDate.value = ''
+  arm()
+}, { flush: 'sync' })
 watch(trackedLeadTasks, () => {
   if (shownId.value) pick()
+  else arm()
 })
 
 onMounted(() => {
@@ -83,7 +95,7 @@ onBeforeUnmount(() => {
     <p class="badge" :class="kind">{{ kind === 'overdue' ? 'Просрочено' : 'Срок сегодня' }}</p>
     <h3>{{ current.title }}</h3>
     <p class="lead">{{ current.leadName }}</p>
-    <button type="button" class="open" @click="openLead(current.leadId)">Открыть лид</button>
+    <button type="button" class="open" @click="openCurrentLead">Открыть лид</button>
     <div v-if="extendOpen" class="extend">
       <div class="quick">
         <button type="button" @click="applyDue(shiftDue(1))">+1 день</button>
@@ -97,7 +109,7 @@ onBeforeUnmount(() => {
       <button type="button" class="apply" @click="applyDue(manualDate)">Применить</button>
     </div>
     <div class="actions">
-      <button type="button" class="ghost" @click="extendOpen = !extendOpen">Продлить</button>
+      <button type="button" class="ghost" @click="toggleExtend">Продлить</button>
       <button type="button" class="done" @click="finish">Пометить как выполненную</button>
       <button type="button" class="ghost" @click="cancel">Отменить</button>
     </div>

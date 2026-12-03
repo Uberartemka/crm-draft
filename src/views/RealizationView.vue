@@ -5,10 +5,10 @@ import { useRouter } from 'vue-router'
 import OverlayBackdrop from '../components/OverlayBackdrop.vue'
 import { leadLayout } from '../leadLayout'
 import { showDocument } from '../data/documents'
-import { mockOrders, type Order } from '../data/orders'
+import { mockOrders, orderProposal, type Order } from '../data/orders'
 import { api } from '../port/client'
 import { isMockMode } from '../port/mode'
-import { proposalsApi, type Proposal } from '../port/proposals'
+import { proposalsApi } from '../port/proposals'
 import { proposalClientUrl } from '../utils/proposalLinks'
 import { openLead } from '../data/store'
 
@@ -63,41 +63,6 @@ function togglePaid(row: Order) {
   row.paid = !row.paid
   if (!isMockMode()) void api.patch(`/api/manager-orders/${row.id}`, { paid: row.paid })
 }
-function orderProposal(row: Order, kind: 'kp' | 'invoice'): Proposal {
-  return {
-    id: 8000 + row.id,
-    seq_num: 8000 + row.id,
-    client_id: null,
-    lead_id: row.lead_id,
-    client_name: row.customer_name,
-    lead_name: row.customer_name,
-    title: row.number,
-    status: 'sent',
-    email_sent: true,
-    doc_type: kind,
-    discount_global: 0,
-    delivery_sum: 0,
-    seller_kind: 'ooo',
-    delivery_method: 'самовывоз',
-    delivery_term: '3–5 рабочих дней',
-    payment_terms: 'prepay',
-    public_token: `demo-order-${row.id}`,
-    created_at: `${row.created_at}T10:00:00`,
-    total_amount: row.total,
-    items: row.items.map((line, index) => ({
-      id: row.id * 100 + index,
-      sku_id: null,
-      sku: line.article,
-      type: '',
-      brand: 'HHB',
-      qty: line.qty,
-      price_base: line.price,
-      discount_item: 0,
-      price_final: line.price,
-    })),
-  }
-}
-
 async function openDoc(row: Order, kind: 'kp' | 'invoice') {
   if (!isMockMode()) {
     try {

@@ -29,6 +29,8 @@ import { priceQuote } from '../utils/kpPricing'
 import { proposalClientUrl, type ClientDocKind } from '../utils/proposalLinks'
 import { includedVat, VAT_PERCENT } from '../utils/vat'
 
+const props = defineProps<{ leadContext?: { id: string; name: string }; draftId?: number }>()
+const emit = defineEmits<{ close: [] }>()
 const route = useRoute()
 const mock = isMockMode()
 const docType = ref<DocType>('invoice')
@@ -37,7 +39,7 @@ const current = ref<Proposal | null>(null)
 const useManual = ref(false)
 const anonymous = ref(false)
 const manual = ref({ name: '', email: '', requisites: '' })
-const leadId = ref('')
+const leadId = ref(props.leadContext?.id ?? '')
 const discount = ref(0)
 const deliveryDraft = ref('')
 const manualItem = ref({ name: '', price: 0, qty: 1 })
@@ -109,7 +111,7 @@ function setDocType(event: Event) {
 }
 
 async function loadHistory() {
-  if (mock) return
+  if (mock || props.leadContext) return
   const { data } = await proposalsApi.list()
   history.value = data
 }
@@ -128,7 +130,7 @@ function applyCurrent(proposal: Proposal | null) {
     requisites: proposal.manual_client_requisites || '',
   }
   useManual.value = !!(manual.value.name || manual.value.email || manual.value.requisites)
-  leadId.value = proposal.lead_id == null ? '' : String(proposal.lead_id)
+  leadId.value = props.leadContext?.id ?? (proposal.lead_id == null ? '' : String(proposal.lead_id))
 }
 
 async function refresh() {
@@ -154,7 +156,7 @@ async function createProposal() {
     manual_client_requisites: useManual.value ? manual.value.requisites : '',
     anonymous: anonymous.value,
     doc_type: docType.value,
-    lead_name: deal?.company || '',
+    lead_name: props.leadContext?.name ?? deal?.company ?? '',
   }
   busy.value = true
   error.value = ''
@@ -298,11 +300,20 @@ async function rememberDoc() {
 
 async function sendEmail() {
   if (!currentId.value) return
+  if (busy.value) return
   const email = manual.value.email.trim()
-  if (mock) mockSend(currentId.value)
-  else await proposalsApi.send(currentId.value, { recipient_email: email || undefined, subject: heading.value })
-  notice.value = email ? `Отправлено на ${email}` : 'Документ отмечен отправленным'
-  await refresh()
+  busy.value = true
+  error.value = ''
+  try {
+    if (mock) mockSend(currentId.value)
+    else await proposalsApi.send(currentId.value, { recipient_email: email || undefined, subject: heading.value })
+    notice.value = mock ? 'Демо: документ отмечен отправленным' : email ? `Отправлено на ${email}` : 'Документ отмечен отправленным'
+    await refresh()
+  } catch {
+    error.value = 'Не удалось отправить документ'
+  } finally {
+    busy.value = false
+  }
 }
 
 async function postInvoice() {
@@ -379,23 +390,29 @@ function revealForm() {
 }
 
 async function openDraft(id: number) {
-  currentId.value = id
-  if (mock) applyCurrent(mockGet(id))
-  else {
-    const { data } = await proposalsApi.get(id)
-    applyCurrent(data)
+  const proposal = mock ? mockGet(id) : (await proposalsApi.get(id)).data
+  if (props.leadContext && String(proposal?.lead_id) !== props.leadContext.id) {
+    throw new Error('Document belongs to another lead')
   }
+  currentId.value = id
+  applyCurrent(proposal)
   notice.value = current.value ? `Открыт ${docNumber(current.value)}` : ''
   revealForm()
 }
 
 watch(docType, () => { void rememberDoc() })
 
-onMounted(() => { void loadHistory() })
+onMounted(() => {
+  if (!props.leadContext) void loadHistory()
+  else if (props.draftId) {
+    void openDraft(props.draftId).catch(() => { error.value = 'Не удалось открыть документ' })
+  }
+})
 
 watch(
   () => route.query.draft,
   (value) => {
+    if (props.leadContext) return
     const id = Number(value)
     if (id) void openDraft(id)
   },
@@ -405,7 +422,7 @@ watch(
 watch(
   () => route.query.lead,
   (value) => {
-    if (typeof value === 'string' && value) leadId.value = value
+    if (!props.leadContext && typeof value === 'string' && value) leadId.value = value
   },
   { immediate: true },
 )
@@ -413,6 +430,7 @@ watch(
 watch(
   () => [route.query.doc, route.query.invoice, route.query.kp],
   () => {
+    if (props.leadContext) return
     if (route.query.invoice === '1') docType.value = 'invoice'
     else if (route.query.kp === '1' || route.query.doc === 'kp') docType.value = 'kp'
     else if (route.query.doc === 'both') docType.value = 'both'
@@ -423,20 +441,21 @@ watch(
 </script>
 
 <template>
-  <motion.div class="view" :initial="{ opacity: 0, y: 12 }" :animate="{ opacity: 1, y: 0 }" :transition="{ duration: 0.28 }">
+  <motion.div class="view" :class="{ embedded: leadContext }" :initial="{ opacity: 0, y: 12 }" :animate="{ opacity: 1, y: 0 }" :transition="{ duration: 0.28 }">
     <header class="page-head">
       <div>
         <h1>{{ heading }}</h1>
         <p class="note">{{ current ? docNumber(current) : 'Новый документ' }} · нумерация KP и СЧ, как в бланке</p>
       </div>
       <div class="tools">
+        <button v-if="leadContext" type="button" class="btn-ghost" @click="emit('close')">К реализациям</button>
         <select class="field slim" :value="docType" aria-label="Тип документа" @change="setDocType">
           <option value="invoice">Счёт</option>
           <option value="kp">КП</option>
           <option value="both">Счёт + КП</option>
         </select>
         <button type="button" class="btn-ghost" @click="reset">Новый</button>
-        <button type="button" class="btn-primary" :disabled="!currentId" @click="sendEmail">Отправить</button>
+        <button type="button" class="btn-primary" :disabled="!currentId || busy" @click="sendEmail">Отправить</button>
       </div>
     </header>
 
@@ -445,7 +464,7 @@ watch(
 
     <section class="glass panel">
       <div class="row">
-        <div class="seg">
+        <div v-if="!leadContext" class="seg">
           <button type="button" :class="{ on: !useManual }" @click="useManual = false">Из лидов</button>
           <button type="button" :class="{ on: useManual }" @click="useManual = true">Вручную</button>
         </div>
@@ -456,7 +475,11 @@ watch(
         </label>
       </div>
       <div class="grid">
-        <label v-if="!useManual">
+        <label v-if="leadContext">
+          <span>Компания из лидов</span>
+          <input class="field" :value="leadContext.name" readonly />
+        </label>
+        <label v-else-if="!useManual">
           <span>Компания из лидов</span>
           <select v-model="leadId" class="field">
             <option value="">Без лида</option>
@@ -502,8 +525,8 @@ watch(
       </div>
     </section>
 
-    <div class="split-grid">
-      <section class="glass panel">
+    <div class="split-grid" :class="{ 'manual-only': leadContext && !mock }">
+      <section v-if="!leadContext || mock" class="glass panel">
         <h2>Каталог позиций</h2>
         <input v-model="catalogQuery" class="field" placeholder="Артикул, тип или бренд" aria-label="Поиск по каталогу" />
         <div class="scroll">
@@ -560,7 +583,7 @@ watch(
       </section>
     </div>
 
-    <section class="glass panel">
+    <section v-if="!leadContext" class="glass panel">
       <h2>История КП</h2>
       <table>
         <thead>
@@ -614,6 +637,8 @@ watch(
 </template>
 
 <style scoped>
+.embedded { min-width: 0; }
+.embedded .page-head { flex-wrap: wrap; }
 .view { display: flex; flex-direction: column; gap: 14px; }
 .page-head, .row, .split, .tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .page-head { justify-content: space-between; }
@@ -624,6 +649,7 @@ watch(
 .grid, .split-grid { display: grid; gap: 12px; }
 .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .split-grid { grid-template-columns: 1.1fr 0.9fr; }
+.split-grid.manual-only { grid-template-columns: minmax(0, 1fr); }
 label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .wide { grid-column: 1 / -1; }
 .choice { text-align: left; cursor: pointer; }

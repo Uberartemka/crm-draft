@@ -1,15 +1,17 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { openContextMenu } from '../../composables/contextMenu'
 import { formatRub } from '../../data/format'
-import { managerById, managers, profile, type Deal, type ManagerId } from '../../data/mock'
+import { managerById, managers, profile, stages, type Deal, type ManagerId } from '../../data/mock'
 import { leadNoticeLog, notifyLeadChange } from '../../services/leadNotifications'
-import { reminderNotes, syncLeadTasks, trackedLeadTasks } from '../../services/leadTaskReminders'
+import { reminderNotes, syncLeadTasks, trackedLeadTasks, type LeadReminderTask } from '../../services/leadTaskReminders'
 import type { Lead, TaskPriority, UserTask } from '../../port/types'
 import Icon from '../Icon.vue'
+import LeadRealizations from './LeadRealizations.vue'
 import OverlayBackdrop from '../OverlayBackdrop.vue'
 import { NEW_FUNNEL, PARKED_STATUSES } from '../../port/types'
 import { tasksApi } from '../../port/api'
+import { session } from '../../port/session'
 import {
   leadCardApi,
   type ProdAttachment,
@@ -22,6 +24,7 @@ const props = defineProps<{ section: string; deal: Deal | null; liveLead: Lead |
 const emit = defineEmits<{ 'open-section': [id: 'contract'] }>()
 
 const liveId = computed(() => props.liveLead?.id ?? null)
+const taskLeadId = computed(() => props.deal?.id ?? (liveId.value === null ? null : String(liveId.value)))
 
 const note = ref('')
 const workingName = ref('')
@@ -47,12 +50,26 @@ const leadPriorities = [
 const priority = ref<(typeof leadPriorities)[number]['id']>('medium')
 const priorityId = useId()
 const important = ref('')
-type ActivityKind = 'meeting' | 'call' | 'invoice' | 'proposal' | 'shipment' | 'message'
+type ActivityKind = HistoryKind | 'invoice' | 'proposal' | 'shipment' | 'message'
 interface ActivityReply { id: string; kind: ActivityKind; author: string; text: string }
-interface ActivityItem { id: string; kind: ActivityKind; at: string; author: string; text: string; replyTo?: ActivityReply }
+const meetingOutcomes = ['Успешно', 'Неуспешно', 'Не состоялась'] as const
+type MeetingOutcome = (typeof meetingOutcomes)[number]
+interface ActivityItem {
+  id: string
+  kind: ActivityKind
+  at: string
+  author: string
+  text: string
+  replyTo?: ActivityReply
+  meetingOutcome?: MeetingOutcome
+}
 const activity = ref<ActivityItem[]>([])
 const activityDraft = ref('')
 const activityReply = ref<ActivityReply | null>(null)
+const meetingOutcome = ref<MeetingOutcome | ''>('')
+const activityInput = ref<HTMLTextAreaElement | null>(null)
+const activityFeed = ref<HTMLElement | null>(null)
+const activityId = useId()
 const swipeX = ref<Record<string, number>>({})
 let swipeStart: { id: string; x: number; y: number; pointerId: number } | null = null
 const activityLabel: Record<ActivityKind, string> = {
@@ -62,6 +79,11 @@ const activityLabel: Record<ActivityKind, string> = {
   proposal: 'КП',
   shipment: 'Отгрузка',
   message: 'Сообщение',
+  comment: 'Комментарий',
+  task: 'Задача',
+  status: 'Статус',
+  file: 'Файл',
+  contract: 'Договор',
 }
 const requisites = ref('')
 const bik = ref('')
@@ -78,7 +100,7 @@ const localFiles = ref<string[]>([])
 const dragOver = ref(false)
 const uploading = ref(false)
 const shipments = ref<ProdShipment[]>([])
-const tasks = ref<Array<{ id: number | string; title: string; status: string; due?: string }>>([])
+const tasks = ref<LeadReminderTask[]>([])
 const taskOpen = ref(false)
 const taskTitle = ref('')
 const taskDescription = ref('')
@@ -115,7 +137,16 @@ const calls = ref<Array<{ id: string; when: string; kind: string; line: string }
 const callKind = ref<'outgoing' | 'incoming'>('outgoing')
 const callSummary = ref('')
 const callText = ref('')
-const invite = ref('')
+const catalogOptions = [
+  { id: 'wholesale', label: 'Оптовая' },
+  { id: 'retail', label: 'Розничная' },
+  { id: 'vip', label: 'VIP' },
+] as const
+type CatalogPriceType = (typeof catalogOptions)[number]['id']
+const catalogFieldId = useId()
+const catalogPriceType = ref<CatalogPriceType | ''>('')
+const invite = ref<{ url: string; priceType: CatalogPriceType } | null>(null)
+const inviteCatalog = computed(() => catalogOptions.find((option) => option.id === invite.value?.priceType)?.label)
 const cabinetLogin = ref('')
 const requests = ref<string[]>([])
 const apiNote = ref('')
@@ -276,7 +307,9 @@ function fillDemo() {
     { id: 'act-reply', kind: 'message', at: '27.11.2026, 16:28', author: 'Андрей Соколов', text: 'Подтверждаю встречу, возьму спецификацию с собой.', replyTo: { id: 'act-meet', kind: 'meeting', author: 'Сергей Никитин', text: 'Встреча 4 декабря в 10:00, офис клиента.' } },
   ]
   activityDraft.value = ''
-  activityReply.value = null
+  resetActivityReply()
+  swipeX.value = {}
+  swipeStart = null
   requisites.value = 'р/с 40702810000000000001, банк учебный'
   contractOn.value = false
   contractSigned.value = false
@@ -292,7 +325,9 @@ function fillDemo() {
   yesterday.setDate(yesterday.getDate() - 1)
   const pad = (value: number) => String(value).padStart(2, '0')
   const overdueDue = `${yesterday.getFullYear()}-${pad(yesterday.getMonth() + 1)}-${pad(yesterday.getDate())}`
-  tasks.value = [{ id: 't-demo', title: 'Первый звонок по DEMO-6204', status: 'todo', due: overdueDue }]
+  tasks.value = deal
+    ? [{ id: 't-demo', title: 'Первый звонок по DEMO-6204', status: 'todo', due: overdueDue, assigneeId: deal.managerId }]
+    : []
   contractFiles.value = [
     { id: 'd1', name: 'Договор поставки №14-26.pdf', number: '14-26', date: '12.03.2026', url: '', fileId: null },
     { id: 'd2', name: 'Допсоглашение №2.docx', number: '2', date: '04.11.2026', url: '', fileId: null },
@@ -304,15 +339,18 @@ function fillDemo() {
     { id: 'hx-meet', kind: 'meeting', at: '27.11.2026, 16:20', sort: Date.parse('2026-11-27T16:20:00'), author: 'Сергей Никитин', text: 'Встреча 4 декабря, 10:00' },
   ]
   calls.value = [{ id: 'call-1', when: '27.11.2026, 15:15', kind: 'Исходящий', line: 'Зафиксировали следующий шаг по карточке.' }]
-  invite.value = ''
+  invite.value = null
+  catalogPriceType.value = ''
   cabinetLogin.value = ''
   requests.value = []
   shipments.value = []
-  apiNote.value = liveId.value ? '' : 'Демо без числового id: поля на месте, запросы к crmdot не уходят.'
+  apiNote.value = ''
   publishTasks()
 }
 
 async function loadLive(id: number) {
+  const token = session.token
+  const userId = session.user?.id
   apiNote.value = ''
   const [people, taskRows, contactRows, commentRows, fileRows, shipRows] = await Promise.all([
     leadCardApi.participants(id),
@@ -322,9 +360,9 @@ async function loadLive(id: number) {
     leadCardApi.attachments(id),
     leadCardApi.shipments(id),
   ])
-  if (liveId.value !== id) return
+  if (liveId.value !== id || token !== session.token || userId !== session.user?.id) return
   void people
-  if (taskRows) tasks.value = taskRows.map((row) => ({ id: row.id, title: row.title, status: row.status, due: row.due_date || '' }))
+  if (taskRows) tasks.value = taskRows.map(toLeadReminderTask)
   if (contactRows) contacts.value = contactRows
   if (commentRows) {
     comments.value = commentRows.map((row: ProdComment) => ({
@@ -340,10 +378,13 @@ async function loadLive(id: number) {
   publishTasks()
 }
 
-watch([() => props.deal?.id, liveId], () => {
+watch([() => props.deal?.id, liveId, () => liveId.value ? session.token : null, () => liveId.value ? session.user?.id : null], () => {
   fillDemo()
   const lead = props.liveLead
   if (!lead) return
+  activity.value = []
+  sessionEvents.value = []
+  comments.value = []
   workingName.value = lead.name
   legalName.value = lead.legal_name || ''
   inn.value = lead.inn || ''
@@ -360,9 +401,13 @@ watch([() => props.deal?.id, liveId], () => {
   void loadLive(lead.id)
 }, { immediate: true })
 
-watch(() => props.liveLead?.status, (value) => {
-  if (value) status.value = value
-}, { immediate: true })
+const actualStage = computed(() => props.liveLead?.status ?? stages.find((stage) => stage.id === props.deal?.stage)?.title)
+watch([taskLeadId, actualStage], ([lead, stage], [lastLead, previous]) => {
+  if (props.liveLead && stage) status.value = stage
+  if (!lead || lead !== lastLead || !stage || !previous || stage === previous) return
+  pushHistory('status', `Этап: ${previous} → ${stage}`)
+  tell('Смена этапа', stage)
+})
 
 const fieldTitle: Record<string, string> = {
   name: 'рабочее название', legal_name: 'официальное название',
@@ -389,7 +434,7 @@ async function moveStatus(next: string) {
       return
     }
     lead.status = next
-    if (liveId.value !== lead.id) return
+    return
   }
   status.value = next
   pushHistory('status', `Этап: ${next}`)
@@ -405,7 +450,7 @@ async function backToNew() {
       return
     }
     lead.status = 'новый'
-    if (liveId.value !== lead.id) return
+    return
   }
   status.value = 'новый'
   pushHistory('status', 'Вернул(а) в новые')
@@ -479,22 +524,27 @@ watch(taskAssignee, (id) => {
   taskCos.value = taskCos.value.filter((item) => item !== id)
 })
 
-function rememberTask(id: number | string, title: string, status: string) {
-  tasks.value = [{ id, title, status, due: taskDue.value }, ...tasks.value]
+function toLeadReminderTask(row: UserTask): LeadReminderTask {
+  return { id: row.id, title: row.title, status: row.status, due: row.due_date, assigneeId: row.assignee_id ?? null }
+}
+
+function rememberTask(task: LeadReminderTask) {
+  tasks.value = [task, ...tasks.value]
   taskOpen.value = false
-  tell('Новая задача', title)
+  tell('Новая задача', task.title)
 }
 
 function publishTasks() {
-  if (!props.deal) return
-  syncLeadTasks(props.deal.id, props.deal.company, tasks.value)
+  const id = taskLeadId.value
+  if (!id) return
+  syncLeadTasks(id, props.deal?.company ?? props.liveLead?.name ?? '', tasks.value)
 }
 
 watch(tasks, publishTasks, { deep: true })
 watch(trackedLeadTasks, () => {
-  if (!props.deal) return
+  if (!taskLeadId.value) return
   for (const row of trackedLeadTasks) {
-    if (row.leadId !== props.deal.id) continue
+    if (row.leadId !== taskLeadId.value) continue
     const local = tasks.value.find((task) => String(task.id) === row.id)
     if (!local) continue
     if (local.status !== row.status) local.status = row.status
@@ -504,9 +554,9 @@ watch(trackedLeadTasks, () => {
 
 const seenReminderNotes = new Set<string>()
 watch(reminderNotes, (list) => {
-  if (!props.deal) return
+  if (!taskLeadId.value) return
   for (const row of list) {
-    if (row.leadId !== props.deal.id || seenReminderNotes.has(row.id)) continue
+    if (row.leadId !== taskLeadId.value || seenReminderNotes.has(row.id)) continue
     seenReminderNotes.add(row.id)
     pushHistory('task', row.text)
   }
@@ -515,28 +565,36 @@ watch(reminderNotes, (list) => {
 async function submitTask() {
   const title = taskTitle.value.trim()
   if (!title) return
+  const id = liveId.value
+  const token = session.token
+  const userId = session.user?.id
+  const due = taskDue.value
   const assigneeId = Number(taskAssignee.value)
   const coIds = taskCos.value.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0)
-  if (!liveId.value) {
-    rememberTask(`t-${Date.now()}`, title, 'todo')
+  const local = { id: `t-${Date.now()}`, title, status: 'todo', due }
+  if (id === null) {
+    rememberTask({ ...local, assigneeId: taskAssignee.value || null })
     return
   }
+  const sameContext = () => liveId.value === id && session.token === token && session.user?.id === userId
   try {
     const body: Partial<UserTask> & { co_executor_ids?: number[] } = {
       title,
       description: taskDescription.value.trim(),
       status: 'todo',
       priority: taskPriority.value,
-      due_date: taskDue.value || undefined,
-      client_id: liveId.value,
+      due_date: due || undefined,
+      client_id: id,
       tags: [],
     }
-    if (Number.isFinite(assigneeId) && assigneeId > 0) body.assignee_id = assigneeId
+    if (!taskAssignee.value) body.assignee_id = null
+    else if (Number.isSafeInteger(assigneeId) && assigneeId > 0) body.assignee_id = assigneeId
     if (coIds.length) body.co_executor_ids = coIds
     const { data } = await tasksApi.create(body)
-    rememberTask(data.id, data.title, data.status)
+    if (sameContext()) rememberTask(toLeadReminderTask(data))
   } catch {
-    rememberTask(`t-${Date.now()}`, title, 'todo')
+    if (!sameContext()) return
+    rememberTask({ ...local, assigneeId: Number.isSafeInteger(assigneeId) && assigneeId > 0 ? assigneeId : null })
     apiNote.value = 'POST /api/tasks не прошёл. Задача осталась в списке черновика.'
   }
 }
@@ -557,8 +615,14 @@ function logCall() {
 }
 
 function issueInvite() {
-  invite.value = `https://demo.crm/enter/${props.deal?.id ?? 'lead'}-${Math.random().toString(36).slice(2, 8)}`
-  note.value = 'Ссылка кабинета собрана локально: cabinetApi.invite в переданных исходниках без URL.'
+  const leadId = taskLeadId.value
+  const priceType = catalogPriceType.value
+  if (!leadId || !priceType) return
+  invite.value = {
+    url: `https://demo.crm/enter/${encodeURIComponent(leadId)}-${Math.random().toString(36).slice(2, 8)}`,
+    priceType,
+  }
+  catalogPriceType.value = ''
 }
 
 function previewFile(file: ProdAttachment) {
@@ -746,7 +810,7 @@ function nowLabel(): string {
 
 function pushHistory(kind: HistoryKind, text: string) {
   const at = nowLabel()
-  sessionEvents.value = [{ id: `hx-${Date.now()}`, kind, at, sort: Date.now(), author: profile.full, text }, ...sessionEvents.value]
+  sessionEvents.value = [{ id: `hx-${crypto.randomUUID()}`, kind, at, sort: Date.now(), author: activityAuthor.value, text }, ...sessionEvents.value]
 }
 
 function tell(title: string, body: string) {
@@ -755,10 +819,7 @@ function tell(title: string, body: string) {
   notifyLeadChange({
     leadId: deal.id,
     live: Boolean(liveId.value),
-    actorId: profile.id,
-    actorName: profile.full,
     assignee: { id: deal.managerId, name: managerById(deal.managerId).full },
-    coExecutors: deal.coExecutorIds.map((id) => ({ id, name: managerById(id).full })),
     title,
     body,
   })
@@ -806,8 +867,51 @@ const lastTouch = computed(() => {
   return call ? `${call.when} · ${call.kind}` : 'Пока нет'
 })
 
+const activityAuthor = computed(() => liveId.value ? session.user?.name || 'Менеджер' : profile.full)
+
+const activityRows = computed<ActivityItem[]>(() => {
+  const rows = [...activity.value, ...sessionEvents.value.filter((item) => item.id !== 'hx-meet')]
+  rows.push(...calls.value.filter((call) => call.id !== 'call-1').map((call): ActivityItem => ({
+    id: call.id, kind: 'call', author: activityAuthor.value, at: call.when, text: `${call.kind} · ${call.line}`,
+  })))
+  if (liveId.value) {
+    rows.push(...comments.value.map((comment): ActivityItem => ({
+      id: `comment-${comment.id}`, kind: 'message', at: comment.at, author: comment.author, text: comment.text,
+    })))
+    rows.push(...shipments.value.map((shipment): ActivityItem => ({
+      id: `shipment-${shipment.id}`,
+      kind: 'shipment',
+      at: shipment.shipped_at ?? '',
+      author: '',
+      text: [shipment.amount != null ? formatRub(shipment.amount) : '', shipment.comment].filter(Boolean).join(' · ') || 'Отгрузка зарегистрирована',
+    })))
+  }
+  return rows.sort((a, b) => eventTime(a.at, Date.parse(a.at) || 0) - eventTime(b.at, Date.parse(b.at) || 0))
+})
+
+const meetingResults = computed(() => {
+  const results = new Map<string, MeetingOutcome>()
+  for (const item of activity.value) {
+    if (item.replyTo?.kind === 'meeting' && item.meetingOutcome) results.set(item.replyTo.id, item.meetingOutcome)
+  }
+  return results
+})
+
+function resetActivityReply() {
+  activityReply.value = null
+  meetingOutcome.value = ''
+}
+
+function focusActivityItem(id: string) {
+  const target = document.getElementById(`${activityId}-${id}`)
+  target?.scrollIntoView({ block: 'nearest' })
+  target?.focus({ preventScroll: true })
+}
+
 function beginReply(item: ActivityItem) {
   activityReply.value = { id: item.id, kind: item.kind, author: item.author, text: item.text }
+  meetingOutcome.value = ''
+  void nextTick(() => activityInput.value?.focus())
 }
 
 function onActivityReply(item: ActivityItem) {
@@ -819,7 +923,7 @@ function onActivityMenu(item: ActivityItem, event: MouseEvent) {
   const node = event.currentTarget
   if (!(node instanceof HTMLElement)) return
   openContextMenu(event.clientX, event.clientY, [
-    { id: 'reply', label: 'Ответить', run: () => beginReply(item) },
+    { id: 'reply', label: item.kind === 'message' ? 'Ответить' : 'Комментировать', run: () => beginReply(item) },
     { id: 'copy', label: 'Скопировать текст', run: () => void navigator.clipboard?.writeText(item.text) },
   ])
 }
@@ -851,26 +955,31 @@ function clockOf(at: string) {
 }
 
 function isMine(item: ActivityItem) {
-  return item.author === profile.full
+  return item.author === activityAuthor.value
 }
 
 function sendActivity() {
   const text = activityDraft.value.trim()
   if (!text) return
   activity.value = [...activity.value, {
-    id: `act-${Date.now()}`,
+    id: `act-${crypto.randomUUID()}`,
     kind: 'message',
     at: nowLabel(),
-    author: profile.full,
+    author: activityAuthor.value,
     text,
     replyTo: activityReply.value ? { ...activityReply.value } : undefined,
+    meetingOutcome: activityReply.value?.kind === 'meeting' && meetingOutcome.value ? meetingOutcome.value : undefined,
   }]
   activityDraft.value = ''
-  activityReply.value = null
+  resetActivityReply()
+  tell('Сообщение во взаимодействии', text)
+  void nextTick(() => {
+    if (activityFeed.value) activityFeed.value.scrollTop = activityFeed.value.scrollHeight
+  })
 }
 
 function onActivityKey(event: KeyboardEvent) {
-  if (event.key === 'Enter' && !event.shiftKey) {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault()
     sendActivity()
   }
@@ -931,17 +1040,42 @@ function statusLabel(status: string) {
 
   <div v-else-if="section === 'activity'" class="activity">
     <h2>Взаимодействие</h2>
-    <div class="feed log">
+    <div ref="activityFeed" class="feed log">
+      <p v-if="!activityRows.length" class="note">Событий и сообщений пока нет.</p>
       <div
-        v-for="item in activity"
+        v-for="item in activityRows"
         :key="item.id"
         class="run"
-        :class="{ mine: isMine(item) }"
+        :class="{ mine: item.kind === 'message' && isMine(item), 'event-run': item.kind !== 'message' }"
       >
-        <div class="swipe" :class="{ armed: (swipeX[item.id] || 0) > 24 }">
+        <article
+          v-if="item.kind !== 'message'"
+          :id="`${activityId}-${item.id}`"
+          class="activity-event"
+          tabindex="-1"
+          data-ctx="lead-activity"
+          :data-ctx-id="item.id"
+          :data-ctx-text="item.text"
+          @contextmenu="onActivityMenu(item, $event)"
+          @activity-reply="onActivityReply(item)"
+        >
+          <header class="event-meta">
+            <h3>{{ activityLabel[item.kind] }}</h3>
+            <time v-if="item.at">{{ item.at }}</time>
+          </header>
+          <p>{{ item.text }}</p>
+          <footer class="event-footer">
+            <span v-if="item.author" class="note">{{ item.author }}</span>
+            <span v-if="meetingResults.has(item.id)" class="meeting-result">Результат — {{ meetingResults.get(item.id) }}</span>
+            <button type="button" class="event-reply" :aria-label="`Комментировать событие «${activityLabel[item.kind]}»`" @click="beginReply(item)">Комментировать</button>
+          </footer>
+        </article>
+        <div v-else class="swipe" :class="{ armed: (swipeX[item.id] || 0) > 24 }">
           <span class="swipe-icon" aria-hidden="true">↩</span>
           <article
+            :id="`${activityId}-${item.id}`"
             class="bubble tail"
+            tabindex="-1"
             :class="{ mine: isMine(item) }"
             :style="{ transform: `translateX(${swipeX[item.id] || 0}px)` }"
             data-ctx="lead-activity"
@@ -955,12 +1089,12 @@ function statusLabel(status: string) {
             @pointercancel="onSwipeUp(item, $event)"
           >
             <div class="sheet">
-              <header v-if="!isMine(item)"><b>{{ item.author }}</b></header>
-              <p class="kind">{{ activityLabel[item.kind] }}</p>
-              <button v-if="item.replyTo" type="button" class="quote">
-                <b>{{ item.replyTo.author }}</b>
-                <span>{{ activityLabel[item.replyTo.kind] }} · {{ item.replyTo.text }}</span>
+              <header><b>{{ item.author }}</b></header>
+              <button v-if="item.replyTo" type="button" class="quote" @click="focusActivityItem(item.replyTo.id)">
+                <b>{{ activityLabel[item.replyTo.kind] }}<template v-if="item.replyTo.author"> · {{ item.replyTo.author }}</template></b>
+                <span>{{ item.replyTo.text }}</span>
               </button>
+              <p v-if="item.meetingOutcome" class="meeting-result">Результат — {{ item.meetingOutcome }}</p>
               <p class="copy">{{ item.text }}<span class="stamp">{{ clockOf(item.at) }}</span></p>
             </div>
           </article>
@@ -970,10 +1104,17 @@ function statusLabel(status: string) {
     <form class="composer" @submit.prevent="sendActivity">
       <p v-if="activityReply" class="quote preview">
         Ответ: {{ activityLabel[activityReply.kind] }} · {{ activityReply.text }}
-        <button type="button" aria-label="Отменить ответ" @click="activityReply = null">×</button>
+        <button type="button" aria-label="Отменить ответ" @click="resetActivityReply">×</button>
       </p>
+      <label v-if="activityReply?.kind === 'meeting'" class="meeting-outcome">
+        <span>Результат встречи</span>
+        <select v-model="meetingOutcome" aria-label="Результат встречи">
+          <option value="">Без результата</option>
+          <option v-for="outcome in meetingOutcomes" :key="outcome">{{ outcome }}</option>
+        </select>
+      </label>
       <div class="composer-line">
-        <textarea v-model="activityDraft" rows="1" placeholder="Сообщение, Enter — отправить" aria-label="Сообщение" @keydown="onActivityKey"></textarea>
+        <textarea ref="activityInput" v-model="activityDraft" rows="1" placeholder="Сообщение, Enter — отправить" aria-label="Сообщение" @keydown="onActivityKey"></textarea>
         <button class="btn-primary send" type="submit">Отправить</button>
       </div>
     </form>
@@ -1099,19 +1240,14 @@ function statusLabel(status: string) {
     </div>
   </div>
 
-  <div v-else-if="section === 'realizations'" class="pane-grid">
-    <h2 class="span-2">Реализации</h2>
-    <p v-if="!shipments.length" class="empty span-2">Реализаций пока нет</p>
-    <div v-else class="ship head span-2">
-      <span>Дата</span><span>Поставщик</span><span>Комментарий</span><span>Сумма</span>
-    </div>
-    <article v-for="row in shipments" :key="row.id" class="card ship span-2">
-      <b>{{ row.shipped_at || '—' }}</b>
-      <span>{{ row.supplier_name || '—' }}</span>
-      <span>{{ row.comment || '—' }}</span>
-      <b class="sum">{{ row.amount ?? '—' }}</b>
-    </article>
-  </div>
+  <LeadRealizations
+    v-else-if="section === 'realizations' && taskLeadId"
+    :key="taskLeadId"
+    :lead-id="taskLeadId"
+    :lead-name="deal?.company ?? liveLead?.name ?? ''"
+    :live-id="liveId"
+    :shipments="shipments"
+  />
 
   <div v-else-if="section === 'contract'" class="pane-grid">
     <h2 class="span-2">Договоры и банк</h2>
@@ -1163,12 +1299,22 @@ function statusLabel(status: string) {
 
   <div v-else-if="section === 'cabinet'" class="pane-grid">
     <h2 class="span-2">Личный кабинет</h2>
-    <p class="hint span-2">Одноразовая ссылка. Клиент сам задаёт пароль и попадает в оборудование, дефектовку и заявки.</p>
+    <p class="hint span-2">Выберите тип цен для каталога. Демо-ссылка хранится в открытой карточке и не даёт доступа к кабинету или ценам 1С.</p>
+    <fieldset class="catalog-choice cell span-2">
+      <legend class="field-label">Тип цен каталога</legend>
+      <div class="chips">
+        <label v-for="option in catalogOptions" :key="option.id" class="catalog-option">
+          <input v-model="catalogPriceType" type="radio" :name="catalogFieldId" :value="option.id" />
+          <span>{{ option.label }}</span>
+        </label>
+      </div>
+    </fieldset>
     <div class="cell">
       <span class="field-label">Вход</span>
-      <button type="button" class="btn-primary stretch" @click="issueInvite">{{ invite ? 'Новая ссылка' : 'Ссылка для входа' }}</button>
+      <button type="button" class="btn-primary stretch catalog-create" :disabled="!catalogPriceType" @click="issueInvite">{{ invite ? 'Создать новую демо-ссылку' : 'Создать демо-ссылку' }}</button>
     </div>
-    <label class="cell"><span class="field-label">Ссылка</span><input class="field" readonly :value="invite || 'Ссылка ещё не создана'" aria-label="Ссылка кабинета" /></label>
+    <label class="cell"><span class="field-label">Ссылка</span><input class="field" readonly :value="invite?.url || 'Ссылка ещё не создана'" aria-label="Ссылка кабинета" /></label>
+    <p v-if="inviteCatalog" class="note span-2" role="status">Тип цен для созданной ссылки — {{ inviteCatalog }}</p>
     <p v-if="cabinetLogin" class="note span-2">Вход: {{ cabinetLogin }}</p>
     <p class="empty span-2">{{ requests.length ? requests.join(', ') : 'Заявок из кабинета пока нет' }}</p>
   </div>
@@ -1244,7 +1390,7 @@ function statusLabel(status: string) {
     </article>
     <aside class="card notice-log span-2">
       <b>Уведомления</b>
-      <p v-if="!leadNotices.length" class="note">Ответственный и соисполнители получат колокольчик, когда карточка изменится. Автор изменения в список не входит.</p>
+      <p v-if="!leadNotices.length" class="note">Изменения адресуются ответственному за лид. Серверная доставка в этом черновике не подключена.</p>
       <p v-for="row in leadNotices" :key="row.id" class="note">{{ row.at }} · {{ row.recipients.length ? row.recipients.join(', ') : 'без получателей' }} · {{ row.channels.join(', ') || 'не отправлено' }}</p>
     </aside>
   </div>
@@ -1341,6 +1487,26 @@ h2 {
 .activity { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .feed.log { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 4px 2px 8px; background: transparent; }
 .run { display: flex; flex-direction: column; align-items: flex-start; align-self: flex-start; width: max-content; max-width: 78%; gap: 3px; margin-top: 8px; }
+.run.event-run { align-self: flex-start; width: min(100%, 560px); max-width: 100%; align-items: stretch; }
+.activity-event {
+  padding: 9px 12px;
+  background: var(--lead-side);
+  border: 1px solid var(--lead-line);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+}
+.activity-event:focus, .bubble:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.event-meta, .event-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
+.event-meta { justify-content: space-between; }
+.event-meta h3 { margin: 0; font-size: 13px; }
+.event-meta time { color: var(--muted); font-size: 11px; }
+.activity-event > p { margin: 4px 0; overflow-wrap: anywhere; }
+.event-footer .note { margin: 0; font-size: 12px; }
+.event-reply { margin-left: auto; border: 0; border-radius: 8px; padding: 5px 7px; background: transparent; color: var(--ink); font-size: 12px; font-weight: 700; }
+.event-reply:hover, .event-reply:focus-visible { background: color-mix(in srgb, var(--accent) 14%, var(--lead-bg)); }
+.meeting-result { margin: 0; font-size: 12px; font-weight: 700; }
+.meeting-outcome { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: 13px; }
+.meeting-outcome select { padding: 5px; border: 1px solid var(--lead-line); border-radius: 8px; background: var(--lead-bg); color: var(--ink); }
 .run.mine { align-self: flex-end; align-items: flex-end; }
 .swipe { position: relative; display: flex; align-items: center; }
 .swipe-icon {
@@ -1359,14 +1525,13 @@ h2 {
 }
 .swipe.armed .swipe-icon { opacity: 1; transform: scale(1); }
 .bubble { display: flex; align-items: flex-end; width: fit-content; max-width: 100%; min-width: 0; transition: transform 0.16s ease; touch-action: pan-y; }
-.bubble .sheet { background: #f2f4f7; color: var(--ink); border: 0; border-radius: 15px 15px 15px 5px; padding: 6px 9px 4px; width: fit-content; max-width: 100%; }
-.bubble.mine .sheet { background: #d4e8f8; color: #102033; border-radius: 15px 15px 5px 15px; }
+.bubble .sheet { background: var(--lead-side); color: var(--ink); border: 0; border-radius: 15px 15px 15px 5px; padding: 6px 9px 4px; width: fit-content; max-width: 100%; }
+.bubble.mine .sheet { background: color-mix(in srgb, #3d8fd1 24%, var(--lead-bg)); color: var(--ink); border-radius: 15px 15px 5px 15px; }
 .bubble header { display: flex; gap: 8px; }
-.bubble header b { color: #2b5278; font-size: 13px; }
-.kind { margin: 0; font-size: 11px; font-weight: 700; color: #2b5278; }
+.bubble header b { color: var(--ink); font-size: 13px; }
 .bubble .quote { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; margin: 2px 0 4px; padding: 1px 0 1px 8px; border: 0; border-left: 3px solid #3d8fd1; background: transparent; color: inherit; text-align: left; max-width: 100%; }
-.bubble .quote b { color: #2b5278; font-size: 13px; }
-.bubble .quote span { font-size: 13px; opacity: 0.82; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bubble .quote b { color: var(--ink); font-size: 13px; }
+.bubble .quote span { font-size: 13px; opacity: 0.82; max-width: min(280px, 55vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bubble p.copy { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .stamp { float: right; margin: 4px 0 0 8px; color: var(--muted); font-size: 11px; line-height: 14px; }
 .activity .composer { border-top: 1px solid var(--hairline); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
@@ -1442,6 +1607,24 @@ textarea.field { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
   background: var(--lead-bg);
   min-height: 42px;
 }
+.catalog-choice { min-width: 0; margin: 0; padding: 0; border: 0; }
+.catalog-choice legend { padding: 0; margin-bottom: 6px; }
+.catalog-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border: 1px solid var(--lead-line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.catalog-option:has(input:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--lead-bg));
+}
+.catalog-option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.catalog-option input { margin: 0; accent-color: var(--accent); }
+.catalog-create:disabled { opacity: 0.55; cursor: not-allowed; }
 .lead-priority {
   position: relative;
   display: grid;

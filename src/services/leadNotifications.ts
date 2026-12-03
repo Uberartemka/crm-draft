@@ -1,13 +1,9 @@
 import { reactive } from 'vue'
 import { pushNotice } from '../data/store'
+import { session } from '../port/session'
+import { profile } from '../data/mock'
 
-/**
- * В этом репозитории и в leads.py нет HTTP-отправки почты или Telegram.
- * Колокольчик CRM — единственный клиентский канал: список и прочтение
- * `/api/notifications`, а создание на сервере делает notify_users внутри мутаций.
- * Поэтому отправка здесь пишется в журнал и в колокольчик. Сеть не вызывается
- * и ошибка канала не роняет карточку.
- */
+/** Локальный журнал черновика и колокольчик для известной демо-учётки. */
 
 export interface LeadPerson {
   id: string
@@ -38,34 +34,24 @@ function stamp(): string {
 export function notifyLeadChange(input: {
   leadId: string
   live: boolean
-  actorId: string
-  actorName: string
   assignee: LeadPerson | null
-  coExecutors: LeadPerson[]
   title: string
   body: string
 }): void {
-  const seen = new Set<string>()
-  const recipients: LeadPerson[] = []
-  for (const person of [input.assignee, ...input.coExecutors]) {
-    if (!person || seen.has(person.id) || person.id === input.actorId) continue
-    if (person.name === input.actorName) continue
-    seen.add(person.id)
-    recipients.push(person)
-  }
-  const names = recipients.map((person) => person.name)
+  const names = input.assignee ? [input.assignee.name] : []
   const mode = input.live ? 'fallback' : 'demo'
+  const deliverLocally = session.demo && session.demoEmail.trim().toLowerCase() === profile.email && input.assignee?.id === profile.id
   leadNoticeLog.unshift({
-    id: `ln-${Date.now()}-${input.leadId}`,
+    id: `ln-${crypto.randomUUID()}`,
     leadId: input.leadId,
     at: stamp(),
     title: input.title,
     body: input.body,
     recipients: names,
-    channels: names.length ? [CHANNEL] : [],
+    channels: deliverLocally ? [CHANNEL] : [],
     mode,
   })
-  if (!names.length) return
+  if (!deliverLocally) return
   pushNotice({
     kind: 'lead',
     title: input.title,

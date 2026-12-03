@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { AnimatePresence, motion } from 'motion-v'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { motion } from 'motion-v'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { formatDay, leadNumber } from '../data/format'
 import { managerById, managers, stages, type Deal, type ManagerId } from '../data/mock'
 import { closeLead, crm, moveDeal, removeDeal } from '../data/store'
@@ -23,10 +23,10 @@ const currentLead = computed(() => deal.value ?? (isMockMode()
 const sections: Array<{ id: SectionId; label: string; icon: 'home' | 'user' | 'phone' | 'file' | 'tasks' | 'chat' | 'clip' | 'bill' | 'pin' | 'leads' | 'cal' | 'users' }> = [
   { id: 'main', label: 'Основное', icon: 'home' },
   { id: 'activity', label: 'Взаимодействие', icon: 'users' },
+  { id: 'realizations', label: 'Реализации', icon: 'leads' },
   { id: 'requisites', label: 'Реквизиты', icon: 'file' },
   { id: 'work', label: 'Работа', icon: 'tasks' },
   { id: 'contacts', label: 'Контакты', icon: 'user' },
-  { id: 'realizations', label: 'Реализации', icon: 'leads' },
   { id: 'contract', label: 'Договоры', icon: 'bill' },
   { id: 'cabinet', label: 'Кабинет', icon: 'user' },
   { id: 'calls', label: 'Звонки', icon: 'phone' },
@@ -36,6 +36,10 @@ const sections: Array<{ id: SectionId; label: string; icon: 'home' | 'user' | 'p
 ]
 
 const section = ref<SectionId>('main')
+const paneBody = ref<HTMLElement | null>(null)
+watch(section, () => {
+  if (paneBody.value) paneBody.value.scrollTop = 0
+})
 const working = ref('')
 const official = ref('')
 const owner = ref('Никитин')
@@ -65,7 +69,6 @@ const pickerOpen = ref(false)
 const callFilter = ref<'all' | 'in' | 'out'>('all')
 const saved = ref('')
 const confirmDelete = ref(false)
-const showShips = ref(false)
 const held = ref<Deal | Lead | null>(null)
 let holdTimer = 0
 const shown = computed(() => currentLead.value ?? held.value)
@@ -74,13 +77,79 @@ const shownLive = computed(() => shown.value && 'status' in shown.value ? shown.
 const assignee = computed(() => shownDeal.value ? managerById(shownDeal.value.managerId).full : shownLive.value?.assigned_name)
 const stageId = computed(() => shownLive.value?.status ?? shownDeal.value?.stage ?? '')
 const stageOptions = computed(() => shownLive.value ? liveLeadColumns : stages)
+const stageLabel = computed(() => stageOptions.value.find((option) => option.id === stageId.value)?.title ?? stageId.value)
+const stageControl = ref<HTMLElement | null>(null)
+const stageButton = ref<HTMLButtonElement | null>(null)
+const stageMenu = ref<HTMLElement | null>(null)
+const stageOpen = ref(false)
+const stageMenuOffset = ref(0)
 const stageError = ref('')
 const savingStage = ref(false)
 
-async function changeStage(event: Event) {
-  const select = event.currentTarget as HTMLSelectElement
-  const next = select.value
-  select.value = stageId.value
+function stageItems() {
+  return Array.from(stageMenu.value?.querySelectorAll<HTMLButtonElement>('button') ?? [])
+}
+
+function positionStageMenu() {
+  const control = stageControl.value
+  const sheet = control?.closest('.sheet')
+  if (!control || !sheet) return
+  const bounds = sheet.getBoundingClientRect()
+  const left = control.getBoundingClientRect().left
+  stageMenuOffset.value = Math.max(bounds.left + 8, Math.min(left, bounds.right - 216)) - left
+}
+
+async function openStageMenu() {
+  if (stageOpen.value || savingStage.value) return
+  positionStageMenu()
+  stageOpen.value = true
+  await nextTick()
+  if (!stageOpen.value) return
+  const items = stageItems()
+  const selected = items.find((item) => item.getAttribute('aria-checked') === 'true')
+  const initial = selected ?? items[0]
+  initial?.focus()
+}
+
+function dismissStageMenu(restoreFocus = false) {
+  if (!stageOpen.value) return
+  stageOpen.value = false
+  if (restoreFocus) stageButton.value?.focus()
+}
+
+function onStagePointer(event: PointerEvent) {
+  if (event.target instanceof Node && !stageControl.value?.contains(event.target)) dismissStageMenu()
+}
+
+function onStageFocusOut(event: FocusEvent) {
+  if (event.relatedTarget instanceof Node && !stageControl.value?.contains(event.relatedTarget)) dismissStageMenu()
+}
+
+function onStageMenuKey(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    dismissStageMenu(true)
+    return
+  }
+
+  const items = stageItems()
+  const index = items.indexOf(document.activeElement as HTMLButtonElement)
+  const last = items.length - 1
+  const targets: Record<string, number> = {
+    ArrowDown: index === last ? 0 : index + 1,
+    ArrowUp: index <= 0 ? last : index - 1,
+    Home: 0,
+    End: last,
+  }
+  const target = items[targets[event.key] ?? -1]
+  if (!target) return
+  event.preventDefault()
+  target.focus()
+}
+
+async function changeStage(next: string) {
+  dismissStageMenu(true)
   const active = currentLead.value
   if (!active || next === stageId.value || savingStage.value) return
 
@@ -104,6 +173,7 @@ async function changeStage(event: Event) {
 watch(currentLead, (value) => {
   window.clearTimeout(holdTimer)
   stageError.value = ''
+  dismissStageMenu()
   if (value) {
     held.value = value
     return
@@ -172,7 +242,6 @@ function seed(current: Deal) {
   callFilter.value = 'all'
   saved.value = ''
   confirmDelete.value = false
-  showShips.value = false
   commentDraft.value = ''
 }
 
@@ -185,12 +254,15 @@ watch(currentLead, (value) => {
   section.value = 'main'
   working.value = value.name
   confirmDelete.value = false
-  showShips.value = false
   saved.value = ''
 }, { immediate: true })
 
 function onKey(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !currentLead.value) return
+  if (stageOpen.value) {
+    dismissStageMenu(true)
+    return
+  }
   if (coOpen.value) {
     coOpen.value = false
     return
@@ -208,10 +280,16 @@ function setCommDate(iso: string) {
   pickerOpen.value = false
 }
 
-onMounted(() => window.addEventListener('keydown', onKey))
+onMounted(() => {
+  window.addEventListener('keydown', onKey)
+  window.addEventListener('resize', positionStageMenu)
+  document.addEventListener('pointerdown', onStagePointer, true)
+})
 onBeforeUnmount(() => {
   window.clearTimeout(holdTimer)
   window.removeEventListener('keydown', onKey)
+  window.removeEventListener('resize', positionStageMenu)
+  document.removeEventListener('pointerdown', onStagePointer, true)
 })
 
 function save() {
@@ -227,14 +305,6 @@ function save() {
   }, 2200)
 }
 
-const ships = computed(() => {
-  const current = deal.value
-  if (!current || current.shipmentsPlus <= 0) return []
-  return Array.from({ length: current.shipmentsPlus }, (_, index) => ({
-    id: `РЛ-${8100 + index}`,
-    sum: Math.round(current.sum / current.shipmentsPlus),
-  }))
-})
 </script>
 
 <template>
@@ -255,18 +325,48 @@ const ships = computed(() => {
           <div class="titles">
             <div class="title-line">
               <input v-model="working" class="title" :id="`lead-title-${shown.id}`" aria-label="Название лида" />
-              <label v-if="stageId" class="lead-stage">
-                <span>Этап</span>
-                <select
-                  :value="stageId"
+              <div v-if="stageId" ref="stageControl" class="lead-stage" @focusout="onStageFocusOut">
+                <button
+                  ref="stageButton"
+                  class="stage-trigger"
+                  type="button"
+                  aria-haspopup="menu"
+                  :aria-expanded="stageOpen"
+                  :aria-controls="stageOpen ? `lead-stage-menu-${shown.id}` : undefined"
                   :aria-disabled="savingStage || undefined"
-                  @change="changeStage"
-                  @keydown.esc.stop
+                  @click="stageOpen ? dismissStageMenu(true) : openStageMenu()"
+                  @keydown.down.prevent="openStageMenu"
                 >
-                  <option v-if="!stageOptions.some((option) => option.id === stageId)" :value="stageId" disabled>{{ stageId }}</option>
-                  <option v-for="option in stageOptions" :key="option.id" :value="option.id">{{ option.title }}</option>
-                </select>
-              </label>
+                  <span class="stage-caption">Этап</span>
+                  <span class="stage-name">{{ stageLabel }}</span>
+                  <span class="stage-chevron" aria-hidden="true"></span>
+                </button>
+                <Transition name="stage-menu">
+                  <div
+                    v-if="stageOpen"
+                    :id="`lead-stage-menu-${shown.id}`"
+                    ref="stageMenu"
+                    class="stage-menu"
+                    role="menu"
+                    aria-label="Этап воронки"
+                    :style="{ left: `${stageMenuOffset}px` }"
+                    @keydown="onStageMenuKey"
+                  >
+                    <button
+                      v-for="option in stageOptions"
+                      :key="option.id"
+                      type="button"
+                      role="menuitemradio"
+                      tabindex="-1"
+                      :aria-checked="option.id === stageId"
+                      @click="changeStage(option.id)"
+                    >
+                      <span>{{ option.title }}</span>
+                      <span v-if="option.id === stageId" class="stage-check" aria-hidden="true">✓</span>
+                    </button>
+                  </div>
+                </Transition>
+              </div>
               <span v-if="assignee" class="assignee">
                 <UserAvatar v-if="shownDeal" :id="shownDeal.managerId" :size="32" />
                 <span>{{ assignee }}</span>
@@ -277,7 +377,7 @@ const ships = computed(() => {
           </div>
           <div class="head-actions">
             <button type="button" class="btn-ghost" @click="section = 'calls'"><Icon name="phone" /> Позвонить</button>
-            <button type="button" class="btn-ghost" @click="showShips = !showShips">Реализации</button>
+            <button type="button" class="btn-ghost" @click="section = 'realizations'">Реализации</button>
             <button v-if="shownDeal" type="button" class="icon-btn" aria-label="Удалить" @click="confirmDelete = !confirmDelete"><Icon name="trash" /></button>
             <button type="button" class="icon-btn" aria-label="Закрыть" @click="closeLead"><Icon name="close" /></button>
           </div>
@@ -289,11 +389,6 @@ const ships = computed(() => {
             <button type="button" class="btn-ghost" @click="confirmDelete = false">Отмена</button>
           </div>
         </div>
-        <ul v-if="showShips" class="ships">
-          <li v-if="ships.length === 0">Реализаций пока нет.</li>
-          <li v-for="row in ships" :key="row.id">{{ row.id }} · учебная отгрузка</li>
-        </ul>
-
         <div class="strip" :class="{ off: !commOn }" @click.stop>
           <strong>След. коммуникация</strong>
           <div v-if="commOn" class="seg">
@@ -337,18 +432,9 @@ const ships = computed(() => {
             </nav>
           </aside>
           <div class="pane">
-            <AnimatePresence mode="wait">
-              <motion.div
-                class="pane-body"
-                :key="section"
-                :initial="{ opacity: 0, x: 14 }"
-                :animate="{ opacity: 1, x: 0 }"
-                :exit="{ opacity: 0, x: -10 }"
-                :transition="{ duration: 0.22 }"
-              >
-                <LeadProdPane :section="section" :deal="shownDeal" :live-lead="shownLive" @open-section="section = $event" />
-              </motion.div>
-            </AnimatePresence>
+            <div ref="paneBody" class="pane-body">
+              <LeadProdPane :section="section" :deal="shownDeal" :live-lead="shownLive" @open-section="section = $event" />
+            </div>
           </div>
         </div>
 
@@ -392,36 +478,86 @@ const ships = computed(() => {
 footer { justify-content: flex-end; }
 .head, footer { background: var(--lead-bg); }
 .head { align-items: center; border-bottom: 1px solid var(--lead-line); }
+.head:has(.stage-menu) { position: relative; z-index: 6; }
 .head-actions { margin-left: auto; }
 .titles { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .title-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-width: 0; }
 .title-line .title { flex: 0 1 auto; width: auto; min-width: 8ch; max-width: min(520px, 58%); field-sizing: content; text-overflow: ellipsis; }
-.titles .lead-stage {
+.lead-stage { position: relative; max-width: 100%; min-width: 0; }
+.stage-trigger {
   display: inline-flex;
-  flex-direction: row;
   align-items: center;
-  gap: 5px;
+  gap: 7px;
   max-width: 100%;
-  padding: 3px 8px;
-  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--lead-bg));
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--lead-bg));
   border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 14%, var(--lead-bg));
+  background: color-mix(in srgb, var(--accent) 12%, var(--lead-bg));
   color: var(--ink);
   font-size: 12px;
   font-weight: 700;
+  text-align: left;
 }
-.lead-stage select {
-  min-width: 0;
+.stage-trigger:hover, .stage-trigger[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--accent) 20%, var(--lead-bg));
+}
+.stage-trigger[aria-disabled='true'] { cursor: progress; }
+.stage-caption { color: var(--muted); font-weight: 600; }
+.stage-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stage-chevron {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  margin: -3px 2px 0 1px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+.stage-menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 5px);
+  width: 208px;
+  max-height: min(310px, 60dvh);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--lead-line);
+  border-radius: 14px;
+  background: var(--lead-bg);
+  box-shadow: var(--shadow);
+}
+.stage-menu button {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 5px 9px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 9px;
   background: transparent;
-  color: inherit;
-  font: inherit;
-  padding: 2px;
-  cursor: pointer;
+  color: var(--ink);
+  font-size: 13px;
+  text-align: left;
 }
-.lead-stage select option { background: var(--lead-bg); color: var(--ink); }
-.lead-stage select[aria-disabled='true'] { cursor: progress; }
+.stage-menu button[aria-checked='true'] {
+  background: color-mix(in srgb, var(--accent) 12%, var(--lead-bg));
+  font-weight: 700;
+}
+.stage-menu button:hover { background: var(--lead-side); }
+.stage-trigger:focus-visible, .stage-menu button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.stage-check { color: var(--accent); }
+.stage-menu-enter-active, .stage-menu-leave-active { transition: opacity 120ms ease-out, transform 120ms ease-out; }
+.stage-menu-enter-from, .stage-menu-leave-to { opacity: 0; transform: translateY(-3px); }
+.stage-menu-leave-active { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .stage-menu-enter-active, .stage-menu-leave-active { transition: none; }
+}
 .stage-error { color: var(--ink); font-size: 12px; }
 .assignee { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; font-size: 14px; font-weight: 600; color: var(--ink); }
 .titles label, .owner, .stack { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
@@ -441,7 +577,7 @@ footer { justify-content: flex-end; }
   border: 1px solid var(--line); background: var(--field); display: grid; place-items: center;
 }
 .icon-btn svg, .side svg, .btn-ghost svg { width: 16px; height: 16px; }
-.confirm, .ships { margin: 0 16px 8px; }
+.confirm { margin: 0 16px 8px; }
 .confirm {
   display: flex;
   flex-direction: column;
@@ -455,7 +591,6 @@ footer { justify-content: flex-end; }
   gap: 12px;
   align-items: center;
 }
-.ships { list-style: none; padding: 0; }
 .strip {
   position: sticky;
   top: 0;

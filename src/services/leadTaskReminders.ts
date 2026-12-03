@@ -1,11 +1,24 @@
 import { reactive } from 'vue'
+import { profile, type ManagerId } from '../data/mock'
+import { session } from '../port/session'
 
 /** Напоминания о сроке задачи лида. Дата без времени считается наступившей в этот календарный день. */
+
+export type ReminderAssigneeId = ManagerId | number
+
+export interface LeadReminderTask {
+  id: string | number
+  title: string
+  status: string
+  due?: string
+  assigneeId: ReminderAssigneeId | null
+}
 
 export interface TrackedLeadTask {
   id: string
   leadId: string
   leadName: string
+  assigneeId: ReminderAssigneeId | null
   title: string
   due: string
   status: string
@@ -20,13 +33,14 @@ export interface ReminderNote {
 export const trackedLeadTasks = reactive<TrackedLeadTask[]>([])
 export const reminderNotes = reactive<ReminderNote[]>([])
 
-export function syncLeadTasks(leadId: string, leadName: string, tasks: Array<{ id: string | number; title: string; status: string; due?: string }>) {
+export function syncLeadTasks(leadId: string, leadName: string, tasks: LeadReminderTask[]) {
   const next = tasks
     .filter((task) => task.due)
     .map((task) => ({
       id: String(task.id),
       leadId,
       leadName,
+      assigneeId: task.assigneeId,
       title: task.title,
       due: task.due || '',
       status: task.status,
@@ -67,27 +81,44 @@ export function shiftDue(days: number, now = new Date()): string {
   return `${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())}`
 }
 
-function taskById(id: string) {
-  return trackedLeadTasks.find((task) => task.id === id)
+export function reminderViewerId(): ReminderAssigneeId | null {
+  if (session.demo) {
+    return session.demoEmail.trim().toLowerCase() === profile.email ? profile.id : null
+  }
+  const id = session.user?.id
+  return session.token && typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null
 }
 
-export function snoozeLeadTask(id: string, due: string) {
-  const task = taskById(id)
+export function eligibleLeadReminder(task: TrackedLeadTask, leadId: string | null): boolean {
+  return task.leadId === leadId
+    && task.assigneeId !== null
+    && task.assigneeId === reminderViewerId()
+    && task.status !== 'done'
+    && task.status !== 'cancelled'
+    && Boolean(dueKind(task.due))
+}
+
+function taskById(leadId: string, id: string) {
+  return trackedLeadTasks.find((task) => task.id === id && eligibleLeadReminder(task, leadId))
+}
+
+export function snoozeLeadTask(leadId: string, id: string, due: string) {
+  const task = taskById(leadId, id)
   if (!task || !due) return
   task.due = due
   task.status = 'todo'
   note(task.leadId, `Срок задачи «${task.title}» перенесён на ${due.split('-').reverse().join('.')}`)
 }
 
-export function completeLeadTask(id: string) {
-  const task = taskById(id)
+export function completeLeadTask(leadId: string, id: string) {
+  const task = taskById(leadId, id)
   if (!task) return
   task.status = 'done'
   note(task.leadId, `Задача «${task.title}» выполнена`)
 }
 
-export function cancelLeadTask(id: string) {
-  const task = taskById(id)
+export function cancelLeadTask(leadId: string, id: string) {
+  const task = taskById(leadId, id)
   if (!task) return
   task.status = 'cancelled'
   note(task.leadId, `Задача «${task.title}» отменена`)

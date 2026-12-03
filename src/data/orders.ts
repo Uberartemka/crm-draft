@@ -1,3 +1,5 @@
+import type { Proposal } from '../port/proposals'
+
 export interface OrderLine {
   name: string
   article: string
@@ -34,3 +36,38 @@ export const mockOrders: Order[] = [
   { id: 5, lead_id: 'L-2410', number: 'РЛ-8105', customer_name: 'ООО «Мок-Подшипник Север»', comment: 'Повторный счёт', total: 6720, paid: false, status: 'new', kind: 'invoice', responsible: 'Соколов', created_at: '2026-11-26', invoice_issued: true, posted_1c: false, shipped_out: false, items: [{ name: 'DEMO-6204 2RS', article: 'DEMO-6204', qty: 16, price: 420, line_sum: 6720 }] },
   { id: 6, lead_id: 'L-2407', number: 'РЛ-8106', customer_name: 'АО «Выдуманный Вал»', comment: 'Ролики на конвейер', total: 36960, paid: true, status: 'shipped', kind: 'invoice', responsible: 'Лебедев', created_at: '2026-10-30', invoice_issued: true, posted_1c: true, shipped_out: true, items: [{ name: 'Ролик мок-NU209', article: 'НУ-209', qty: 24, price: 1540, line_sum: 36960 }] },
 ]
+
+export function orderProposal(row: Order, kind: 'kp' | 'invoice'): Proposal {
+  return {
+    id: 8000 + row.id,
+    seq_num: 8000 + row.id,
+    client_id: null,
+    lead_id: row.lead_id,
+    client_name: row.customer_name,
+    lead_name: row.customer_name,
+    title: row.number,
+    status: 'sent',
+    email_sent: true,
+    doc_type: kind,
+    discount_global: 0,
+    delivery_sum: 0,
+    seller_kind: 'ooo',
+    delivery_method: 'самовывоз',
+    delivery_term: '3–5 рабочих дней',
+    payment_terms: 'prepay',
+    public_token: `demo-order-${row.id}`,
+    created_at: `${row.created_at}T10:00:00`,
+    total_amount: row.total,
+    items: row.items.map((line, index) => ({
+      id: row.id * 100 + index,
+      sku_id: null,
+      sku: line.article,
+      type: '',
+      brand: 'HHB',
+      qty: line.qty,
+      price_base: line.price,
+      discount_item: 0,
+      price_final: line.price,
+    })),
+  }
+}
