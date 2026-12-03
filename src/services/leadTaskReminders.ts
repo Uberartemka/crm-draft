@@ -4,7 +4,7 @@ import { session } from '../port/session'
 
 /** Напоминания о сроке задачи лида. Дата без времени считается наступившей в этот календарный день. */
 
-export type ReminderAssigneeId = ManagerId | number
+export type ReminderAssigneeId = ManagerId | 'demo-contract-maker' | number
 
 export interface LeadReminderTask {
   id: string | number
@@ -12,6 +12,8 @@ export interface LeadReminderTask {
   status: string
   due?: string
   assigneeId: ReminderAssigneeId | null
+  assigneeName?: string
+  isContract?: boolean
 }
 
 export interface TrackedLeadTask {

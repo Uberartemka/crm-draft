@@ -118,20 +118,18 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .reminder {
-  position: fixed;
-  z-index: 90;
-  right: 24px;
-  bottom: 24px;
-  width: min(380px, calc(100vw - 48px));
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px;
+  gap: 5px;
+  padding: 7px 10px;
   border-radius: 16px;
   background: var(--lead-bg);
   color: var(--ink);
   border: 1px solid var(--lead-line);
-  box-shadow: var(--shadow);
+  overflow-wrap: anywhere;
 }
 .badge {
   align-self: flex-start;
@@ -155,7 +153,7 @@ h3 { margin: 0; font-size: 16px; letter-spacing: -0.02em; }
 }
 .actions, .quick { display: flex; flex-wrap: wrap; gap: 8px; }
 .actions button, .quick button, .apply {
-  min-height: 42px;
+  min-height: 32px;
   border-radius: 999px;
   padding: 8px 12px;
   font-weight: 600;

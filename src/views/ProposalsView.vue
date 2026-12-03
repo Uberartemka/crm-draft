@@ -380,26 +380,50 @@ async function removeLine(itemId: number) {
   await refresh()
 }
 
-async function applyDiscount() {
-  if (!currentId.value) return
-  if (mock) mockSetDiscount(currentId.value, discount.value)
-  else await proposalsApi.setDiscount(currentId.value, discount.value)
-  await refresh()
-}
+async function applyPricing() {
+  const id = currentId.value
+  if (!id || busy.value) return
+  const nextDiscount = Number(discount.value)
+  const nextDelivery = Number(deliveryDraft.value.trim().replace(',', '.'))
+  if (!Number.isFinite(nextDiscount) || nextDiscount < 0 || nextDiscount > 100 || !Number.isFinite(nextDelivery) || nextDelivery < 0) {
+    error.value = 'Укажите скидку от 0 до 100% и неотрицательную сумму доставки'
+    return
+  }
 
-async function applyDelivery() {
-  if (!currentId.value) {
-    error.value = 'Сначала создайте документ'
-    return
+  busy.value = true
+  error.value = ''
+  notice.value = ''
+  let discountSaved = false
+  let deliverySaved = false
+  try {
+    if (mock) {
+      mockSetDiscount(id, nextDiscount)
+      mockSetDelivery(id, nextDelivery)
+      discountSaved = true
+      deliverySaved = true
+    } else {
+      // Both routes recalculate the document total. Keep the writes in order.
+      discountSaved = await proposalsApi.setDiscount(id, nextDiscount).then(() => true, () => false)
+      deliverySaved = await proposalsApi.setDelivery(id, nextDelivery).then(() => true, () => false)
+    }
+    if (currentId.value !== id) return
+    try {
+      await refresh()
+    } catch {
+      error.value = 'Не удалось обновить расчёт после сохранения. Откройте документ заново.'
+    }
+    if (currentId.value !== id) return
+    if (!discountSaved) discount.value = nextDiscount
+    if (!deliverySaved) deliveryDraft.value = String(nextDelivery)
+    const outcome = discountSaved && deliverySaved ? ''
+      : discountSaved ? 'Скидка сохранена. Не удалось сохранить доставку.'
+      : deliverySaved ? 'Доставка сохранена. Не удалось сохранить скидку.'
+      : 'Не удалось сохранить скидку и доставку.'
+    if (outcome) error.value = [outcome, error.value].filter(Boolean).join(' ')
+    if (!error.value) notice.value = 'Скидка и доставка применены'
+  } finally {
+    busy.value = false
   }
-  const amount = deliveryDraft.value.trim() === '' ? 0 : Number(deliveryDraft.value.replace(',', '.'))
-  if (Number.isNaN(amount) || amount < 0) {
-    error.value = 'Укажите сумму доставки'
-    return
-  }
-  if (mock) mockSetDelivery(currentId.value, amount)
-  else await proposalsApi.setDelivery(currentId.value, amount)
-  await refresh()
 }
 
 function openShip(openDocument = false) {
@@ -596,7 +620,7 @@ watch(
     <header class="page-head">
       <div>
         <h1>{{ heading }}</h1>
-        <p class="note">{{ current ? docNumber(current) : 'Новый документ' }}</p>
+        <p class="note">{{ current ? docNumber(current) : 'Новый документ' }}<template v-if="leadContext"> · {{ leadContext.name }}</template></p>
       </div>
       <div class="tools">
         <button v-if="leadContext" type="button" class="btn-ghost" @click="emit('close')">К реализациям</button>
@@ -606,7 +630,7 @@ watch(
           <option value="both">Счёт + КП</option>
         </select>
         <button v-if="currentId" type="button" class="btn-ghost" @click="reset">Новый</button>
-        <button type="button" class="btn-ghost" :disabled="!currentId || busy" @click="sendEmail">Отправить</button>
+        <button v-if="!leadContext" type="button" class="btn-ghost" :disabled="!currentId || busy" @click="sendEmail">Отправить</button>
         <button type="button" class="btn-primary" :disabled="!currentId || busy" @click="openCurrentBlank">Открыть бланк</button>
       </div>
     </header>
@@ -616,8 +640,8 @@ watch(
 
     <section class="form-panel panel">
       <h2>Данные документа</h2>
-      <div class="row">
-        <div v-if="!leadContext" class="seg">
+      <div v-if="!leadContext" class="row">
+        <div class="seg">
           <button type="button" :class="{ on: !useManual }" @click="useManual = false">Из лидов</button>
           <button type="button" :class="{ on: useManual }" @click="useManual = true">Вручную</button>
         </div>
@@ -627,12 +651,8 @@ watch(
           <input v-model="manual.email" class="field" type="email" />
         </label>
       </div>
-      <div class="grid">
-        <label v-if="leadContext">
-          <span>Компания из лидов</span>
-          <input class="field" :value="leadContext.name" readonly />
-        </label>
-        <label v-else-if="!useManual">
+      <div v-if="!leadContext" class="grid">
+        <label v-if="!useManual">
           <span>Компания из лидов</span>
           <select v-model="leadId" class="field">
             <option value="">Без лида</option>
@@ -650,25 +670,20 @@ watch(
           </label>
         </template>
       </div>
-      <div class="grid document-terms">
+      <div class="grid document-terms" :class="{ 'embedded-terms': leadContext }">
         <label>
           <span>Глобальная скидка, %</span>
-          <span class="split">
-            <input v-model.number="discount" class="field" type="number" min="0" max="100" />
-            <button type="button" class="btn-ghost" @click="applyDiscount">Применить</button>
-          </span>
+          <input v-model.number="discount" class="field" type="number" min="0" max="100" :readonly="busy" />
         </label>
         <label>
           <span>Доставка клиенту, ₽</span>
-          <span class="split">
-            <input v-model="deliveryDraft" class="field" inputmode="decimal" />
-            <button type="button" class="btn-primary" @click="applyDelivery">В цены</button>
-          </span>
+          <input v-model="deliveryDraft" class="field" inputmode="decimal" :readonly="busy" />
         </label>
         <label>
-          <span>Условия поставки</span>
+          <span>Юрлицо и доставка</span>
           <button type="button" class="field choice" :disabled="!currentId || busy" @click="openShip()">{{ shipSummary || 'Указать условия' }}</button>
         </label>
+        <button type="button" class="btn-ghost apply-pricing" :disabled="!currentId || busy" @click="applyPricing">Применить</button>
       </div>
     </section>
     <section class="form-panel panel">
@@ -842,7 +857,10 @@ watch(
 .form-panel { min-width: 0; border: 1px solid var(--lead-line); border-radius: 16px; background: var(--lead-bg); }
 .form-panel h2, .item-source h3 { margin: 0; }
 .item-source { min-width: 0; display: grid; gap: 6px; padding: 9px 0 0; border-top: 1px solid var(--lead-line); }
-.document-terms, .order-totals { border-top: 1px solid var(--lead-line); padding-top: 9px; }
+.document-terms { align-items: end; }
+.apply-pricing { justify-self: start; }
+.embedded-terms { border-top: 0; padding-top: 0; }
+.document-terms:not(.embedded-terms), .order-totals { border-top: 1px solid var(--lead-line); padding-top: 9px; }
 .order-totals h3 { margin: 0 0 5px; font-size: 14px; }
 .operations { margin-top: 6px; }
 .choice { overflow-wrap: anywhere; }

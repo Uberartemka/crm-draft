@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { motion } from 'motion-v'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { demoLeadTitle, saveDemoLeadEdit } from '../data/demoLeadEdits'
+import { leadCardApi } from '../port/leadCardApi'
 import { formatDay, leadNumber } from '../data/format'
-import { managerById, managers, stages, type Deal, type ManagerId } from '../data/mock'
+import { managerById, stages, type Deal } from '../data/mock'
 import { closeLead, crm, moveDeal, removeDeal } from '../data/store'
 import { liveLeadColumns, liveLeads, moveLiveLead } from '../port/live'
 import type { Lead } from '../port/types'
@@ -10,10 +12,11 @@ import { isMockMode } from '../port/mode'
 import Icon from './Icon.vue'
 import UserAvatar from './UserAvatar.vue'
 import MonthCalendar from './MonthCalendar.vue'
+import LeadTaskReminder from './lead/LeadTaskReminder.vue'
 import LeadProdPane from './lead/LeadProdPane.vue'
 import OverlayBackdrop from './OverlayBackdrop.vue'
 
-type SectionId = 'main' | 'activity' | 'requisites' | 'work' | 'contacts' | 'realizations' | 'contract' | 'cabinet' | 'calls' | 'files' | 'comments' | 'history'
+type SectionId = 'main' | 'activity' | 'requisites' | 'contacts' | 'realizations' | 'contract' | 'cabinet' | 'calls'
 
 const deal = computed(() => crm.deals.find((item) => item.id === crm.openLeadId) ?? null)
 const currentLead = computed(() => deal.value ?? (isMockMode()
@@ -24,15 +27,11 @@ const sections: Array<{ id: SectionId; label: string; icon: 'home' | 'user' | 'p
   { id: 'main', label: 'Основное', icon: 'home' },
   { id: 'activity', label: 'Взаимодействие', icon: 'users' },
   { id: 'realizations', label: 'Реализации', icon: 'leads' },
-  { id: 'requisites', label: 'Реквизиты', icon: 'file' },
-  { id: 'work', label: 'Работа', icon: 'tasks' },
-  { id: 'contacts', label: 'Контакты', icon: 'user' },
-  { id: 'contract', label: 'Договоры', icon: 'bill' },
+  { id: 'contract', label: 'Документы', icon: 'bill' },
   { id: 'cabinet', label: 'Кабинет', icon: 'user' },
   { id: 'calls', label: 'Звонки', icon: 'phone' },
-  { id: 'files', label: 'Файлы', icon: 'clip' },
-  { id: 'comments', label: 'Комментарии', icon: 'chat' },
-  { id: 'history', label: 'История', icon: 'cal' },
+  { id: 'requisites', label: 'Реквизиты', icon: 'file' },
+  { id: 'contacts', label: 'Контакты', icon: 'user' },
 ]
 
 const section = ref<SectionId>('main')
@@ -41,9 +40,8 @@ watch(section, () => {
   if (paneBody.value) paneBody.value.scrollTop = 0
 })
 const working = ref('')
-const official = ref('')
-const owner = ref('Никитин')
-const coowners = ref<ManagerId[]>([])
+const nameError = ref('')
+const savingName = ref(false)
 const coOpen = ref(false)
 const extraContacts = ref('')
 const need = ref('')
@@ -59,15 +57,12 @@ const linked1c = ref(false)
 const delivery = ref<'Самовывоз' | 'Доставка'>('Доставка')
 const contractOn = ref(false)
 const calls = ref<Array<{ id: string; when: string; type: string; who: string; about: string; listen: boolean }>>([])
-const comments = ref<Array<{ id: string; author: string; initials: string; at: string; text: string }>>([])
 const commentDraft = ref('')
-const files = ref<string[]>([])
 const commKind = ref<'Встреча' | 'Звонок'>('Звонок')
 const commAt = ref('2026-11-27T21:00')
 const commOn = ref(true)
 const pickerOpen = ref(false)
 const callFilter = ref<'all' | 'in' | 'out'>('all')
-const saved = ref('')
 const confirmDelete = ref(false)
 const held = ref<Deal | Lead | null>(null)
 let holdTimer = 0
@@ -173,6 +168,7 @@ async function changeStage(next: string) {
 watch(currentLead, (value) => {
   window.clearTimeout(holdTimer)
   stageError.value = ''
+  nameError.value = ''
   dismissStageMenu()
   if (value) {
     held.value = value
@@ -201,10 +197,7 @@ const commLabel = computed(() => {
 })
 function seed(current: Deal) {
   section.value = 'main'
-  working.value = current.company.replace(/^ООО |^АО |^ЗАО |^ИП /g, '').replace(/[«»]/g, '')
-  official.value = current.company
-  owner.value = current.id === 'L-2401' ? 'Никитин' : managerById(current.managerId).name
-  coowners.value = [...current.coExecutorIds]
+  working.value = demoLeadTitle(current.id, current.company)
   coOpen.value = false
   extraContacts.value = 'бухгалтерия, учебный добавочный 214'
   need.value = `Нужны ${current.product}. Сумма в карточке учебная.`
@@ -228,19 +221,11 @@ function seed(current: Deal) {
     { id: 'j3', when: '26.11.2026 10:40', type: 'Исходящий', who: 'Сергей Никитин', about: 'клиент попросил перезвонить в четверг...', listen: true },
     { id: 'j4', when: '27.11.2026 15:15', type: 'Исходящий', who: 'Сергей Никитин', about: 'Зафиксировали следующий шаг по карточке.', listen: false },
   ]
-  comments.value = [
-    { id: 'm1', author: 'Ольга Морозова', initials: 'ОМ', at: '17.11.2026, 09:12', text: 'телефон недоступен, оставила заявку на повторный дозвон.' },
-    { id: 'm2', author: 'Сергей Никитин', initials: 'СН', at: '24.11.2026, 11:40', text: 'Дозвонился. Просит цену на учебную партию до конца недели.' },
-    { id: 'm3', author: 'Сергей Никитин', initials: 'СН', at: '26.11.2026, 18:02', text: 'Снабжение не торопит, КП смотрят внутри.' },
-    { id: 'm4', author: 'Сергей Никитин', initials: 'СН', at: '27.11.2026, 16:20', text: 'встреча 4 декабря в 10 утра' },
-  ]
-  files.value = ['спецификация-demo-6204.pdf', 'счёт-учебный.xlsx']
   commKind.value = 'Звонок'
   commAt.value = '2026-11-27T21:00'
   commOn.value = true
   pickerOpen.value = false
   callFilter.value = 'all'
-  saved.value = ''
   confirmDelete.value = false
   commentDraft.value = ''
 }
@@ -254,7 +239,6 @@ watch(currentLead, (value) => {
   section.value = 'main'
   working.value = value.name
   confirmDelete.value = false
-  saved.value = ''
 }, { immediate: true })
 
 function onKey(event: KeyboardEvent) {
@@ -292,17 +276,43 @@ onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', onStagePointer, true)
 })
 
-function save() {
-  const current = deal.value
-  if (!current) return
-  current.company = official.value.trim() || current.company
-  current.coExecutorIds = [...coowners.value]
-  const chosen = managers.find((person) => person.name === owner.value)
-  if (chosen) current.managerId = chosen.id
-  saved.value = 'Сохранено в этом черновике'
-  window.setTimeout(() => {
-    saved.value = ''
-  }, 2200)
+const preferredTitle = computed(() => {
+  const live = shownLive.value
+  const demo = shownDeal.value
+  return live?.name ?? (demo ? demoLeadTitle(demo.id, demo.company) : '')
+})
+watch(preferredTitle, (value) => { working.value = value })
+
+async function saveTitle() {
+  const lead = currentLead.value
+  if (!lead || savingName.value) return
+  const name = working.value.trim()
+  const previous = preferredTitle.value
+  nameError.value = ''
+  if (!name || name === previous) {
+    working.value = previous
+    if (!name) nameError.value = 'Введите название лида'
+    return
+  }
+  savingName.value = true
+  try {
+    if ('stage' in lead) {
+      if (!saveDemoLeadEdit(lead.id, 'name', name)) throw new Error('Storage unavailable')
+      lead.company = name
+    } else {
+      const result = await leadCardApi.patch(lead.id, { name })
+      if (result == null) throw new Error('Lead update failed')
+      lead.name = name
+    }
+    if (currentLead.value === lead) working.value = name
+  } catch {
+    if (currentLead.value === lead) {
+      working.value = previous
+      nameError.value = 'Не удалось сохранить название. Попробуйте ещё раз.'
+    }
+  } finally {
+    savingName.value = false
+  }
 }
 
 </script>
@@ -324,7 +334,7 @@ function save() {
         <header class="head">
           <div class="titles">
             <div class="title-line">
-              <input v-model="working" class="title" :id="`lead-title-${shown.id}`" aria-label="Название лида" />
+              <input v-model="working" class="title" :readonly="savingName" @change="saveTitle" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()" :id="`lead-title-${shown.id}`" aria-label="Название лида" />
               <div v-if="stageId" ref="stageControl" class="lead-stage" @focusout="onStageFocusOut">
                 <button
                   ref="stageButton"
@@ -372,6 +382,7 @@ function save() {
                 <span>{{ assignee }}</span>
               </span>
             </div>
+            <p v-if="nameError" class="stage-error" role="alert">{{ nameError }}</p>
             <p v-if="stageError" class="stage-error" role="alert">{{ stageError }}</p>
             <p class="note">Лид №{{ numberLabel }} <template v-if="createdLabel"> · создан {{ createdLabel }}</template></p>
           </div>
@@ -412,6 +423,10 @@ function save() {
           <button v-else type="button" class="btn-ghost" @click="commOn = true">Назначить</button>
         </div>
 
+        <div id="lead-notifications" class="lead-notifications" aria-label="Уведомления карточки">
+          <LeadTaskReminder />
+        </div>
+
         <div class="body">
           <aside class="side">
             <p class="side-label">Карточка</p>
@@ -426,24 +441,16 @@ function save() {
                 <Icon :name="item.icon" />
                 <span>{{ item.label }}</span>
                 <em v-if="item.id === 'calls'">{{ calls.length }}</em>
-                <em v-else-if="item.id === 'comments'">{{ comments.length }}</em>
-                <em v-else-if="item.id === 'files'">{{ files.length }}</em>
               </button>
             </nav>
           </aside>
           <div class="pane">
-            <div ref="paneBody" class="pane-body">
+            <div ref="paneBody" class="pane-body" :class="{ 'activity-pane': section === 'activity' }">
               <LeadProdPane :section="section" :deal="shownDeal" :live-lead="shownLive" @open-section="section = $event" />
             </div>
           </div>
         </div>
 
-        <footer>
-          <div class="save">
-            <span v-if="saved" class="note">{{ saved }}</span>
-            <button v-if="shownDeal" type="button" class="btn-primary" @click="save">Сохранить</button>
-          </div>
-        </footer>
       </motion.section>
   </OverlayBackdrop>
 </template>
@@ -469,14 +476,13 @@ function save() {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-.head, .strip, footer {
+.head, .strip {
   display: flex;
   gap: 12px;
   align-items: center;
   padding: 14px 16px;
 }
-footer { justify-content: flex-end; }
-.head, footer { background: var(--lead-bg); }
+.head { background: var(--lead-bg); }
 .head { align-items: center; border-bottom: 1px solid var(--lead-line); }
 .head:has(.stage-menu) { position: relative; z-index: 6; }
 .head-actions { margin-left: auto; }
@@ -826,6 +832,9 @@ footer { justify-content: flex-end; }
   color: var(--muted);
 }
 .pane { overflow: hidden; padding: 20px; background: var(--lead-bg); display: flex; flex-direction: column; min-height: 0; }
+.lead-notifications { display: grid; gap: 6px; flex: none; max-height: min(29dvh, 240px); overflow: auto; padding: 6px 16px; border-bottom: 1px solid var(--lead-line); }
+.lead-notifications:empty { display: none; }
+.pane-body.activity-pane { overflow: clip; }
 .pane-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.03em; }
 .hint { color: var(--muted); margin: 4px 0 14px; }
@@ -906,6 +915,8 @@ footer { border-top: 1px solid var(--lead-line); justify-content: flex-end; }
 .chip-btn.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 @media (max-width: 860px) {
   .sheet { border-radius: 20px; }
+  .lead-notifications { max-height: min(18dvh, 120px); padding-inline: 10px; }
+  .pane:has(.activity-pane) { padding-block: 10px; }
   .body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .side { border-right: 0; border-bottom: 1px solid var(--hairline); padding: 8px; }
   .side nav { flex-direction: row; overflow-x: auto; }
@@ -916,7 +927,6 @@ footer { border-top: 1px solid var(--lead-line); justify-content: flex-end; }
   .field-row { grid-template-columns: 1fr; row-gap: 6px; }
   .field-label { padding-top: 0; }
   .contact-grid { grid-template-columns: minmax(0, 1fr); }
-  footer { align-items: flex-start; }
 }
 .owner-line { display: flex; gap: 8px; align-items: center; }
 </style>

@@ -6,7 +6,6 @@ import WaveMesh from './components/WaveMesh.vue'
 import Icon from './components/Icon.vue'
 import DocumentOverlay from './components/DocumentOverlay.vue'
 import LeadCard from './components/LeadCard.vue'
-import LeadTaskReminder from './components/lead/LeadTaskReminder.vue'
 import TaskOverlay from './components/TaskOverlay.vue'
 import SalesStats from './components/SalesStats.vue'
 import { attentionItems, managerById, type Notice } from './data/mock'
@@ -321,7 +320,6 @@ async function openNote(notice: Notice) {
           </router-view>
         </main>
         <LeadCard />
-        <LeadTaskReminder />
         <TaskOverlay />
         <DocumentOverlay />
         <SalesStats />

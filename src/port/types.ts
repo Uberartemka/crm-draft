@@ -32,6 +32,7 @@ export interface Lead {
   created_at?: string
   is_contract?: boolean
   contract_signed?: boolean
+  contract_requisites?: string
   holding?: string
   reject_reason?: string
   shipments?: number
@@ -72,6 +73,7 @@ export interface UserTask {
   time_spent_minutes?: number
   assignee_id?: number | null
   assignee_name?: string
+  is_contract?: boolean
   client_id?: number
   tags: string[]
   created_at: string

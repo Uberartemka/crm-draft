@@ -23,6 +23,10 @@ export const leadsApi = {
     api.get<Array<{ file_id: number; original_name: string }>>(`/api/leads/${id}/attachments`),
 }
 
+export const usersApi = {
+  list: () => api.get<User[]>('/api/users'),
+}
+
 export const tasksApi = {
   list: (params?: { status?: string; client_id?: number }) => api.get<UserTask[]>('/api/tasks', { params }),
   create: (data: Partial<UserTask>) => api.post<UserTask>('/api/tasks', data),

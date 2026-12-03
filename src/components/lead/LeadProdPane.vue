@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { openContextMenu } from '../../composables/contextMenu'
+import { demoLeadTitle, readDemoLeadEdits, saveDemoLeadEdit } from '../../data/demoLeadEdits'
 import { formatRub } from '../../data/format'
-import { managerById, managers, profile, stages, type Deal, type ManagerId } from '../../data/mock'
-import { leadNoticeLog, notifyLeadChange } from '../../services/leadNotifications'
-import { reminderNotes, syncLeadTasks, trackedLeadTasks, type LeadReminderTask } from '../../services/leadTaskReminders'
-import type { Lead, TaskPriority, UserTask } from '../../port/types'
+import { managerById, managers, profile, stages, type Deal } from '../../data/mock'
+import { notifyLeadChange } from '../../services/leadNotifications'
+import { reminderNotes, syncLeadTasks, trackedLeadTasks, type LeadReminderTask, type ReminderAssigneeId } from '../../services/leadTaskReminders'
+import type { Lead, TaskPriority, User, UserTask } from '../../port/types'
 import Icon from '../Icon.vue'
 import LeadRealizations from './LeadRealizations.vue'
 import OverlayBackdrop from '../OverlayBackdrop.vue'
 import { NEW_FUNNEL, PARKED_STATUSES } from '../../port/types'
-import { tasksApi } from '../../port/api'
+import { tasksApi, usersApi } from '../../port/api'
 import { session } from '../../port/session'
 import {
   leadCardApi,
@@ -94,7 +95,6 @@ const contacts = ref<Array<ProdContact | { id: string; name: string; position: s
 const contactForm = ref({ name: '', position: '', phone: '' })
 const editing = ref<number | string | null>(null)
 const comments = ref<Array<{ id: string | number; author: string; at: string; text: string }>>([])
-const commentText = ref('')
 const files = ref<ProdAttachment[]>([])
 const localFiles = ref<string[]>([])
 const dragOver = ref(false)
@@ -104,8 +104,19 @@ const tasks = ref<LeadReminderTask[]>([])
 const taskOpen = ref(false)
 const taskTitle = ref('')
 const taskDescription = ref('')
-const taskAssignee = ref<ManagerId | ''>('')
-const taskCos = ref<ManagerId[]>([])
+const taskAssignee = ref<ReminderAssigneeId | ''>('')
+const taskCos = ref<ReminderAssigneeId[]>([])
+const staff = ref<User[]>([])
+const taskBusy = ref(false)
+const taskError = ref('')
+const taskMessage = ref('')
+const contractMaker = 'Юлия Кутищева'
+const contractTaskTitle = 'Создать договор'
+const taskPeople = computed(() => liveId.value === null
+  ? [...managers.map((person) => ({ id: person.id, name: person.full })), { id: 'demo-contract-maker' as const, name: contractMaker }]
+  : staff.value)
+const hasContract = computed(() => contractOn.value || contractSigned.value || contractFiles.value.length > 0)
+const hasContractTask = computed(() => tasks.value.some((task) => task.isContract && !['done', 'cancelled'].includes(task.status)))
 const taskDue = ref('')
 const taskPriority = ref<TaskPriority>('medium')
 const priorityOptions: Array<{ id: TaskPriority; label: string }> = [
@@ -137,6 +148,11 @@ const calls = ref<Array<{ id: string; when: string; kind: string; line: string }
 const callKind = ref<'outgoing' | 'incoming'>('outgoing')
 const callSummary = ref('')
 const callText = ref('')
+const callQuery = ref('')
+const visibleCalls = computed(() => {
+  const query = callQuery.value.trim().toLocaleLowerCase('ru')
+  return calls.value.filter((call) => `${call.kind} ${call.when} ${call.line}`.toLocaleLowerCase('ru').includes(query))
+})
 const catalogOptions = [
   { id: 'wholesale', label: 'Оптовая' },
   { id: 'retail', label: 'Розничная' },
@@ -150,6 +166,7 @@ const inviteCatalog = computed(() => catalogOptions.find((option) => option.id =
 const cabinetLogin = ref('')
 const requests = ref<string[]>([])
 const apiNote = ref('')
+const fieldSaveError = ref<{ field: string; value: string | boolean; message: string } | null>(null)
 
 function maps(kind: 'yandex' | '2gis') {
   const q = encodeURIComponent([props.deal?.company, address.value, city.value].filter(Boolean).join(' '))
@@ -167,7 +184,6 @@ interface HistoryItem {
   author: string
   text: string
 }
-const historyFilter = ref<'all' | 'call' | 'comment' | 'task' | 'meeting' | 'status' | 'file'>('all')
 const sessionEvents = ref<HistoryItem[]>([])
 
 interface PartyHit {
@@ -281,7 +297,7 @@ onBeforeUnmount(() => {
 
 function fillDemo() {
   const deal = props.deal
-  workingName.value = deal?.company || ''
+  workingName.value = deal ? demoLeadTitle(deal.id, deal.company) : ''
   legalName.value = ''
   inn.value = '3666000000'
   kpp.value = '366601001'
@@ -328,16 +344,16 @@ function fillDemo() {
   tasks.value = deal
     ? [{ id: 't-demo', title: 'Первый звонок по DEMO-6204', status: 'todo', due: overdueDue, assigneeId: deal.managerId }]
     : []
-  contractFiles.value = [
+  contractFiles.value = deal?.id === 'L-2401' ? [
     { id: 'd1', name: 'Договор поставки №14-26.pdf', number: '14-26', date: '12.03.2026', url: '', fileId: null },
     { id: 'd2', name: 'Допсоглашение №2.docx', number: '2', date: '04.11.2026', url: '', fileId: null },
-  ]
+  ] : []
   contractQuery.value = ''
-  historyFilter.value = 'all'
   sessionEvents.value = [
     { id: 'hx-status', kind: 'status', at: '24.11.2026, 11:40', sort: Date.parse('2026-11-24T11:40:00'), author: 'Сергей Никитин', text: 'Этап: новый → целевой' },
     { id: 'hx-meet', kind: 'meeting', at: '27.11.2026, 16:20', sort: Date.parse('2026-11-27T16:20:00'), author: 'Сергей Никитин', text: 'Встреча 4 декабря, 10:00' },
   ]
+  callQuery.value = ''
   calls.value = [{ id: 'call-1', when: '27.11.2026, 15:15', kind: 'Исходящий', line: 'Зафиксировали следующий шаг по карточке.' }]
   invite.value = null
   catalogPriceType.value = ''
@@ -372,14 +388,20 @@ async function loadLive(id: number) {
       text: row.content,
     }))
   }
-  if (fileRows) files.value = fileRows
+  if (fileRows) applyAttachments(id, fileRows)
   if (shipRows) shipments.value = shipRows
   if (!contactRows && !commentRows) apiNote.value = 'Прод не ответил (сеть или 401). Показан учебный фолбэк.'
   publishTasks()
 }
 
 watch([() => props.deal?.id, liveId, () => liveId.value ? session.token : null, () => liveId.value ? session.user?.id : null], () => {
+  taskOpen.value = false
+  taskError.value = ''
+  taskMessage.value = ''
+  fieldSaveError.value = null
+  staff.value = []
   fillDemo()
+  if (props.deal) restoreDemoFields(props.deal.id)
   const lead = props.liveLead
   if (!lead) return
   activity.value = []
@@ -397,6 +419,7 @@ watch([() => props.deal?.id, liveId, () => liveId.value ? session.token : null, 
   status.value = lead.status
   contractOn.value = Boolean(lead.is_contract)
   contractSigned.value = Boolean(lead.contract_signed)
+  requisites.value = lead.contract_requisites || ''
   contractFiles.value = []
   void loadLive(lead.id)
 }, { immediate: true })
@@ -416,13 +439,44 @@ const fieldTitle: Record<string, string> = {
   is_contract: 'договор', contract_signed: 'подпись договора', contract_requisites: 'реквизиты',
 }
 
-async function saveField(field: string, value: unknown) {
-  const label = fieldTitle[field] || field
+function restoreDemoFields(id: string) {
+  const draft = readDemoLeadEdits(id)
+  const fields = {
+    name: workingName, legal_name: legalName, inn, kpp, contacts: site, category, query: source,
+    city, region, holding, need_description: need, contract_requisites: requisites, important,
+  }
+  for (const [key, target] of Object.entries(fields)) {
+    const value = draft[key]
+    if (typeof value === 'string') target.value = value
+  }
+  if (typeof draft.is_contract === 'boolean') contractOn.value = draft.is_contract
+  if (typeof draft.contract_signed === 'boolean') contractSigned.value = draft.contract_signed
+  if (draft.priority === 'low' || draft.priority === 'medium' || draft.priority === 'high') priority.value = draft.priority
+}
+
+watch(() => props.liveLead?.name ?? props.deal?.company, (name) => {
+  if (props.deal && name) workingName.value = demoLeadTitle(props.deal.id, name)
+  else if (name) workingName.value = name
+})
+
+async function saveField(field: string, value: string | boolean) {
+  const lead = props.liveLead
+  const deal = props.deal
+  const id = taskLeadId.value
+  if (!id) return
+  const label = fieldTitle[field] || (field === 'important' ? 'важно знать' : 'приоритет')
+  if (fieldSaveError.value?.field === field) fieldSaveError.value = null
+  const saved = lead ? (await leadCardApi.patch(lead.id, { [field]: value })) != null
+    : saveDemoLeadEdit(id, field, value)
+  if (taskLeadId.value !== id) return
+  if (!saved) {
+    fieldSaveError.value = { field, value, message: `Не удалось сохранить поле «${label}»` }
+    return
+  }
+  if (lead) Object.assign(lead, { [field]: value })
+  if (deal && field === 'name' && typeof value === 'string' && value.trim()) deal.company = value.trim()
   pushHistory('status', `Изменил(а): ${label}`)
   tell(`Карточка: ${label}`, String(value ?? ''))
-  if (!liveId.value) return
-  const ok = await leadCardApi.patch(liveId.value, { [field]: value })
-  if (!ok) apiNote.value = 'PATCH /api/leads/{id} не прошёл. Значение осталось в карточке.'
 }
 
 async function moveStatus(next: string) {
@@ -490,29 +544,35 @@ async function saveContact(row: { id: number | string; name: string; position: s
   }
 }
 
-async function addComment() {
-  const text = commentText.value.trim()
-  if (!text) return
-  comments.value = [...comments.value, { id: `m-${Date.now()}`, author: profile.full, at: nowLabel(), text }]
-  commentText.value = ''
-  tell('Комментарий', text)
-  if (liveId.value) {
-    const ok = await leadCardApi.addComment(liveId.value, text)
-    if (!ok) apiNote.value = 'POST /api/leads/{id}/comments не прошёл.'
-  }
+async function loadStaff(): Promise<User[]> {
+  const { data } = await usersApi.list()
+  return data.filter((person) => Number.isSafeInteger(person.id) && person.id > 0 && person.role !== 'client')
 }
 
-function openTaskForm() {
+async function openTaskForm() {
   taskTitle.value = ''
   taskDescription.value = ''
   taskAssignee.value = ''
   taskCos.value = []
   taskDue.value = ''
   taskPriority.value = 'medium'
+  taskError.value = ''
   taskOpen.value = true
+  const id = liveId.value
+  const token = session.token
+  if (id === null) return
+  taskBusy.value = true
+  try {
+    const people = await loadStaff()
+    if (liveId.value === id && session.token === token) staff.value = people
+  } catch {
+    if (liveId.value === id && session.token === token) taskError.value = 'Не удалось загрузить сотрудников'
+  } finally {
+    taskBusy.value = false
+  }
 }
 
-function toggleTaskCo(id: ManagerId) {
+function toggleTaskCo(id: ReminderAssigneeId) {
   if (taskAssignee.value === id) return
   taskCos.value = taskCos.value.includes(id)
     ? taskCos.value.filter((item) => item !== id)
@@ -525,7 +585,7 @@ watch(taskAssignee, (id) => {
 })
 
 function toLeadReminderTask(row: UserTask): LeadReminderTask {
-  return { id: row.id, title: row.title, status: row.status, due: row.due_date, assigneeId: row.assignee_id ?? null }
+  return { id: row.id, title: row.title, status: row.status, due: row.due_date, assigneeId: row.assignee_id ?? null, assigneeName: row.assignee_name, isContract: row.is_contract }
 }
 
 function rememberTask(task: LeadReminderTask) {
@@ -564,38 +624,92 @@ watch(reminderNotes, (list) => {
 
 async function submitTask() {
   const title = taskTitle.value.trim()
-  if (!title) return
+  if (!title || taskBusy.value) return
   const id = liveId.value
   const token = session.token
-  const userId = session.user?.id
+  const assignee = taskAssignee.value
   const due = taskDue.value
-  const assigneeId = Number(taskAssignee.value)
-  const coIds = taskCos.value.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0)
-  const local = { id: `t-${Date.now()}`, title, status: 'todo', due }
   if (id === null) {
-    rememberTask({ ...local, assigneeId: taskAssignee.value || null })
+    rememberTask({
+      id: `t-${crypto.randomUUID()}`, title, status: 'todo', due, assigneeId: assignee || null,
+      assigneeName: taskPeople.value.find((person) => person.id === assignee)?.name,
+    })
+    taskMessage.value = 'Задача создана в демо'
     return
   }
-  const sameContext = () => liveId.value === id && session.token === token && session.user?.id === userId
+  if (assignee !== '' && (typeof assignee !== 'number' || !staff.value.some((person) => person.id === assignee))) {
+    taskError.value = 'Выберите ответственного из списка сотрудников'
+    return
+  }
+  taskBusy.value = true
+  taskError.value = ''
+  const coIds = taskCos.value.filter((person): person is number => typeof person === 'number')
+  const sameContext = () => liveId.value === id && session.token === token
   try {
-    const body: Partial<UserTask> & { co_executor_ids?: number[] } = {
-      title,
-      description: taskDescription.value.trim(),
-      status: 'todo',
-      priority: taskPriority.value,
-      due_date: due || undefined,
-      client_id: id,
-      tags: [],
-    }
-    if (!taskAssignee.value) body.assignee_id = null
-    else if (Number.isSafeInteger(assigneeId) && assigneeId > 0) body.assignee_id = assigneeId
-    if (coIds.length) body.co_executor_ids = coIds
-    const { data } = await tasksApi.create(body)
-    if (sameContext()) rememberTask(toLeadReminderTask(data))
-  } catch {
+    const { data } = await tasksApi.create({
+      title, description: taskDescription.value.trim(), status: 'todo', priority: taskPriority.value,
+      due_date: due || undefined, client_id: id, assignee_id: assignee || null,
+    })
+    const added = await Promise.allSettled(coIds.map((person) => tasksApi.addParticipant(data.id, person, 'accomplice')))
     if (!sameContext()) return
-    rememberTask({ ...local, assigneeId: Number.isSafeInteger(assigneeId) && assigneeId > 0 ? assigneeId : null })
-    apiNote.value = 'POST /api/tasks не прошёл. Задача осталась в списке черновика.'
+    rememberTask(toLeadReminderTask(data))
+    taskMessage.value = added.some((result) => result.status === 'rejected')
+      ? 'Задача создана. Не удалось добавить всех соисполнителей.'
+      : 'Задача создана'
+  } catch {
+    if (sameContext()) taskError.value = 'Не удалось создать задачу'
+  } finally {
+    taskBusy.value = false
+  }
+}
+
+function identifyContractMaker(people: User[]): User | undefined {
+  const matches = people.filter((person) => {
+    const name = person.name.toLocaleLowerCase('ru').trim().split(/\s+/)
+    return (name.length === 2 || name.length === 3) && name.includes('юлия') && name.includes('кутищева')
+      && ['admin', 'manager', 'sales_head', 'employee'].includes(person.role)
+  })
+  return matches.length === 1 ? matches[0] : undefined
+}
+
+async function createContractTask() {
+  if (hasContract.value || hasContractTask.value || taskBusy.value) return
+  const id = liveId.value
+  if (id === null) {
+    rememberTask({ id: `contract-${crypto.randomUUID()}`, title: contractTaskTitle, status: 'todo',
+      assigneeId: 'demo-contract-maker', assigneeName: contractMaker, isContract: true })
+    taskMessage.value = `Демо-задача назначена: ${contractMaker}`
+    return
+  }
+  taskBusy.value = true
+  taskMessage.value = ''
+  const token = session.token
+  const sameContext = () => liveId.value === id && session.token === token
+  try {
+    const [people, { data: existing }] = await Promise.all([loadStaff(), tasksApi.list({ client_id: id })])
+    if (!sameContext() || hasContract.value || hasContractTask.value) return
+    if (existing.some((task) => task.is_contract && !['done', 'cancelled'].includes(task.status))) {
+      tasks.value = existing.map(toLeadReminderTask)
+      taskMessage.value = 'Задача на договор уже создана'
+      return
+    }
+    const maker = identifyContractMaker(people)
+    if (!maker) {
+      taskMessage.value = 'Не удалось однозначно найти Юлию Кутищеву. Задача не создана.'
+      return
+    }
+    const { data } = await tasksApi.create({
+      title: contractTaskTitle, description: requisites.value, status: 'todo', priority: 'medium',
+      client_id: id, assignee_id: maker.id, is_contract: true,
+    })
+    if (!sameContext()) return
+    rememberTask({ ...toLeadReminderTask(data), isContract: true })
+    taskMessage.value = data.assignee_id === maker.id
+      ? `Задача назначена: ${maker.name}` : 'Сервер не подтвердил назначение Юлии Кутищевой'
+  } catch {
+    if (sameContext()) taskMessage.value = 'Не удалось создать задачу на договор'
+  } finally {
+    taskBusy.value = false
   }
 }
 
@@ -639,35 +753,85 @@ function onDragLeave(event: DragEvent) {
   dragOver.value = false
 }
 
+function contractFileKey(id: number) {
+  return `crm-lead-contract-files:${session.user?.id ?? 'staff'}:${id}`
+}
+
+function readContractFiles(id: number): number[] {
+  try {
+    const values = JSON.parse(localStorage.getItem(contractFileKey(id)) || '[]')
+    return Array.isArray(values) ? values.filter((value) => Number.isSafeInteger(value)) : []
+  } catch {
+    return []
+  }
+}
+
+function saveContractFiles(id: number, values: number[]) {
+  try {
+    localStorage.setItem(contractFileKey(id), JSON.stringify(values))
+  } catch {
+    apiNote.value = 'Браузер не сохранил метку договора. Вложение осталось прикреплено.'
+  }
+}
+
+function applyAttachments(id: number, list: ProdAttachment[]) {
+  const tagged = new Set(readContractFiles(id))
+  files.value = list.filter((row) => !tagged.has(row.file_id))
+  const drafts = contractFiles.value.filter((row) => row.fileId === null)
+  contractFiles.value = [
+    ...list.filter((row) => tagged.has(row.file_id)).map((row) => contractFromName(row.original_name, row.url, row.file_id)),
+    ...drafts,
+  ]
+}
+
+async function detachFile(file: ProdAttachment) {
+  const id = liveId.value
+  if (id === null) return
+  const removed = await leadCardApi.detach(id, file.file_id)
+  if (liveId.value !== id) return
+  if (removed == null) {
+    apiNote.value = 'Не удалось открепить документ'
+    return
+  }
+  files.value = files.value.filter((row) => row.file_id !== file.file_id)
+  pushHistory('file', `Откреплён документ ${file.original_name}`)
+}
+
 async function uploadOne(file: File) {
+  const id = liveId.value
   tell('Файл', file.name)
-  if (!liveId.value) {
+  if (id === null) {
     localFiles.value = [...localFiles.value, file.name]
-    apiNote.value = 'Демо без числового id: файл в черновике, POST /api/files не уходит.'
     return
   }
   const uploaded = await leadCardApi.uploadFile(file)
+  if (id !== liveId.value) return
   const fileId = Number(uploaded?.id ?? uploaded?.file_id)
-  if (!uploaded || !Number.isFinite(fileId) || fileId <= 0) {
-    localFiles.value = [...localFiles.value, file.name]
-    apiNote.value = 'POST /api/files не прошёл. Файл остался в черновике.'
+  if (!Number.isSafeInteger(fileId) || fileId <= 0) {
+    apiNote.value = 'Не удалось загрузить документ'
     return
   }
-  const attached = await leadCardApi.attach(liveId.value, fileId)
-  const fresh = await leadCardApi.attachments(liveId.value)
-  if (fresh) files.value = fresh
-  else {
-    files.value = [...files.value, { file_id: fileId, original_name: file.name, url: '' }]
+  const attached = await leadCardApi.attach(id, fileId)
+  if (id !== liveId.value) return
+  if (attached == null) {
+    apiNote.value = 'Не удалось прикрепить документ'
+    return
   }
-  apiNote.value = attached ? '' : 'POST /api/leads/{id}/attachments не прошёл.'
+  const fresh = await leadCardApi.attachments(id)
+  if (fresh && id === liveId.value) applyAttachments(id, fresh)
 }
 
 async function ingest(list: File[]) {
   if (!list.length || uploading.value) return
   uploading.value = true
   dragOver.value = false
+  const lead = taskLeadId.value
+  const token = session.token
   try {
-    for (const file of list) await uploadOne(file)
+    for (const file of list) {
+      if (taskLeadId.value !== lead || session.token !== token) break
+      await uploadOne(file)
+    }
   } finally {
     uploading.value = false
   }
@@ -692,7 +856,7 @@ function todayLabel() {
 
 function contractFromName(name: string, url = '', fileId: number | null = null): ContractDoc {
   const number = name.match(/№\s*([0-9]+(?:[-/][0-9]+)?)/)?.[1] ?? 'б/н'
-  return { id: `d-${Date.now()}-${name}`, name, number, date: todayLabel(), url, fileId }
+  return { id: fileId === null ? `d-${crypto.randomUUID()}` : `file-${fileId}`, name, number, date: fileId === null ? todayLabel() : '', url, fileId }
 }
 
 function previewContract(row: ContractDoc) {
@@ -721,36 +885,60 @@ function downloadContract(row: ContractDoc) {
 }
 
 async function removeContract(row: ContractDoc) {
+  const id = liveId.value
+  if (id !== null && row.fileId !== null) {
+    const removed = await leadCardApi.detach(id, row.fileId)
+    if (liveId.value !== id) return
+    if (removed == null) {
+      apiNote.value = 'Не удалось открепить договор'
+      return
+    }
+    saveContractFiles(id, readContractFiles(id).filter((fileId) => fileId !== row.fileId))
+  }
   contractFiles.value = contractFiles.value.filter((item) => item.id !== row.id)
   pushHistory('file', `Откреплён договор ${row.name}`)
   tell('Договор откреплён', row.name)
-  if (liveId.value && row.fileId) await leadCardApi.detach(liveId.value, row.fileId)
 }
 
 async function uploadContract(file: File) {
-  tell('Договор', file.name)
-  if (!liveId.value) {
+  const id = liveId.value
+  if (id === null) {
     contractFiles.value = [contractFromName(file.name), ...contractFiles.value]
+    tell('Договор', file.name)
     return
   }
   const uploaded = await leadCardApi.uploadFile(file)
+  if (liveId.value !== id) return
   const fileId = Number(uploaded?.id ?? uploaded?.file_id)
-  if (!uploaded || !Number.isFinite(fileId) || fileId <= 0) {
-    contractFiles.value = [contractFromName(file.name), ...contractFiles.value]
-    apiNote.value = 'POST /api/files не прошёл. Договор остался в черновике.'
+  if (!Number.isSafeInteger(fileId) || fileId <= 0) {
+    apiNote.value = 'Не удалось загрузить договор'
     return
   }
-  const attached = await leadCardApi.attach(liveId.value, fileId)
-  contractFiles.value = [contractFromName(file.name, '', fileId), ...contractFiles.value]
-  if (!attached) apiNote.value = 'POST /api/leads/{id}/attachments не прошёл.'
+  const attached = await leadCardApi.attach(id, fileId)
+  if (liveId.value !== id) return
+  if (attached == null) {
+    apiNote.value = 'Не удалось прикрепить договор'
+    return
+  }
+  saveContractFiles(id, [...readContractFiles(id), fileId])
+  const fresh = await leadCardApi.attachments(id)
+  if (liveId.value !== id) return
+  const row = fresh?.find((item) => item.file_id === fileId)
+  contractFiles.value = [contractFromName(file.name, row?.url, fileId), ...contractFiles.value]
+  pushHistory('file', `Прикреплён договор ${file.name}`)
 }
 
 async function ingestContracts(list: File[]) {
   if (!list.length || contractUploading.value) return
   contractUploading.value = true
   contractDrag.value = false
+  const lead = taskLeadId.value
+  const token = session.token
   try {
-    for (const file of list) await uploadContract(file)
+    for (const file of list) {
+      if (taskLeadId.value !== lead || session.token !== token) break
+      await uploadContract(file)
+    }
   } finally {
     contractUploading.value = false
   }
@@ -776,25 +964,6 @@ function onContractDrop(event: DragEvent) {
 }
 
 const funnel = [...NEW_FUNNEL, ...PARKED_STATUSES]
-
-const historyFilters: Array<{ id: typeof historyFilter.value; label: string }> = [
-  { id: 'all', label: 'Все' },
-  { id: 'call', label: 'Звонки' },
-  { id: 'comment', label: 'Комментарии' },
-  { id: 'task', label: 'Задачи' },
-  { id: 'meeting', label: 'Встречи' },
-  { id: 'status', label: 'Статусы' },
-  { id: 'file', label: 'Файлы' },
-]
-const historyLabel: Record<HistoryKind, string> = {
-  call: 'Звонок',
-  comment: 'Комментарий',
-  task: 'Задача',
-  meeting: 'Встреча',
-  status: 'Статус',
-  file: 'Файл',
-  contract: 'Договор',
-}
 
 function eventTime(at: string, fallback = 0): number {
   const match = at.match(/(\d{2})\.(\d{2})\.(\d{4})(?:(?:,|\s)+(\d{2}):(\d{2}))?/)
@@ -826,13 +995,7 @@ function tell(title: string, body: string) {
 }
 
 const timeline = computed<HistoryItem[]>(() => {
-  const rows: HistoryItem[] = [...sessionEvents.value]
-  calls.value.forEach((row, index) => {
-    rows.push({ id: `call-${row.id}`, kind: 'call', at: row.when, sort: eventTime(row.when, 1_700_000_000_000 - index), author: profile.full, text: `${row.kind}. ${row.line}` })
-  })
-  comments.value.forEach((row, index) => {
-    rows.push({ id: `comment-${row.id}`, kind: 'comment', at: row.at, sort: eventTime(row.at, 1_690_000_000_000 - index), author: row.author, text: row.text })
-  })
+  const rows: HistoryItem[] = []
   tasks.value.forEach((row, index) => {
     rows.push({ id: `task-${row.id}`, kind: 'task', at: 'в работе', sort: 1_680_000_000_000 - index, author: profile.full, text: row.title })
   })
@@ -848,14 +1011,6 @@ const timeline = computed<HistoryItem[]>(() => {
   return rows.sort((a, b) => b.sort - a.sort)
 })
 
-const visibleHistory = computed(() => {
-  if (historyFilter.value === 'all') return timeline.value
-  if (historyFilter.value === 'file') return timeline.value.filter((row) => row.kind === 'file' || row.kind === 'contract')
-  return timeline.value.filter((row) => row.kind === historyFilter.value)
-})
-
-const leadNotices = computed(() => leadNoticeLog.filter((row) => row.leadId === props.deal?.id))
-
 const shipmentCount = computed(() => liveId.value ? shipments.value.length : props.deal?.shipmentsPlus ?? 0)
 const shipmentSum = computed(() => liveId.value
   ? shipments.value.reduce((total, shipment) => total + (shipment.amount ?? 0), 0)
@@ -870,14 +1025,14 @@ const lastTouch = computed(() => {
 const activityAuthor = computed(() => liveId.value ? session.user?.name || 'Менеджер' : profile.full)
 
 const activityRows = computed<ActivityItem[]>(() => {
-  const rows = [...activity.value, ...sessionEvents.value.filter((item) => item.id !== 'hx-meet')]
+  const rows = [...activity.value, ...sessionEvents.value.filter((item) => item.id !== 'hx-meet'), ...timeline.value]
   rows.push(...calls.value.filter((call) => call.id !== 'call-1').map((call): ActivityItem => ({
     id: call.id, kind: 'call', author: activityAuthor.value, at: call.when, text: `${call.kind} · ${call.line}`,
   })))
+  rows.push(...comments.value.map((comment): ActivityItem => ({
+    id: `comment-${comment.id}`, kind: 'message', at: comment.at, author: comment.author, text: comment.text,
+  })))
   if (liveId.value) {
-    rows.push(...comments.value.map((comment): ActivityItem => ({
-      id: `comment-${comment.id}`, kind: 'message', at: comment.at, author: comment.author, text: comment.text,
-    })))
     rows.push(...shipments.value.map((shipment): ActivityItem => ({
       id: `shipment-${shipment.id}`,
       kind: 'shipment',
@@ -911,7 +1066,18 @@ function focusActivityItem(id: string) {
 function beginReply(item: ActivityItem) {
   activityReply.value = { id: item.id, kind: item.kind, author: item.author, text: item.text }
   meetingOutcome.value = ''
-  void nextTick(() => activityInput.value?.focus())
+  void nextTick(() => activityInput.value?.focus({ preventScroll: true }))
+}
+
+function cancelActivityReply() {
+  const target = activityReply.value?.id
+  resetActivityReply()
+  if (!target) return
+  void nextTick(() => {
+    const row = document.getElementById(`${activityId}-${target}`)
+    const focusTarget = row?.querySelector<HTMLButtonElement>('.event-reply') ?? row
+    focusTarget?.focus({ preventScroll: true })
+  })
 }
 
 function onActivityReply(item: ActivityItem) {
@@ -961,6 +1127,12 @@ function isMine(item: ActivityItem) {
 function sendActivity() {
   const text = activityDraft.value.trim()
   if (!text) return
+  const id = liveId.value
+  if (id !== null && !activityReply.value) {
+    void leadCardApi.addComment(id, text).then((saved) => {
+      if (liveId.value === id && !saved) apiNote.value = 'Сообщение осталось в черновике. Не удалось сохранить комментарий.'
+    })
+  }
   activity.value = [...activity.value, {
     id: `act-${crypto.randomUUID()}`,
     kind: 'message',
@@ -979,6 +1151,12 @@ function sendActivity() {
 }
 
 function onActivityKey(event: KeyboardEvent) {
+  if (event.key === 'Escape' && activityReply.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    cancelActivityReply()
+    return
+  }
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault()
     sendActivity()
@@ -995,8 +1173,16 @@ function statusLabel(status: string) {
 </script>
 
 <template>
-  <p v-if="apiNote || note" class="banner">{{ apiNote || note }}</p>
-  <p v-if="dadataToast" class="toast" role="status">{{ dadataToast }}</p>
+  <Teleport defer to="#lead-notifications">
+    <p v-if="note" class="banner" role="status">{{ note }}</p>
+    <p v-if="apiNote" class="banner" role="alert">{{ apiNote }}</p>
+    <div v-if="fieldSaveError" class="banner field-save-error" role="alert">
+      <span>{{ fieldSaveError.message }}</span>
+      <button type="button" class="btn-ghost" @click="saveField(fieldSaveError.field, fieldSaveError.value)">Повторить</button>
+    </div>
+    <p v-if="section === 'main' && taskMessage" class="banner" role="status">{{ taskMessage }}</p>
+    <p v-if="dadataToast" class="banner" role="status">{{ dadataToast }}</p>
+  </Teleport>
 
   <div v-if="section === 'main'" class="main-split">
     <section class="main-col">
@@ -1006,7 +1192,7 @@ function statusLabel(status: string) {
         <div class="lead-priority" role="radiogroup" :aria-labelledby="priorityId" :data-priority="priority">
           <span class="lead-priority-indicator" aria-hidden="true"></span>
           <label v-for="option in leadPriorities" :key="option.id" class="lead-priority-option">
-            <input v-model="priority" :name="priorityId" type="radio" :value="option.id" />
+            <input v-model="priority" :name="priorityId" type="radio" :value="option.id" @change="!liveId && saveField('priority', option.id)" />
             <span>{{ option.label }}</span>
           </label>
         </div>
@@ -1016,15 +1202,27 @@ function statusLabel(status: string) {
       <label class="cell"><span class="field-label">Сайт</span><input v-model="site" class="field" @change="saveField('contacts', site)" /></label>
       <label class="cell"><span class="field-label">Регион</span><input v-model="region" class="field" @change="saveField('region', region)" /></label>
       <label class="cell"><span class="field-label">Потребность</span><textarea v-model="need" class="field" rows="2" @change="saveField('need_description', need)" /></label>
-      <label class="cell"><span class="field-label">Важно знать</span><textarea v-model="important" class="field" rows="2" @change="pushHistory('status', 'Изменил(а): важно знать')" /></label>
+      <label class="cell"><span class="field-label">Важно знать</span><textarea v-model="important" class="field" rows="2" @change="liveId ? pushHistory('status', 'Изменил(а): важно знать') : saveField('important', important)" /></label>
+      <section class="summary lead-tasks">
+        <h3>Задачи по лиду</h3>
+        <div class="chips">
+          <button type="button" class="btn-primary" :disabled="taskBusy" @click="openTaskForm">Создать задачу</button>
+        </div>
+        <p v-if="!tasks.length" class="note">Задач по этому лиду пока нет</p>
+        <article v-for="task in tasks" :key="task.id" class="card">
+          <b>{{ task.title }}</b>
+          <span class="note">{{ [task.assigneeName, statusLabel(task.status), task.due].filter(Boolean).join(' · ') }}</span>
+        </article>
+      </section>
     </section>
     <aside class="side-col">
       <article class="summary">
         <h3>Договор</h3>
-        <p class="note">{{ contractSigned ? 'Подписан' : currentContract ? 'На согласовании' : 'Нет договора' }}</p>
-        <p v-if="currentContract"><b>№ {{ currentContract.number }}</b> · {{ currentContract.date }}</p>
+        <p class="note">{{ contractSigned ? 'Подписан' : hasContract ? 'На согласовании' : 'Нет договора' }}</p>
+        <p v-if="currentContract"><b>№ {{ currentContract.number }}</b><template v-if="currentContract.date"> · {{ currentContract.date }}</template></p>
         <p v-else class="note">Номер и дата появятся после загрузки договора.</p>
-        <button type="button" class="btn-ghost" @click="emit('open-section', 'contract')">К договорам</button>
+        <button type="button" class="btn-ghost" @click="emit('open-section', 'contract')">К документам</button>
+        <button v-if="!hasContract && !hasContractTask" type="button" class="btn-ghost" :disabled="taskBusy" @click="createContractTask">Создать задачу на договор</button>
       </article>
       <article class="summary">
         <h3>Краткая сводка</h3>
@@ -1103,8 +1301,8 @@ function statusLabel(status: string) {
     </div>
     <form class="composer" @submit.prevent="sendActivity">
       <p v-if="activityReply" class="quote preview">
-        Ответ: {{ activityLabel[activityReply.kind] }} · {{ activityReply.text }}
-        <button type="button" aria-label="Отменить ответ" @click="resetActivityReply">×</button>
+        <span class="reply-context" :title="activityReply.text">Ответ: {{ activityLabel[activityReply.kind] }} · {{ activityReply.text }}</span>
+        <button type="button" aria-label="Отменить ответ" @click="cancelActivityReply">×</button>
       </p>
       <label v-if="activityReply?.kind === 'meeting'" class="meeting-outcome">
         <span>Результат встречи</span>
@@ -1192,20 +1390,6 @@ function statusLabel(status: string) {
     </div>
   </div>
 
-  <div v-else-if="section === 'work'" class="pane-grid">
-    <h2 class="span-2">Работа, задачи и встречи</h2>
-    <div class="cell span-2">
-      <span class="chips">
-        <button type="button" class="btn-primary" @click="openTaskForm">Поставить задачу</button>
-      </span>
-    </div>
-    <article v-for="task in tasks" :key="task.id" class="card span-2">
-      <b>{{ task.title }}</b>
-      <span class="note">{{ statusLabel(task.status) }}</span>
-    </article>
-    <p v-if="!tasks.length" class="empty span-2">Задач по этому лиду пока нет</p>
-  </div>
-
   <div v-else-if="section === 'contacts'" class="pane-grid">
     <h2 class="span-2">Контакты</h2>
     <article v-for="row in contacts" :key="row.id" class="card span-2">
@@ -1250,17 +1434,13 @@ function statusLabel(status: string) {
   />
 
   <div v-else-if="section === 'contract'" class="pane-grid">
-    <h2 class="span-2">Договоры и банк</h2>
+    <h2 class="span-2">Документы</h2>
     <label class="cell check"><input v-model="contractOn" type="checkbox" @change="saveField('is_contract', contractOn)" /><span>Договор</span></label>
     <div class="cell">
       <span class="field-label">Подпись</span>
       <button type="button" class="chip-btn stretch" :class="{ on: contractSigned }" @click="contractSigned = !contractSigned; saveField('contract_signed', contractSigned)">{{ contractSigned ? 'Подписан' : 'Не подписан' }}</button>
     </div>
     <label class="cell"><span class="field-label">БИК</span><input v-model="bik" class="field mono" placeholder="9 цифр" @change="bankLine = bik ? `БИК ${bik}` : bankLine" /></label>
-    <div class="cell">
-      <span class="field-label" aria-hidden="true"></span>
-      <button type="button" class="btn-ghost stretch" @click="liveId && leadCardApi.contractTask(liveId)">Задача на договор</button>
-    </div>
     <p v-if="bankLine" class="note span-2">{{ bankLine }}</p>
     <label class="cell span-2"><span class="field-label">Реквизиты</span><textarea v-model="requisites" class="field" rows="4" placeholder="Расчётный счёт и банк" @change="saveField('contract_requisites', requisites)" /></label>
     <h3 class="span-2 section-title">Файлы договоров</h3>
@@ -1274,7 +1454,7 @@ function statusLabel(status: string) {
     >
       <Icon name="clip" />
       <span>{{ contractUploading ? 'Загрузка…' : 'Перетащите договор' }}</span>
-      <input type="file" multiple :disabled="contractUploading" @change="onContractUpload" />
+      <input type="file" aria-label="Прикрепить договор" multiple :disabled="contractUploading" @change="onContractUpload" />
     </label>
     <label class="cell span-2">
       <span class="field-label">Поиск</span>
@@ -1287,7 +1467,7 @@ function statusLabel(status: string) {
     <article v-for="row in visibleContracts" :key="row.id" class="card span-2">
       <div class="who">
         <b>{{ row.name }}</b>
-        <span class="note">№ {{ row.number }} · {{ row.date }}</span>
+        <span class="note">№ {{ row.number }}<template v-if="row.date"> · {{ row.date }}</template></span>
       </div>
       <span class="chips">
         <button type="button" class="btn-ghost" @click="previewContract(row)">Открыть</button>
@@ -1295,6 +1475,25 @@ function statusLabel(status: string) {
         <button type="button" class="btn-ghost" @click="removeContract(row)">Удалить</button>
       </span>
     </article>
+    <h3 class="span-2 section-title">Вложения клиента</h3>
+    <label
+      class="drop span-2"
+      :class="{ over: dragOver, busy: uploading }"
+      @dragenter.prevent="dragOver = true"
+      @dragover.prevent="dragOver = true"
+      @dragleave="onDragLeave"
+      @drop.prevent="onDrop"
+    >
+      <Icon name="clip" />
+      <span>{{ uploading ? 'Загрузка…' : 'Перетащите файл' }}</span>
+      <input type="file" aria-label="Прикрепить документ" multiple :disabled="uploading" @change="onUpload" />
+    </label>
+    <article v-for="name in localFiles" :key="name" class="card span-2"><b>{{ name }}</b></article>
+    <article v-for="file in files" :key="file.file_id" class="card span-2">
+      <button type="button" class="link" @click="previewFile(file)">{{ file.original_name }}</button>
+      <button type="button" class="btn-ghost" @click="detachFile(file)">Открепить</button>
+    </article>
+    <p class="hint span-2">Документы .doc, PDF и изображения открываются с предпросмотром.</p>
   </div>
 
   <div v-else-if="section === 'cabinet'" class="pane-grid">
@@ -1334,65 +1533,12 @@ function statusLabel(status: string) {
       <span class="field-label" aria-hidden="true"></span>
       <span class="chips"><button type="button" class="btn-primary" @click="logCall">Записать звонок</button></span>
     </div>
-    <article v-for="row in calls" :key="row.id" class="card span-2">
+    <label class="cell span-2"><span class="field-label">Поиск по звонкам</span><input v-model="callQuery" class="field" /></label>
+    <p v-if="!visibleCalls.length" class="note span-2">Звонки не найдены</p>
+    <article v-for="row in visibleCalls" :key="row.id" class="card span-2">
       <div class="who"><b>{{ row.kind }}</b><span class="note">{{ row.when }}</span></div>
       <span class="note">{{ row.line }}</span>
     </article>
-  </div>
-
-  <div v-else-if="section === 'files'" class="pane-grid">
-    <h2 class="span-2">Файлы и вложения</h2>
-    <label
-      class="drop span-2"
-      :class="{ over: dragOver, busy: uploading }"
-      @dragenter.prevent="dragOver = true"
-      @dragover.prevent="dragOver = true"
-      @dragleave="onDragLeave"
-      @drop.prevent="onDrop"
-    >
-      <Icon name="clip" />
-      <span>{{ uploading ? 'Загрузка…' : 'Перетащите файл' }}</span>
-      <input type="file" multiple :disabled="uploading" @change="onUpload" />
-    </label>
-    <article v-for="name in localFiles" :key="name" class="card span-2"><b>{{ name }}</b></article>
-    <article v-for="file in files" :key="file.file_id" class="card span-2">
-      <button type="button" class="link" @click="previewFile(file)">{{ file.original_name }}</button>
-      <button type="button" class="btn-ghost" @click="leadCardApi.detach(liveId || 0, file.file_id)">Открепить</button>
-    </article>
-    <p class="hint span-2">Документы .doc, PDF и изображения открываются с предпросмотром.</p>
-  </div>
-
-  <div v-else-if="section === 'comments'" class="pane-grid">
-    <h2 class="span-2">Комментарии и история</h2>
-    <article v-for="row in comments" :key="row.id" class="card comment span-2">
-      <div class="who"><b>{{ row.author }}</b><span class="note">{{ row.at }}</span></div>
-      <p>{{ row.text }}</p>
-    </article>
-    <label class="cell"><span class="field-label">Комментарий</span><input v-model="commentText" class="field" placeholder="Комментарий по лиду…" aria-label="Комментарий" @keydown.enter.prevent="addComment" /></label>
-    <div class="cell">
-      <span class="field-label" aria-hidden="true"></span>
-      <button type="button" class="btn-primary stretch" @click="addComment">Отправить</button>
-    </div>
-  </div>
-
-  <div v-else-if="section === 'history'" class="pane-grid">
-    <h2 class="span-2">История</h2>
-    <div class="chips span-2">
-      <button v-for="item in historyFilters" :key="item.id" type="button" class="chip-btn" :class="{ on: historyFilter === item.id }" @click="historyFilter = item.id">{{ item.label }}</button>
-    </div>
-    <p v-if="!visibleHistory.length" class="empty span-2">Событий этого типа пока нет</p>
-    <article v-for="row in visibleHistory" :key="row.id" class="card history span-2">
-      <div class="who">
-        <span class="badge">{{ historyLabel[row.kind] }}</span>
-        <b>{{ row.text }}</b>
-        <span class="note">{{ row.author }} · {{ row.at }}</span>
-      </div>
-    </article>
-    <aside class="card notice-log span-2">
-      <b>Уведомления</b>
-      <p v-if="!leadNotices.length" class="note">Изменения адресуются ответственному за лид. Серверная доставка в этом черновике не подключена.</p>
-      <p v-for="row in leadNotices" :key="row.id" class="note">{{ row.at }} · {{ row.recipients.length ? row.recipients.join(', ') : 'без получателей' }} · {{ row.channels.join(', ') || 'не отправлено' }}</p>
-    </aside>
   </div>
 
   <OverlayBackdrop :open="taskOpen" :z="80" float @close="taskOpen = false">
@@ -1408,14 +1554,14 @@ function statusLabel(status: string) {
           <span class="field-label">Исполнитель</span>
           <select v-model="taskAssignee" class="field" aria-label="Исполнитель">
             <option value="">Не назначен</option>
-            <option v-for="person in managers" :key="person.id" :value="person.id">{{ person.full }}</option>
+            <option v-for="person in taskPeople" :key="person.id" :value="person.id">{{ person.name }}</option>
           </select>
         </label>
         <div class="cell">
           <span class="field-label">Соисполнители</span>
           <span class="chips">
             <button
-              v-for="person in managers"
+              v-for="person in taskPeople"
               :key="person.id"
               type="button"
               class="chip-btn"
@@ -1434,12 +1580,13 @@ function statusLabel(status: string) {
         </label>
         <label class="cell span-2">
           <span class="field-label">Привязка</span>
-          <input class="field" readonly :value="`Лид: ${deal?.company || 'без названия'}`" aria-label="Лид" />
+          <input class="field" readonly :value="`Лид ${taskLeadId ?? '—'} · ${deal?.company ?? liveLead?.name ?? 'без названия'}`" aria-label="Лид" />
         </label>
       </div>
+      <p v-if="taskError" class="note" role="alert">{{ taskError }}</p>
       <footer class="task-actions">
         <button type="button" class="btn-ghost" @click="taskOpen = false">Отмена</button>
-        <button type="submit" class="btn-primary">Поставить задачу</button>
+        <button type="submit" class="btn-primary" :disabled="taskBusy">Поставить задачу</button>
       </footer>
     </form>
   </OverlayBackdrop>
@@ -1484,7 +1631,7 @@ h2 {
 .summary dl div { display: flex; justify-content: space-between; gap: 12px; }
 .summary dt { color: var(--muted); font-size: 13px; }
 .summary dd { margin: 0; font-weight: 700; text-align: right; }
-.activity { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.activity { flex: 1 1 0; min-height: 0; min-width: 0; overflow: clip; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 8px; }
 .feed.log { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 4px 2px 8px; background: transparent; }
 .run { display: flex; flex-direction: column; align-items: flex-start; align-self: flex-start; width: max-content; max-width: 78%; gap: 3px; margin-top: 8px; }
 .run.event-run { align-self: flex-start; width: min(100%, 560px); max-width: 100%; align-items: stretch; }
@@ -1506,9 +1653,9 @@ h2 {
 .event-reply:hover, .event-reply:focus-visible { background: color-mix(in srgb, var(--accent) 14%, var(--lead-bg)); }
 .meeting-result { margin: 0; font-size: 12px; font-weight: 700; }
 .meeting-outcome { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: 13px; }
-.meeting-outcome select { padding: 5px; border: 1px solid var(--lead-line); border-radius: 8px; background: var(--lead-bg); color: var(--ink); }
+.meeting-outcome select { max-width: 100%; padding: 5px; border: 1px solid var(--lead-line); border-radius: 8px; background: var(--lead-bg); color: var(--ink); }
 .run.mine { align-self: flex-end; align-items: flex-end; }
-.swipe { position: relative; display: flex; align-items: center; }
+.swipe { min-width: 0; max-width: 100%; position: relative; display: flex; align-items: center; }
 .swipe-icon {
   position: absolute;
   left: 0;
@@ -1534,9 +1681,10 @@ h2 {
 .bubble .quote span { font-size: 13px; opacity: 0.82; max-width: min(280px, 55vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bubble p.copy { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .stamp { float: right; margin: 4px 0 0 8px; color: var(--muted); font-size: 11px; line-height: 14px; }
-.activity .composer { border-top: 1px solid var(--hairline); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
+.activity .composer { flex: none; min-width: 0; border-top: 1px solid var(--hairline); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
 .activity .composer .quote.preview { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 0 0 8px; border-left: 3px solid #3d8fd1; color: var(--ink); font-size: 13px; }
-.activity .composer .quote.preview button { margin-left: auto; border: 0; background: transparent; font-size: 18px; color: var(--muted); }
+.reply-context { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activity .composer .quote.preview button { flex: none; margin-left: auto; border: 0; background: transparent; font-size: 18px; color: var(--muted); }
 .composer-line { display: flex; align-items: flex-end; gap: 8px; }
 .composer-line textarea { flex: 1 1 auto; width: auto; min-width: 0; min-height: 44px; height: 44px; resize: none; border-radius: 14px; border: 1px solid var(--line); background: var(--field); padding: 11px 12px; }
 .composer-line .send { flex: 0 0 auto; height: 44px; }
@@ -1710,7 +1858,8 @@ textarea.field { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
   padding: 12px 14px;
   align-self: stretch;
 }
-.comment, .history, .notice-log { grid-template-columns: minmax(0, 1fr); }
+.field-save-error { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.lead-tasks { margin-top: 10px; }
 .badge {
   display: inline-flex;
   width: fit-content;

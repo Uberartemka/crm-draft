@@ -1,3 +1,4 @@
+import { readDemoLeadEdits } from './demoLeadEdits'
 import { reactive } from 'vue'
 import { boardTasks, deals, notices, type BoardTask, type Notice, type NoticeKind, type StageId, type TaskStatus } from './mock'
 import type { SalesPeriod } from './sales'
@@ -44,7 +45,10 @@ function loadSettings(): Settings {
 }
 
 export const crm = reactive({
-  deals: structuredClone(deals),
+  deals: structuredClone(deals).map((deal) => {
+    const name = readDemoLeadEdits(deal.id).name
+    return typeof name === 'string' ? { ...deal, company: name } : deal
+  }),
   notices: loadNotices(),
   tasks: structuredClone(boardTasks) as BoardTask[],
   settings: loadSettings(),
