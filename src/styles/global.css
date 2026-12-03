@@ -1,0 +1,345 @@
+:root {
+  --overlay-duration: 220ms;
+  --overlay-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+:root,
+[data-mode='light'] {
+  --bg-1: #d3e9f8;
+  --bg-2: #e8f3fb;
+  --bg-3: #fbf6ef;
+  --bg-4: #f6e3d4;
+  --sun: rgba(255, 220, 196, 0.92);
+  --ink: #1b2836;
+  --muted: #3e5166;
+  --glass-top: rgba(255, 255, 255, 0.55);
+  --glass-bot: rgba(255, 255, 255, 0.4);
+  --line: rgba(255, 255, 255, 0.78);
+  --shadow-color: rgba(110, 140, 170, 0.14);
+  --shadow: 0 18px 44px var(--shadow-color);
+  --field: rgba(255, 255, 255, 0.45);
+  --dock-on: rgba(255, 255, 255, 0.88);
+  --cloud: rgba(255, 255, 255, 0.78);
+  --hairline: rgba(70, 100, 130, 0.12);
+  --track: rgba(255, 255, 255, 0.75);
+  --lead-bg: #ffffff;
+  --lead-side: #f4f6f8;
+  --lead-line: #e4e8ee;
+  --rail-top: rgba(255, 255, 255, 0.96);
+  --rail-bot: rgba(255, 255, 255, 0.88);
+  --rail-line: rgba(27, 40, 54, 0.18);
+  --rail-on: #ffffff;
+  --rail-hover: rgba(27, 40, 54, 0.07);
+  --rail-sheen: rgba(255, 255, 255, 0.55);
+  --calendar-bg: #ffffff;
+  --calendar-line: #e4e8ee;
+  color-scheme: light;
+}
+
+[data-mode='dark'] {
+  --bg-1: #0d1828;
+  --bg-2: #15283c;
+  --bg-3: #1b2836;
+  --bg-4: #241c22;
+  --sun: rgba(120, 160, 210, 0.28);
+  --ink: #e7eef6;
+  --muted: #b7c6d6;
+  --glass-top: rgba(14, 24, 40, 0.55);
+  --glass-bot: rgba(14, 24, 40, 0.4);
+  --line: rgba(255, 255, 255, 0.16);
+  --shadow-color: rgba(0, 0, 0, 0.35);
+  --shadow: 0 18px 44px var(--shadow-color);
+  --field: rgba(255, 255, 255, 0.08);
+  --dock-on: rgba(255, 255, 255, 0.14);
+  --cloud: rgba(190, 210, 230, 0.16);
+  --hairline: rgba(255, 255, 255, 0.1);
+  --track: rgba(255, 255, 255, 0.14);
+  --lead-bg: #141c2b;
+  --lead-side: #101826;
+  --lead-line: #2a3548;
+  --rail-top: rgba(255, 255, 255, 0.28);
+  --rail-bot: rgba(255, 255, 255, 0.2);
+  --rail-line: rgba(255, 255, 255, 0.2);
+  --rail-on: rgba(255, 255, 255, 0.4);
+  --rail-hover: rgba(255, 255, 255, 0.32);
+  --rail-sheen: rgba(255, 255, 255, 0.22);
+  --calendar-bg: #0e1828;
+  --calendar-line: #2a3548;
+  color-scheme: dark;
+}
+
+:root,
+[data-accent='forest'] {
+  --accent: #1d7347;
+  --accent-ink: #fff;
+  --bar: #4aa36e;
+  --solid: #165c38;
+  --solid-ink: #f4fff8;
+  --hatch-a: rgba(29, 115, 71, 0.5);
+  --hatch-b: rgba(29, 115, 71, 0.12);
+}
+
+@property --bg-1 { syntax: '<color>'; inherits: true; initial-value: #d3e9f8; }
+@property --bg-2 { syntax: '<color>'; inherits: true; initial-value: #e8f3fb; }
+@property --bg-3 { syntax: '<color>'; inherits: true; initial-value: #fbf6ef; }
+@property --bg-4 { syntax: '<color>'; inherits: true; initial-value: #f6e3d4; }
+@property --sun { syntax: '<color>'; inherits: true; initial-value: #ffdcc4; }
+@property --ink { syntax: '<color>'; inherits: true; initial-value: #1b2836; }
+@property --muted { syntax: '<color>'; inherits: true; initial-value: #3e5166; }
+@property --glass-top { syntax: '<color>'; inherits: true; initial-value: #ffffff8c; }
+@property --glass-bot { syntax: '<color>'; inherits: true; initial-value: #ffffff66; }
+@property --line { syntax: '<color>'; inherits: true; initial-value: #ffffffc7; }
+@property --shadow-color { syntax: '<color>'; inherits: true; initial-value: #6e8caa24; }
+@property --field { syntax: '<color>'; inherits: true; initial-value: #ffffff73; }
+@property --dock-on { syntax: '<color>'; inherits: true; initial-value: #ffffffe0; }
+@property --cloud { syntax: '<color>'; inherits: true; initial-value: #ffffffc7; }
+@property --hairline { syntax: '<color>'; inherits: true; initial-value: #4664821f; }
+@property --track { syntax: '<color>'; inherits: true; initial-value: #ffffffbf; }
+@property --lead-bg { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --lead-side { syntax: '<color>'; inherits: true; initial-value: #f4f6f8; }
+@property --lead-line { syntax: '<color>'; inherits: true; initial-value: #e4e8ee; }
+@property --rail-top { syntax: '<color>'; inherits: true; initial-value: #fffffff5; }
+@property --rail-bot { syntax: '<color>'; inherits: true; initial-value: #ffffffe0; }
+@property --rail-line { syntax: '<color>'; inherits: true; initial-value: #1b28362e; }
+@property --rail-on { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --rail-hover { syntax: '<color>'; inherits: true; initial-value: #1b283612; }
+@property --rail-sheen { syntax: '<color>'; inherits: true; initial-value: #ffffff8c; }
+@property --accent { syntax: '<color>'; inherits: true; initial-value: #1d7347; }
+@property --accent-ink { syntax: '<color>'; inherits: true; initial-value: #ffffff; }
+@property --bar { syntax: '<color>'; inherits: true; initial-value: #4aa36e; }
+@property --solid { syntax: '<color>'; inherits: true; initial-value: #165c38; }
+@property --solid-ink { syntax: '<color>'; inherits: true; initial-value: #f4fff8; }
+@property --hatch-a { syntax: '<color>'; inherits: true; initial-value: #1d734780; }
+@property --hatch-b { syntax: '<color>'; inherits: true; initial-value: #1d73471f; }
+
+html.theme-ready {
+  transition:
+    --bg-1 1000ms ease,
+    --bg-2 1000ms ease,
+    --bg-3 1000ms ease,
+    --bg-4 1000ms ease,
+    --sun 1000ms ease,
+    --ink 1000ms ease,
+    --muted 1000ms ease,
+    --glass-top 1000ms ease,
+    --glass-bot 1000ms ease,
+    --line 1000ms ease,
+    --shadow-color 1000ms ease,
+    --field 1000ms ease,
+    --dock-on 1000ms ease,
+    --cloud 1000ms ease,
+    --hairline 1000ms ease,
+    --track 1000ms ease,
+    --lead-bg 1000ms ease,
+    --lead-side 1000ms ease,
+    --lead-line 1000ms ease,
+    --rail-top 1000ms ease,
+    --rail-bot 1000ms ease,
+    --rail-line 1000ms ease,
+    --rail-on 1000ms ease,
+    --rail-hover 1000ms ease,
+    --rail-sheen 1000ms ease,
+    --accent 1000ms ease,
+    --accent-ink 1000ms ease,
+    --bar 1000ms ease,
+    --solid 1000ms ease,
+    --solid-ink 1000ms ease,
+    --hatch-a 1000ms ease,
+    --hatch-b 1000ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.theme-ready { transition: none; }
+}
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html, body, #app { margin: 0; min-height: 100%; }
+
+body {
+  font-family: Manrope, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+  color: var(--ink);
+  background: var(--bg-2);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+svg { display: block; }
+h1, h2, h3, p { margin: 0; }
+::placeholder { color: var(--muted); }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.glass {
+  background: linear-gradient(180deg, var(--glass-top), var(--glass-bot));
+  backdrop-filter: blur(20px) saturate(1.3);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), var(--shadow);
+  border-radius: 28px;
+}
+
+/* Columns share .glass, whose drop shadow is offset 18px down and 44px
+   of blur. The board clips that cast, so it reads as a band on the bottom
+   edge. Keep the inset highlight and drop the downward shadow. */
+.kanban-col.glass {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.kanban-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, currentColor 14%, transparent) transparent;
+  overscroll-behavior: contain;
+}
+.kanban-scroll::-webkit-scrollbar { width: 4px; height: 4px; }
+.kanban-scroll::-webkit-scrollbar-track { background: transparent; }
+.kanban-scroll::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.kanban-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  border-radius: 999px;
+}
+.kanban-col:hover .kanban-scroll,
+.kanban-scroll.scrolling {
+  scrollbar-color: color-mix(in srgb, currentColor 30%, transparent) transparent;
+}
+.kanban-col:hover .kanban-scroll::-webkit-scrollbar-thumb,
+.kanban-scroll.scrolling::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, currentColor 30%, transparent);
+}
+
+.glass-strong {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--glass-top) 88%, white), var(--glass-bot));
+}
+
+.solid {
+  background: var(--solid);
+  color: var(--solid-ink);
+  border: 0;
+  box-shadow: var(--shadow);
+}
+
+.solid .note,
+.solid .quiet { color: color-mix(in srgb, var(--solid-ink) 78%, transparent); }
+
+.note, .quiet { color: var(--muted); font-size: 13px; }
+
+.btn-primary {
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 16px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.btn-ghost {
+  border: 1px solid var(--line);
+  background: var(--field);
+  border-radius: 999px;
+  padding: 8px 12px;
+}
+
+.field {
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--field);
+  padding: 10px 12px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--chip-bg);
+  color: var(--chip-fg);
+  white-space: nowrap;
+}
+.chip.blue { --chip-bg: #d9e7f8; --chip-fg: #1a4e86; }
+.chip.teal { --chip-bg: #d4f4ee; --chip-fg: #0c6b5e; }
+.chip.orange { --chip-bg: #fde7d4; --chip-fg: #8a4e12; }
+.chip.pink { --chip-bg: #f8e0e6; --chip-fg: #8a3a4e; }
+.chip.gray { --chip-bg: rgba(255,255,255,.55); --chip-fg: #3e4d60; }
+
+.seg {
+  display: flex;
+  padding: 4px;
+  gap: 2px;
+  border-radius: 999px;
+  background: var(--field);
+  border: 1px solid var(--line);
+}
+.seg button {
+  border: 0;
+  background: transparent;
+  border-radius: 999px;
+  padding: 7px 12px;
+  color: var(--muted);
+}
+.seg button.on {
+  background: var(--dock-on);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.page-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.page-head h1 {
+  font-size: 34px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+}
+
+.corner {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--field);
+  display: grid;
+  place-items: center;
+  transition: transform 0.25s ease;
+}
+.corner svg { width: 16px; height: 16px; }
+.kpi:hover .corner,
+.solid:hover .corner { transform: rotate(45deg); }
+
+.switch {
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  border: 0;
+  background: color-mix(in srgb, var(--muted) 35%, transparent);
+  padding: 3px;
+  display: flex;
+  justify-content: flex-start;
+}
+.switch span {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: white;
+}
+.switch.on { background: var(--accent); justify-content: flex-end; }
+
+.empty { color: var(--muted); padding: 8px 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .corner { transition: none; }
+}

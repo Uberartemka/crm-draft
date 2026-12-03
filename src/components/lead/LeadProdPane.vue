@@ -1,0 +1,1561 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { openContextMenu } from '../../composables/contextMenu'
+import { formatRub } from '../../data/format'
+import { managerById, managers, profile, type Deal, type ManagerId } from '../../data/mock'
+import { leadNoticeLog, notifyLeadChange } from '../../services/leadNotifications'
+import { reminderNotes, syncLeadTasks, trackedLeadTasks } from '../../services/leadTaskReminders'
+import type { TaskPriority, UserTask } from '../../port/types'
+import Icon from '../Icon.vue'
+import OverlayBackdrop from '../OverlayBackdrop.vue'
+import { NEW_FUNNEL, PARKED_STATUSES } from '../../port/types'
+import { tasksApi } from '../../port/api'
+import {
+  leadCardApi,
+  type ProdAttachment,
+  type ProdComment,
+  type ProdContact,
+  type ProdShipment,
+} from '../../port/leadCardApi'
+
+const props = defineProps<{ section: string; deal: Deal | null }>()
+const emit = defineEmits<{ 'open-section': [id: 'contract'] }>()
+
+const liveId = computed(() => {
+  const id = props.deal?.id ?? ''
+  return /^\d+$/.test(id) ? Number(id) : null
+})
+
+const note = ref('')
+const workingName = ref('')
+const legalName = ref('')
+const inn = ref('')
+const kpp = ref('')
+const ogrn = ref('')
+const site = ref('')
+const address = ref('')
+const okved = ref('')
+const source = ref('')
+const category = ref('')
+const city = ref('')
+const region = ref('')
+const holding = ref('')
+const need = ref('')
+const status = ref('новый')
+const priority = ref<'high' | 'medium' | 'low'>('medium')
+const important = ref('')
+type ActivityKind = 'meeting' | 'call' | 'invoice' | 'proposal' | 'shipment' | 'message'
+interface ActivityReply { id: string; kind: ActivityKind; author: string; text: string }
+interface ActivityItem { id: string; kind: ActivityKind; at: string; author: string; text: string; replyTo?: ActivityReply }
+const activity = ref<ActivityItem[]>([])
+const activityDraft = ref('')
+const activityReply = ref<ActivityReply | null>(null)
+const swipeX = ref<Record<string, number>>({})
+let swipeStart: { id: string; x: number; y: number; pointerId: number } | null = null
+const activityLabel: Record<ActivityKind, string> = {
+  meeting: 'Встреча',
+  call: 'Звонок',
+  invoice: 'Счёт',
+  proposal: 'КП',
+  shipment: 'Отгрузка',
+  message: 'Сообщение',
+}
+const requisites = ref('')
+const bik = ref('')
+const bankLine = ref('')
+const contractOn = ref(false)
+const contractSigned = ref(false)
+const contacts = ref<Array<ProdContact | { id: string; name: string; position: string; phone: string }>>([])
+const contactForm = ref({ name: '', position: '', phone: '' })
+const editing = ref<number | string | null>(null)
+const comments = ref<Array<{ id: string | number; author: string; at: string; text: string }>>([])
+const commentText = ref('')
+const files = ref<ProdAttachment[]>([])
+const localFiles = ref<string[]>([])
+const dragOver = ref(false)
+const uploading = ref(false)
+const shipments = ref<ProdShipment[]>([])
+const tasks = ref<Array<{ id: number | string; title: string; status: string; due?: string }>>([])
+const taskOpen = ref(false)
+const taskTitle = ref('')
+const taskDescription = ref('')
+const taskAssignee = ref<ManagerId | ''>('')
+const taskCos = ref<ManagerId[]>([])
+const taskDue = ref('')
+const taskPriority = ref<TaskPriority>('medium')
+const priorityOptions: Array<{ id: TaskPriority; label: string }> = [
+  { id: 'low', label: 'Низкий' },
+  { id: 'medium', label: 'Средний' },
+  { id: 'high', label: 'Высокий' },
+  { id: 'urgent', label: 'Срочный' },
+]
+interface ContractDoc {
+  id: string
+  name: string
+  number: string
+  date: string
+  url: string
+  fileId: number | null
+}
+const contractFiles = ref<ContractDoc[]>([])
+const contractQuery = ref('')
+const contractDrag = ref(false)
+const contractUploading = ref(false)
+const visibleContracts = computed(() => {
+  const query = contractQuery.value.trim().toLowerCase()
+  if (!query) return contractFiles.value
+  return contractFiles.value.filter((row) =>
+    [row.name, row.number, row.date].some((part) => part.toLowerCase().includes(query)),
+  )
+})
+const calls = ref<Array<{ id: string; when: string; kind: string; line: string }>>([])
+const callKind = ref<'outgoing' | 'incoming'>('outgoing')
+const callSummary = ref('')
+const callText = ref('')
+const invite = ref('')
+const cabinetLogin = ref('')
+const requests = ref<string[]>([])
+const apiNote = ref('')
+
+function maps(kind: 'yandex' | '2gis') {
+  const q = encodeURIComponent([props.deal?.company, address.value, city.value].filter(Boolean).join(' '))
+  return kind === 'yandex'
+    ? `https://yandex.ru/maps/?text=${q}`
+    : `https://2gis.ru/search/${q}`
+}
+
+type HistoryKind = 'call' | 'comment' | 'task' | 'meeting' | 'status' | 'file' | 'contract'
+interface HistoryItem {
+  id: string
+  kind: HistoryKind
+  at: string
+  sort: number
+  author: string
+  text: string
+}
+const historyFilter = ref<'all' | 'call' | 'comment' | 'task' | 'meeting' | 'status' | 'file'>('all')
+const sessionEvents = ref<HistoryItem[]>([])
+
+interface PartyHit {
+  value: string
+  legal_name: string
+  short_name: string
+  inn: string
+  kpp: string
+  ogrn: string
+  address: string
+  city: string
+  okved: string
+  industry: string
+  site: string
+  director: string
+  director_post: string
+  status: string
+}
+const partyHits = ref<PartyHit[]>([])
+const partyAnchor = ref<'inn' | 'legal' | ''>('')
+const dadataToast = ref('')
+let partyTimer = 0
+let toastTimer = 0
+
+function showDadataToast(text: string) {
+  dadataToast.value = text
+  window.clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => {
+    dadataToast.value = ''
+  }, 4200)
+}
+
+function closePartyHits(event: MouseEvent) {
+  const target = event.target
+  if (!(target instanceof Node)) return
+  if ((target as Element).closest?.('[data-dadata-root]')) return
+  partyHits.value = []
+}
+
+async function fetchParty(query: string, anchor: 'inn' | 'legal') {
+  partyAnchor.value = anchor
+  try {
+    const response = await fetch(`/api/dadata/party?q=${encodeURIComponent(query)}`)
+    const body = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      partyHits.value = []
+      showDadataToast(typeof body.detail === 'string' ? body.detail : 'DaData не ответила')
+      return
+    }
+    partyHits.value = Array.isArray(body) ? body : []
+    if (!partyHits.value.length) showDadataToast('DaData ничего не нашла')
+  } catch {
+    partyHits.value = []
+    showDadataToast('DaData недоступна')
+  }
+}
+
+function scheduleParty(query: string, anchor: 'inn' | 'legal') {
+  window.clearTimeout(partyTimer)
+  const text = query.trim()
+  if (text.length < 2 || text.length > 120) {
+    partyHits.value = []
+    return
+  }
+  partyTimer = window.setTimeout(() => {
+    void fetchParty(text, anchor)
+  }, 400)
+}
+
+function onInnInput() {
+  const digits = inn.value.replace(/\D/g, '')
+  if (digits.length === 10 || digits.length === 12) scheduleParty(digits, 'inn')
+  else partyHits.value = partyAnchor.value === 'inn' ? [] : partyHits.value
+}
+
+function onLegalInput() {
+  scheduleParty(legalName.value, 'legal')
+}
+
+function applyParty(party: PartyHit) {
+  if (party.legal_name) legalName.value = party.legal_name
+  if (party.inn) inn.value = party.inn
+  if (party.kpp) kpp.value = party.kpp
+  if (party.ogrn) ogrn.value = party.ogrn
+  if (party.address) address.value = party.address
+  if (party.okved) okved.value = party.okved
+  if (party.industry) category.value = party.industry
+  if (party.city) city.value = party.city
+  if (party.site) site.value = party.site
+  partyHits.value = []
+  const title = party.legal_name || party.value || party.inn
+  pushHistory('status', `DaData: ${title}`)
+  tell('Реквизиты из DaData', title)
+  if (!liveId.value) return
+  const body: Record<string, string> = {}
+  if (party.inn) body.inn = party.inn
+  if (party.kpp) body.kpp = party.kpp
+  if (party.legal_name) body.legal_name = party.legal_name
+  if (party.industry) body.category = party.industry
+  if (party.city) body.city = party.city
+  if (party.site) body.contacts = party.site
+  void leadCardApi.patch(liveId.value, body)
+}
+
+onMounted(() => window.addEventListener('mousedown', closePartyHits))
+onBeforeUnmount(() => {
+  window.removeEventListener('mousedown', closePartyHits)
+  window.clearTimeout(partyTimer)
+  window.clearTimeout(toastTimer)
+})
+
+function fillDemo() {
+  const deal = props.deal
+  workingName.value = deal?.company || ''
+  legalName.value = ''
+  inn.value = '3666000000'
+  kpp.value = '366601001'
+  ogrn.value = '1023600000000'
+  site.value = 'https://example.ru'
+  address.value = 'г. Воронеж, ул. Промышленная, д. 1'
+  okved.value = '46.69 — Торговля подшипниками'
+  source.value = deal?.product ? 'заявка с сайта' : ''
+  category.value = 'Производство'
+  city.value = 'Воронеж'
+  region.value = 'Воронежская область'
+  holding.value = 'ЭКОНИВА'
+  need.value = deal ? `Нужны ${deal.product}. Сумма в карточке учебная.` : ''
+  status.value = 'целевой'
+  priority.value = deal?.id === 'L-2401' ? 'high' : 'medium'
+  important.value = 'Снабжение сравнивает с прошлым поставщиком. Срок раньше четверга не обещать.'
+  activity.value = [
+    { id: 'act-ship', kind: 'shipment', at: '20.11.2026, 14:10', author: 'Сергей Никитин', text: 'Отгрузка DEMO-6204, 40 шт. Реализация РЛ-8100.' },
+    { id: 'act-kp', kind: 'proposal', at: '25.11.2026, 11:05', author: 'Андрей Соколов', text: 'Отправлено КП №КП-2401 на учебную партию.' },
+    { id: 'act-bill', kind: 'invoice', at: '26.11.2026, 17:40', author: 'Андрей Соколов', text: 'Отправлен счёт №СЧ-2401 на 842 000 ₽.' },
+    { id: 'act-call', kind: 'call', at: '27.11.2026, 15:15', author: 'Сергей Никитин', text: 'Исходящий звонок: зафиксировали следующий шаг по карточке.' },
+    { id: 'act-meet', kind: 'meeting', at: '27.11.2026, 16:20', author: 'Сергей Никитин', text: 'Встреча 4 декабря в 10:00, офис клиента.' },
+    { id: 'act-reply', kind: 'message', at: '27.11.2026, 16:28', author: 'Андрей Соколов', text: 'Подтверждаю встречу, возьму спецификацию с собой.', replyTo: { id: 'act-meet', kind: 'meeting', author: 'Сергей Никитин', text: 'Встреча 4 декабря в 10:00, офис клиента.' } },
+  ]
+  activityDraft.value = ''
+  activityReply.value = null
+  requisites.value = 'р/с 40702810000000000001, банк учебный'
+  contractOn.value = false
+  contractSigned.value = false
+  contacts.value = [
+    { id: 'c1', name: 'Елена Волкова', position: 'Закупщик', phone: '+79001112036' },
+  ]
+  comments.value = [
+    { id: 'h1', author: 'История', at: '24.11.2026', text: 'Изменил(а): потребность, город' },
+    { id: 'm1', author: 'Сергей Никитин', at: '27.11.2026', text: 'Снабжение смотрит КП внутри.' },
+  ]
+  localFiles.value = ['спецификация-demo-6204.pdf']
+  const yesterday = new Date()
+  yesterday.setDate(yesterday.getDate() - 1)
+  const pad = (value: number) => String(value).padStart(2, '0')
+  const overdueDue = `${yesterday.getFullYear()}-${pad(yesterday.getMonth() + 1)}-${pad(yesterday.getDate())}`
+  tasks.value = [{ id: 't-demo', title: 'Первый звонок по DEMO-6204', status: 'todo', due: overdueDue }]
+  contractFiles.value = [
+    { id: 'd1', name: 'Договор поставки №14-26.pdf', number: '14-26', date: '12.03.2026', url: '', fileId: null },
+    { id: 'd2', name: 'Допсоглашение №2.docx', number: '2', date: '04.11.2026', url: '', fileId: null },
+  ]
+  contractQuery.value = ''
+  historyFilter.value = 'all'
+  sessionEvents.value = [
+    { id: 'hx-status', kind: 'status', at: '24.11.2026, 11:40', sort: Date.parse('2026-11-24T11:40:00'), author: 'Сергей Никитин', text: 'Этап: новый → целевой' },
+    { id: 'hx-meet', kind: 'meeting', at: '27.11.2026, 16:20', sort: Date.parse('2026-11-27T16:20:00'), author: 'Сергей Никитин', text: 'Встреча 4 декабря, 10:00' },
+  ]
+  calls.value = [{ id: 'call-1', when: '27.11.2026, 15:15', kind: 'Исходящий', line: 'Зафиксировали следующий шаг по карточке.' }]
+  invite.value = ''
+  cabinetLogin.value = ''
+  requests.value = []
+  shipments.value = []
+  apiNote.value = liveId.value ? '' : 'Демо без числового id: поля на месте, запросы к crmdot не уходят.'
+  publishTasks()
+}
+
+async function loadLive(id: number) {
+  apiNote.value = ''
+  const [people, taskRows, contactRows, commentRows, fileRows, shipRows] = await Promise.all([
+    leadCardApi.participants(id),
+    tasksApi.list({ client_id: id }).then((r) => r.data).catch(() => null),
+    leadCardApi.contacts(id),
+    leadCardApi.comments(id),
+    leadCardApi.attachments(id),
+    leadCardApi.shipments(id),
+  ])
+  void people
+  if (taskRows) tasks.value = taskRows.map((row) => ({ id: row.id, title: row.title, status: row.status, due: row.due_date || '' }))
+  if (contactRows) contacts.value = contactRows
+  if (commentRows) {
+    comments.value = commentRows.map((row: ProdComment) => ({
+      id: row.id,
+      author: row.author_name || 'Сотрудник',
+      at: (row.created_at || '').slice(0, 16),
+      text: row.content,
+    }))
+  }
+  if (fileRows) files.value = fileRows
+  if (shipRows) shipments.value = shipRows
+  if (!contactRows && !commentRows) apiNote.value = 'Прод не ответил (сеть или 401). Показан учебный фолбэк.'
+  publishTasks()
+}
+
+watch(() => props.deal?.id, () => {
+  fillDemo()
+  if (liveId.value) void loadLive(liveId.value)
+}, { immediate: true })
+
+const fieldTitle: Record<string, string> = {
+  name: 'рабочее название', legal_name: 'официальное название',
+  inn: 'ИНН', kpp: 'КПП', contacts: 'сайт', category: 'отрасль', query: 'источник',
+  city: 'город', region: 'регион', holding: 'холдинг', need_description: 'потребность',
+  is_contract: 'договор', contract_signed: 'подпись договора', contract_requisites: 'реквизиты',
+}
+
+async function saveField(field: string, value: unknown) {
+  const label = fieldTitle[field] || field
+  pushHistory('status', `Изменил(а): ${label}`)
+  tell(`Карточка: ${label}`, String(value ?? ''))
+  if (!liveId.value) return
+  const ok = await leadCardApi.patch(liveId.value, { [field]: value })
+  if (!ok) apiNote.value = 'PATCH /api/leads/{id} не прошёл. Значение осталось в карточке.'
+}
+
+async function moveStatus(next: string) {
+  status.value = next
+  pushHistory('status', `Этап: ${next}`)
+  tell('Смена этапа', next)
+  if (!liveId.value) return
+  const ok = await leadCardApi.status(liveId.value, next)
+  if (!ok) apiNote.value = 'PUT /api/leads/{id}/status не прошёл.'
+}
+
+async function backToNew() {
+  status.value = 'новый'
+  pushHistory('status', 'Вернул(а) в новые')
+  tell('Смена этапа', 'новый')
+  if (!liveId.value) return
+  const ok = await leadCardApi.returnToNew(liveId.value)
+  if (!ok) apiNote.value = 'POST /api/leads/{id}/return-to-new не прошёл.'
+}
+
+async function addContact() {
+  const body = { ...contactForm.value }
+  if (!body.phone.trim()) return
+  if (liveId.value) {
+    const created = await leadCardApi.addContact(liveId.value, body)
+    if (created) contacts.value = [...contacts.value, created]
+    else apiNote.value = 'POST /api/leads/{id}/contacts не прошёл.'
+  } else {
+    contacts.value = [...contacts.value, { id: `c-${Date.now()}`, ...body }]
+  }
+  const label = body.name || body.phone
+  pushHistory('status', `Контакт: ${label}`)
+  tell('Контакт', label)
+  contactForm.value = { name: '', position: '', phone: '' }
+}
+
+async function removeContact(id: number | string) {
+  const row = contacts.value.find((item) => item.id === id)
+  contacts.value = contacts.value.filter((item) => item.id !== id)
+  pushHistory('status', `Контакт удалён: ${row?.name || id}`)
+  tell('Контакт удалён', row?.name || String(id))
+  if (liveId.value && typeof id === 'number') await leadCardApi.deleteContact(liveId.value, id)
+}
+
+async function saveContact(row: { id: number | string; name: string; position: string; phone: string }) {
+  editing.value = null
+  pushHistory('status', `Контакт: ${row.name}`)
+  tell('Контакт', row.name)
+  if (liveId.value && typeof row.id === 'number') {
+    await leadCardApi.patchContact(liveId.value, row.id, { name: row.name, position: row.position, phone: row.phone })
+  }
+}
+
+async function addComment() {
+  const text = commentText.value.trim()
+  if (!text) return
+  comments.value = [...comments.value, { id: `m-${Date.now()}`, author: profile.full, at: nowLabel(), text }]
+  commentText.value = ''
+  tell('Комментарий', text)
+  if (liveId.value) {
+    const ok = await leadCardApi.addComment(liveId.value, text)
+    if (!ok) apiNote.value = 'POST /api/leads/{id}/comments не прошёл.'
+  }
+}
+
+function openTaskForm() {
+  taskTitle.value = ''
+  taskDescription.value = ''
+  taskAssignee.value = ''
+  taskCos.value = []
+  taskDue.value = ''
+  taskPriority.value = 'medium'
+  taskOpen.value = true
+}
+
+function toggleTaskCo(id: ManagerId) {
+  if (taskAssignee.value === id) return
+  taskCos.value = taskCos.value.includes(id)
+    ? taskCos.value.filter((item) => item !== id)
+    : [...taskCos.value, id]
+}
+
+watch(taskAssignee, (id) => {
+  if (!id) return
+  taskCos.value = taskCos.value.filter((item) => item !== id)
+})
+
+function rememberTask(id: number | string, title: string, status: string) {
+  tasks.value = [{ id, title, status, due: taskDue.value }, ...tasks.value]
+  taskOpen.value = false
+  tell('Новая задача', title)
+}
+
+function publishTasks() {
+  if (!props.deal) return
+  syncLeadTasks(props.deal.id, props.deal.company, tasks.value)
+}
+
+watch(tasks, publishTasks, { deep: true })
+watch(trackedLeadTasks, () => {
+  if (!props.deal) return
+  for (const row of trackedLeadTasks) {
+    if (row.leadId !== props.deal.id) continue
+    const local = tasks.value.find((task) => String(task.id) === row.id)
+    if (!local) continue
+    if (local.status !== row.status) local.status = row.status
+    if ((local.due || '') !== row.due) local.due = row.due
+  }
+}, { deep: true })
+
+const seenReminderNotes = new Set<string>()
+watch(reminderNotes, (list) => {
+  if (!props.deal) return
+  for (const row of list) {
+    if (row.leadId !== props.deal.id || seenReminderNotes.has(row.id)) continue
+    seenReminderNotes.add(row.id)
+    pushHistory('task', row.text)
+  }
+})
+
+async function submitTask() {
+  const title = taskTitle.value.trim()
+  if (!title) return
+  const assigneeId = Number(taskAssignee.value)
+  const coIds = taskCos.value.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0)
+  if (!liveId.value) {
+    rememberTask(`t-${Date.now()}`, title, 'todo')
+    return
+  }
+  try {
+    const body: Partial<UserTask> & { co_executor_ids?: number[] } = {
+      title,
+      description: taskDescription.value.trim(),
+      status: 'todo',
+      priority: taskPriority.value,
+      due_date: taskDue.value || undefined,
+      client_id: liveId.value,
+      tags: [],
+    }
+    if (Number.isFinite(assigneeId) && assigneeId > 0) body.assignee_id = assigneeId
+    if (coIds.length) body.co_executor_ids = coIds
+    const { data } = await tasksApi.create(body)
+    rememberTask(data.id, data.title, data.status)
+  } catch {
+    rememberTask(`t-${Date.now()}`, title, 'todo')
+    apiNote.value = 'POST /api/tasks не прошёл. Задача осталась в списке черновика.'
+  }
+}
+
+function logCall() {
+  const line = callSummary.value.trim() || callText.value.trim()
+  if (!line) return
+  calls.value = [{
+    id: `call-${Date.now()}`,
+    when: nowLabel(),
+    kind: callKind.value === 'incoming' ? 'Входящий' : 'Исходящий',
+    line,
+  }, ...calls.value]
+  callSummary.value = ''
+  callText.value = ''
+  tell('Звонок', line)
+  note.value = 'Журнал звонков в карточке есть. URL callsApi.listForLead в переданных файлах нет, поэтому запись остаётся в черновике.'
+}
+
+function issueInvite() {
+  invite.value = `https://demo.crm/enter/${props.deal?.id ?? 'lead'}-${Math.random().toString(36).slice(2, 8)}`
+  note.value = 'Ссылка кабинета собрана локально: cabinetApi.invite в переданных исходниках без URL.'
+}
+
+function previewFile(file: ProdAttachment) {
+  const name = file.original_name.toLowerCase()
+  const preview = /\.(pdf|doc|docx|png|jpe?g|webp)$/.test(name)
+  const url = preview ? `${file.url}${file.url.includes('?') ? '&' : '?'}preview=pdf` : file.url
+  window.open(url, '_blank', 'noopener')
+}
+
+function onDragLeave(event: DragEvent) {
+  const next = event.relatedTarget
+  const current = event.currentTarget
+  if (next instanceof Node && current instanceof Node && current.contains(next)) return
+  dragOver.value = false
+}
+
+async function uploadOne(file: File) {
+  tell('Файл', file.name)
+  if (!liveId.value) {
+    localFiles.value = [...localFiles.value, file.name]
+    apiNote.value = 'Демо без числового id: файл в черновике, POST /api/files не уходит.'
+    return
+  }
+  const uploaded = await leadCardApi.uploadFile(file)
+  const fileId = Number(uploaded?.id ?? uploaded?.file_id)
+  if (!uploaded || !Number.isFinite(fileId) || fileId <= 0) {
+    localFiles.value = [...localFiles.value, file.name]
+    apiNote.value = 'POST /api/files не прошёл. Файл остался в черновике.'
+    return
+  }
+  const attached = await leadCardApi.attach(liveId.value, fileId)
+  const fresh = await leadCardApi.attachments(liveId.value)
+  if (fresh) files.value = fresh
+  else {
+    files.value = [...files.value, { file_id: fileId, original_name: file.name, url: '' }]
+  }
+  apiNote.value = attached ? '' : 'POST /api/leads/{id}/attachments не прошёл.'
+}
+
+async function ingest(list: File[]) {
+  if (!list.length || uploading.value) return
+  uploading.value = true
+  dragOver.value = false
+  try {
+    for (const file of list) await uploadOne(file)
+  } finally {
+    uploading.value = false
+  }
+}
+
+function onUpload(event: Event) {
+  const input = event.target as HTMLInputElement
+  const list = Array.from(input.files ?? [])
+  input.value = ''
+  void ingest(list)
+}
+
+function onDrop(event: DragEvent) {
+  dragOver.value = false
+  void ingest(Array.from(event.dataTransfer?.files ?? []))
+}
+
+function todayLabel() {
+  const now = new Date()
+  return `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`
+}
+
+function contractFromName(name: string, url = '', fileId: number | null = null): ContractDoc {
+  const number = name.match(/№\s*([0-9]+(?:[-/][0-9]+)?)/)?.[1] ?? 'б/н'
+  return { id: `d-${Date.now()}-${name}`, name, number, date: todayLabel(), url, fileId }
+}
+
+function previewContract(row: ContractDoc) {
+  if (row.url) {
+    const preview = /\.(pdf|doc|docx|png|jpe?g|webp)$/i.test(row.name)
+    const url = preview ? `${row.url}${row.url.includes('?') ? '&' : '?'}preview=pdf` : row.url
+    window.open(url, '_blank', 'noopener')
+    return
+  }
+  const blob = new Blob([`${row.name}\n№ ${row.number} от ${row.date}\n`], { type: 'text/plain;charset=utf-8' })
+  window.open(URL.createObjectURL(blob), '_blank', 'noopener')
+}
+
+function downloadContract(row: ContractDoc) {
+  const link = document.createElement('a')
+  link.download = row.name
+  if (row.url) {
+    link.href = row.url
+    link.target = '_blank'
+    link.rel = 'noopener'
+  } else {
+    const blob = new Blob([`${row.name}\n№ ${row.number} от ${row.date}\n`], { type: 'text/plain;charset=utf-8' })
+    link.href = URL.createObjectURL(blob)
+  }
+  link.click()
+}
+
+async function removeContract(row: ContractDoc) {
+  contractFiles.value = contractFiles.value.filter((item) => item.id !== row.id)
+  pushHistory('file', `Откреплён договор ${row.name}`)
+  tell('Договор откреплён', row.name)
+  if (liveId.value && row.fileId) await leadCardApi.detach(liveId.value, row.fileId)
+}
+
+async function uploadContract(file: File) {
+  tell('Договор', file.name)
+  if (!liveId.value) {
+    contractFiles.value = [contractFromName(file.name), ...contractFiles.value]
+    return
+  }
+  const uploaded = await leadCardApi.uploadFile(file)
+  const fileId = Number(uploaded?.id ?? uploaded?.file_id)
+  if (!uploaded || !Number.isFinite(fileId) || fileId <= 0) {
+    contractFiles.value = [contractFromName(file.name), ...contractFiles.value]
+    apiNote.value = 'POST /api/files не прошёл. Договор остался в черновике.'
+    return
+  }
+  const attached = await leadCardApi.attach(liveId.value, fileId)
+  contractFiles.value = [contractFromName(file.name, '', fileId), ...contractFiles.value]
+  if (!attached) apiNote.value = 'POST /api/leads/{id}/attachments не прошёл.'
+}
+
+async function ingestContracts(list: File[]) {
+  if (!list.length || contractUploading.value) return
+  contractUploading.value = true
+  contractDrag.value = false
+  try {
+    for (const file of list) await uploadContract(file)
+  } finally {
+    contractUploading.value = false
+  }
+}
+
+function onContractUpload(event: Event) {
+  const input = event.target as HTMLInputElement
+  const list = Array.from(input.files ?? [])
+  input.value = ''
+  void ingestContracts(list)
+}
+
+function onContractLeave(event: DragEvent) {
+  const next = event.relatedTarget
+  const current = event.currentTarget
+  if (next instanceof Node && current instanceof Node && current.contains(next)) return
+  contractDrag.value = false
+}
+
+function onContractDrop(event: DragEvent) {
+  contractDrag.value = false
+  void ingestContracts(Array.from(event.dataTransfer?.files ?? []))
+}
+
+const funnel = [...NEW_FUNNEL, ...PARKED_STATUSES]
+
+const historyFilters: Array<{ id: typeof historyFilter.value; label: string }> = [
+  { id: 'all', label: 'Все' },
+  { id: 'call', label: 'Звонки' },
+  { id: 'comment', label: 'Комментарии' },
+  { id: 'task', label: 'Задачи' },
+  { id: 'meeting', label: 'Встречи' },
+  { id: 'status', label: 'Статусы' },
+  { id: 'file', label: 'Файлы' },
+]
+const historyLabel: Record<HistoryKind, string> = {
+  call: 'Звонок',
+  comment: 'Комментарий',
+  task: 'Задача',
+  meeting: 'Встреча',
+  status: 'Статус',
+  file: 'Файл',
+  contract: 'Договор',
+}
+
+function eventTime(at: string, fallback = 0): number {
+  const match = at.match(/(\d{2})\.(\d{2})\.(\d{4})(?:(?:,|\s)+(\d{2}):(\d{2}))?/)
+  if (!match) return fallback
+  return new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1]), Number(match[4] || 0), Number(match[5] || 0)).getTime()
+}
+
+function nowLabel(): string {
+  const now = new Date()
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${pad(now.getDate())}.${pad(now.getMonth() + 1)}.${now.getFullYear()}, ${pad(now.getHours())}:${pad(now.getMinutes())}`
+}
+
+function pushHistory(kind: HistoryKind, text: string) {
+  const at = nowLabel()
+  sessionEvents.value = [{ id: `hx-${Date.now()}`, kind, at, sort: Date.now(), author: profile.full, text }, ...sessionEvents.value]
+}
+
+function tell(title: string, body: string) {
+  const deal = props.deal
+  if (!deal) return
+  notifyLeadChange({
+    leadId: deal.id,
+    live: Boolean(liveId.value),
+    actorId: profile.id,
+    actorName: profile.full,
+    assignee: { id: deal.managerId, name: managerById(deal.managerId).full },
+    coExecutors: deal.coExecutorIds.map((id) => ({ id, name: managerById(id).full })),
+    title,
+    body,
+  })
+}
+
+const timeline = computed<HistoryItem[]>(() => {
+  const rows: HistoryItem[] = [...sessionEvents.value]
+  calls.value.forEach((row, index) => {
+    rows.push({ id: `call-${row.id}`, kind: 'call', at: row.when, sort: eventTime(row.when, 1_700_000_000_000 - index), author: profile.full, text: `${row.kind}. ${row.line}` })
+  })
+  comments.value.forEach((row, index) => {
+    rows.push({ id: `comment-${row.id}`, kind: 'comment', at: row.at, sort: eventTime(row.at, 1_690_000_000_000 - index), author: row.author, text: row.text })
+  })
+  tasks.value.forEach((row, index) => {
+    rows.push({ id: `task-${row.id}`, kind: 'task', at: 'в работе', sort: 1_680_000_000_000 - index, author: profile.full, text: row.title })
+  })
+  localFiles.value.forEach((name, index) => {
+    rows.push({ id: `file-${name}`, kind: 'file', at: 'в карточке', sort: 1_670_000_000_000 - index, author: profile.full, text: name })
+  })
+  files.value.forEach((row) => {
+    rows.push({ id: `att-${row.file_id}`, kind: 'file', at: 'вложение', sort: row.file_id, author: profile.full, text: row.original_name })
+  })
+  contractFiles.value.forEach((row, index) => {
+    rows.push({ id: `contract-${row.id}`, kind: 'contract', at: row.date, sort: eventTime(row.date, 1_660_000_000_000 - index), author: profile.full, text: `№ ${row.number}. ${row.name}` })
+  })
+  return rows.sort((a, b) => b.sort - a.sort)
+})
+
+const visibleHistory = computed(() => {
+  if (historyFilter.value === 'all') return timeline.value
+  if (historyFilter.value === 'file') return timeline.value.filter((row) => row.kind === 'file' || row.kind === 'contract')
+  return timeline.value.filter((row) => row.kind === historyFilter.value)
+})
+
+const leadNotices = computed(() => leadNoticeLog.filter((row) => row.leadId === props.deal?.id))
+
+const shipmentCount = computed(() => props.deal?.shipmentsPlus ?? 0)
+const shipmentSum = computed(() => (shipmentCount.value > 0 ? props.deal?.sum ?? 0 : 0))
+const avgCheck = computed(() => (shipmentCount.value ? Math.round(shipmentSum.value / shipmentCount.value) : 0))
+const currentContract = computed(() => contractFiles.value[0] ?? null)
+const lastTouch = computed(() => {
+  const call = calls.value[0]
+  return call ? `${call.when} · ${call.kind}` : 'Пока нет'
+})
+
+function beginReply(item: ActivityItem) {
+  activityReply.value = { id: item.id, kind: item.kind, author: item.author, text: item.text }
+}
+
+function onActivityReply(item: ActivityItem) {
+  beginReply(item)
+}
+
+function onActivityMenu(item: ActivityItem, event: MouseEvent) {
+  event.preventDefault()
+  const node = event.currentTarget
+  if (!(node instanceof HTMLElement)) return
+  openContextMenu(event.clientX, event.clientY, [
+    { id: 'reply', label: 'Ответить', run: () => beginReply(item) },
+    { id: 'copy', label: 'Скопировать текст', run: () => void navigator.clipboard?.writeText(item.text) },
+  ])
+}
+
+function onSwipeDown(item: ActivityItem, event: PointerEvent) {
+  if (event.button !== 0) return
+  swipeStart = { id: item.id, x: event.clientX, y: event.clientY, pointerId: event.pointerId }
+}
+
+function onSwipeMove(event: PointerEvent) {
+  if (!swipeStart || event.pointerId !== swipeStart.pointerId) return
+  const dx = event.clientX - swipeStart.x
+  const dy = event.clientY - swipeStart.y
+  if (Math.abs(dy) > Math.abs(dx) && Math.abs(dx) < 8) return
+  swipeX.value = { ...swipeX.value, [swipeStart.id]: Math.max(0, Math.min(72, dx)) }
+}
+
+function onSwipeUp(item: ActivityItem, event: PointerEvent) {
+  if (!swipeStart || event.pointerId !== swipeStart.pointerId) return
+  const dx = swipeX.value[item.id] || 0
+  swipeX.value = { ...swipeX.value, [item.id]: 0 }
+  swipeStart = null
+  if (dx >= 48) beginReply(item)
+}
+
+function clockOf(at: string) {
+  const match = at.match(/(\d{2}:\d{2})/)
+  return match ? match[1] : at
+}
+
+function isMine(item: ActivityItem) {
+  return item.author === profile.full
+}
+
+function sendActivity() {
+  const text = activityDraft.value.trim()
+  if (!text) return
+  activity.value = [...activity.value, {
+    id: `act-${Date.now()}`,
+    kind: 'message',
+    at: nowLabel(),
+    author: profile.full,
+    text,
+    replyTo: activityReply.value ? { ...activityReply.value } : undefined,
+  }]
+  activityDraft.value = ''
+  activityReply.value = null
+}
+
+function onActivityKey(event: KeyboardEvent) {
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault()
+    sendActivity()
+  }
+}
+
+function statusLabel(status: string) {
+  if (status === 'todo') return 'К выполнению'
+  if (status === 'in_progress' || status === 'doing') return 'В работе'
+  if (status === 'done') return 'Готово'
+  if (status === 'cancelled') return 'Отменена'
+  return status
+}
+</script>
+
+<template>
+  <p v-if="apiNote || note" class="banner">{{ apiNote || note }}</p>
+  <p v-if="dadataToast" class="toast" role="status">{{ dadataToast }}</p>
+
+  <div v-if="section === 'main'" class="main-split">
+    <section class="main-col">
+      <h2>Основное</h2>
+      <div class="cell">
+        <span class="field-label">Приоритет</span>
+        <span class="chips">
+          <button type="button" class="chip-btn" :class="{ on: priority === 'high' }" @click="priority = 'high'">Высокий</button>
+          <button type="button" class="chip-btn" :class="{ on: priority === 'medium' }" @click="priority = 'medium'">Средний</button>
+          <button type="button" class="chip-btn" :class="{ on: priority === 'low' }" @click="priority = 'low'">Низкий</button>
+        </span>
+      </div>
+      <label class="cell"><span class="field-label">Отрасль</span><input v-model="category" class="field" @change="saveField('category', category)" /></label>
+      <label class="cell"><span class="field-label">Холдинг</span><input v-model="holding" class="field" @change="saveField('holding', holding)" /></label>
+      <label class="cell"><span class="field-label">Сайт</span><input v-model="site" class="field" @change="saveField('contacts', site)" /></label>
+      <label class="cell"><span class="field-label">Регион</span><input v-model="region" class="field" @change="saveField('region', region)" /></label>
+      <label class="cell"><span class="field-label">Потребность</span><textarea v-model="need" class="field" rows="2" @change="saveField('need_description', need)" /></label>
+      <label class="cell"><span class="field-label">Важно знать</span><textarea v-model="important" class="field" rows="2" @change="pushHistory('status', 'Изменил(а): важно знать')" /></label>
+    </section>
+    <aside class="side-col">
+      <article class="summary">
+        <h3>Договор</h3>
+        <p class="note">{{ contractSigned ? 'Подписан' : currentContract ? 'На согласовании' : 'Нет договора' }}</p>
+        <p v-if="currentContract"><b>№ {{ currentContract.number }}</b> · {{ currentContract.date }}</p>
+        <p v-else class="note">Номер и дата появятся после загрузки договора.</p>
+        <button type="button" class="btn-ghost" @click="emit('open-section', 'contract')">К договорам</button>
+      </article>
+      <article class="summary">
+        <h3>Краткая сводка</h3>
+        <dl>
+          <div><dt>Сумма отгрузок</dt><dd>{{ formatRub(shipmentSum) }}</dd></div>
+          <div><dt>Количество отгрузок</dt><dd>{{ shipmentCount }}</dd></div>
+          <div><dt>Средний чек</dt><dd>{{ formatRub(avgCheck) }}</dd></div>
+          <div><dt>Последнее взаимодействие</dt><dd>{{ lastTouch }}</dd></div>
+        </dl>
+      </article>
+    </aside>
+  </div>
+
+  <div v-else-if="section === 'activity'" class="activity">
+    <h2>Взаимодействие</h2>
+    <div class="feed log">
+      <div
+        v-for="item in activity"
+        :key="item.id"
+        class="run"
+        :class="{ mine: isMine(item) }"
+      >
+        <div class="swipe" :class="{ armed: (swipeX[item.id] || 0) > 24 }">
+          <span class="swipe-icon" aria-hidden="true">↩</span>
+          <article
+            class="bubble tail"
+            :class="{ mine: isMine(item) }"
+            :style="{ transform: `translateX(${swipeX[item.id] || 0}px)` }"
+            data-ctx="lead-activity"
+            :data-ctx-id="item.id"
+            :data-ctx-text="item.text"
+            @contextmenu="onActivityMenu(item, $event)"
+            @activity-reply="onActivityReply(item)"
+            @pointerdown="onSwipeDown(item, $event)"
+            @pointermove="onSwipeMove"
+            @pointerup="onSwipeUp(item, $event)"
+            @pointercancel="onSwipeUp(item, $event)"
+          >
+            <div class="sheet">
+              <header v-if="!isMine(item)"><b>{{ item.author }}</b></header>
+              <p class="kind">{{ activityLabel[item.kind] }}</p>
+              <button v-if="item.replyTo" type="button" class="quote">
+                <b>{{ item.replyTo.author }}</b>
+                <span>{{ activityLabel[item.replyTo.kind] }} · {{ item.replyTo.text }}</span>
+              </button>
+              <p class="copy">{{ item.text }}<span class="stamp">{{ clockOf(item.at) }}</span></p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </div>
+    <form class="composer" @submit.prevent="sendActivity">
+      <p v-if="activityReply" class="quote preview">
+        Ответ: {{ activityLabel[activityReply.kind] }} · {{ activityReply.text }}
+        <button type="button" aria-label="Отменить ответ" @click="activityReply = null">×</button>
+      </p>
+      <div class="composer-line">
+        <textarea v-model="activityDraft" rows="1" placeholder="Сообщение, Enter — отправить" aria-label="Сообщение" @keydown="onActivityKey"></textarea>
+        <button class="btn-primary send" type="submit">Отправить</button>
+      </div>
+    </form>
+  </div>
+
+  <div v-else-if="section === 'requisites'" class="pane-grid">
+    <h2 class="span-2">Реквизиты и компания</h2>
+    <label class="cell">
+      <span class="field-label">Рабочее название</span>
+      <input
+        v-model="workingName"
+        class="field"
+        placeholder="Рабочее название"
+        title="Как менеджер называет клиента. В поиск попадает и оно, и официальное"
+        aria-label="Рабочее название"
+        @change="saveField('name', workingName)"
+      />
+    </label>
+    <label class="cell suggest" data-dadata-root>
+      <span class="field-label">Официальное название</span>
+      <input
+        v-model="legalName"
+        class="field"
+        placeholder="Официальное название — из DaData"
+        title="Название из ЕГРЮЛ. DaData пишет сюда, рабочее название не меняет"
+        aria-label="Официальное название"
+        @input="onLegalInput"
+        @change="saveField('legal_name', legalName)"
+      />
+      <ul v-if="partyHits.length && partyAnchor === 'legal'" class="suggest-list" role="listbox">
+        <li v-for="(hit, index) in partyHits" :key="`${hit.inn}-${index}`">
+          <button type="button" @click="applyParty(hit)">
+            <b>{{ hit.short_name || hit.value || hit.legal_name }}</b>
+            <span class="note">{{ hit.inn }}<template v-if="hit.address"> · {{ hit.address }}</template></span>
+          </button>
+        </li>
+      </ul>
+    </label>
+    <label class="cell suggest" data-dadata-root>
+      <span class="field-label">ИНН</span>
+      <input v-model="inn" class="field mono" aria-label="ИНН" @input="onInnInput" @change="saveField('inn', inn)" />
+      <ul v-if="partyHits.length && partyAnchor === 'inn'" class="suggest-list" role="listbox">
+        <li v-for="(hit, index) in partyHits" :key="`${hit.inn}-inn-${index}`">
+          <button type="button" @click="applyParty(hit)">
+            <b>{{ hit.short_name || hit.value || hit.legal_name }}</b>
+            <span class="note">{{ hit.inn }}<template v-if="hit.address"> · {{ hit.address }}</template></span>
+          </button>
+        </li>
+      </ul>
+    </label>
+    <label class="cell"><span class="field-label">КПП</span><input v-model="kpp" class="field mono" @change="saveField('kpp', kpp)" /></label>
+    <label class="cell"><span class="field-label">ОГРН</span><input v-model="ogrn" class="field mono" /></label>
+    <label class="cell"><span class="field-label">Сайт</span><input v-model="site" class="field" @change="saveField('contacts', site)" /></label>
+    <label class="cell span-2"><span class="field-label">Адрес</span><input v-model="address" class="field" /></label>
+    <div class="cell span-2">
+      <span class="field-label">Карты</span>
+      <span class="chips">
+        <a class="btn-ghost" :href="maps('yandex')" target="_blank" rel="noopener">Яндекс.Карты</a>
+        <a class="btn-ghost" :href="maps('2gis')" target="_blank" rel="noopener">2ГИС</a>
+      </span>
+    </div>
+    <label class="cell"><span class="field-label">ОКВЭД</span><input v-model="okved" class="field" /></label>
+    <label class="cell"><span class="field-label">Отрасль</span><input v-model="category" class="field" @change="saveField('category', category)" /></label>
+    <label class="cell"><span class="field-label">Источник</span><input v-model="source" class="field" @change="saveField('query', source)" /></label>
+    <label class="cell"><span class="field-label">Город</span><input v-model="city" class="field" @change="saveField('city', city)" /></label>
+    <label class="cell"><span class="field-label">Регион</span><input v-model="region" class="field" @change="saveField('region', region)" /></label>
+    <label class="cell"><span class="field-label">Холдинг</span><input v-model="holding" class="field" @change="saveField('holding', holding)" /></label>
+    <label class="cell span-2"><span class="field-label">Потребность</span><textarea v-model="need" class="field" rows="3" @change="saveField('need_description', need)" /></label>
+    <div class="cell span-2">
+      <span class="field-label">Этап</span>
+      <span class="chips">
+        <button v-for="item in funnel" :key="item" type="button" class="chip-btn" :class="{ on: status === item }" @click="moveStatus(item)">{{ item }}</button>
+        <button type="button" class="btn-ghost" @click="backToNew">Вернуть в новые</button>
+      </span>
+    </div>
+  </div>
+
+  <div v-else-if="section === 'work'" class="pane-grid">
+    <h2 class="span-2">Работа, задачи и встречи</h2>
+    <div class="cell span-2">
+      <span class="chips">
+        <button type="button" class="btn-primary" @click="openTaskForm">Поставить задачу</button>
+      </span>
+    </div>
+    <article v-for="task in tasks" :key="task.id" class="card span-2">
+      <b>{{ task.title }}</b>
+      <span class="note">{{ statusLabel(task.status) }}</span>
+    </article>
+    <p v-if="!tasks.length" class="empty span-2">Задач по этому лиду пока нет</p>
+  </div>
+
+  <div v-else-if="section === 'contacts'" class="pane-grid">
+    <h2 class="span-2">Контакты</h2>
+    <article v-for="row in contacts" :key="row.id" class="card span-2">
+      <template v-if="editing === row.id">
+        <div class="pane-grid inner">
+          <label class="cell"><span class="field-label">Имя</span><input v-model="row.name" class="field" /></label>
+          <label class="cell"><span class="field-label">Должность</span><input v-model="row.position" class="field" /></label>
+          <label class="cell"><span class="field-label">Телефон</span><input v-model="row.phone" class="field" /></label>
+          <div class="cell">
+            <span class="field-label" aria-hidden="true"></span>
+            <button type="button" class="btn-primary stretch" @click="saveContact(row)">Сохранить</button>
+          </div>
+        </div>
+      </template>
+      <template v-else>
+        <div class="who">
+          <b>{{ row.name || 'Без имени' }}</b>
+          <span class="note">{{ row.position }} · {{ row.phone }}</span>
+        </div>
+        <span class="chips">
+          <button type="button" class="btn-ghost" @click="editing = row.id">Править</button>
+          <button type="button" class="btn-ghost" @click="removeContact(row.id)">Удалить</button>
+        </span>
+      </template>
+    </article>
+    <label class="cell"><span class="field-label">Имя</span><input v-model="contactForm.name" class="field" placeholder="Имя" aria-label="Имя контакта" /></label>
+    <label class="cell"><span class="field-label">Должность</span><input v-model="contactForm.position" class="field" placeholder="Должность" aria-label="Должность" /></label>
+    <label class="cell"><span class="field-label">Телефон</span><input v-model="contactForm.phone" class="field" placeholder="Телефон" aria-label="Телефон" /></label>
+    <div class="cell">
+      <span class="field-label" aria-hidden="true"></span>
+      <button type="button" class="btn-primary stretch" @click="addContact">Добавить</button>
+    </div>
+  </div>
+
+  <div v-else-if="section === 'realizations'" class="pane-grid">
+    <h2 class="span-2">Реализации</h2>
+    <p v-if="!shipments.length" class="empty span-2">Реализаций пока нет</p>
+    <div v-else class="ship head span-2">
+      <span>Дата</span><span>Поставщик</span><span>Комментарий</span><span>Сумма</span>
+    </div>
+    <article v-for="row in shipments" :key="row.id" class="card ship span-2">
+      <b>{{ row.shipped_at || '—' }}</b>
+      <span>{{ row.supplier_name || '—' }}</span>
+      <span>{{ row.comment || '—' }}</span>
+      <b class="sum">{{ row.amount ?? '—' }}</b>
+    </article>
+  </div>
+
+  <div v-else-if="section === 'contract'" class="pane-grid">
+    <h2 class="span-2">Договоры и банк</h2>
+    <label class="cell check"><input v-model="contractOn" type="checkbox" @change="saveField('is_contract', contractOn)" /><span>Договор</span></label>
+    <div class="cell">
+      <span class="field-label">Подпись</span>
+      <button type="button" class="chip-btn stretch" :class="{ on: contractSigned }" @click="contractSigned = !contractSigned; saveField('contract_signed', contractSigned)">{{ contractSigned ? 'Подписан' : 'Не подписан' }}</button>
+    </div>
+    <label class="cell"><span class="field-label">БИК</span><input v-model="bik" class="field mono" placeholder="9 цифр" @change="bankLine = bik ? `БИК ${bik}` : bankLine" /></label>
+    <div class="cell">
+      <span class="field-label" aria-hidden="true"></span>
+      <button type="button" class="btn-ghost stretch" @click="liveId && leadCardApi.contractTask(liveId)">Задача на договор</button>
+    </div>
+    <p v-if="bankLine" class="note span-2">{{ bankLine }}</p>
+    <label class="cell span-2"><span class="field-label">Реквизиты</span><textarea v-model="requisites" class="field" rows="4" placeholder="Расчётный счёт и банк" @change="saveField('contract_requisites', requisites)" /></label>
+    <h3 class="span-2 section-title">Файлы договоров</h3>
+    <label
+      class="drop span-2"
+      :class="{ over: contractDrag, busy: contractUploading }"
+      @dragenter.prevent="contractDrag = true"
+      @dragover.prevent="contractDrag = true"
+      @dragleave="onContractLeave"
+      @drop.prevent="onContractDrop"
+    >
+      <Icon name="clip" />
+      <span>{{ contractUploading ? 'Загрузка…' : 'Перетащите договор' }}</span>
+      <input type="file" multiple :disabled="contractUploading" @change="onContractUpload" />
+    </label>
+    <label class="cell span-2">
+      <span class="field-label">Поиск</span>
+      <span class="search-box">
+        <Icon name="search" />
+        <input v-model="contractQuery" class="field" placeholder="Поиск по договорам…" aria-label="Поиск по договорам" />
+      </span>
+    </label>
+    <p v-if="contractQuery.trim() && !visibleContracts.length" class="empty span-2">Ничего не найдено</p>
+    <article v-for="row in visibleContracts" :key="row.id" class="card span-2">
+      <div class="who">
+        <b>{{ row.name }}</b>
+        <span class="note">№ {{ row.number }} · {{ row.date }}</span>
+      </div>
+      <span class="chips">
+        <button type="button" class="btn-ghost" @click="previewContract(row)">Открыть</button>
+        <button type="button" class="btn-ghost" @click="downloadContract(row)">Скачать</button>
+        <button type="button" class="btn-ghost" @click="removeContract(row)">Удалить</button>
+      </span>
+    </article>
+  </div>
+
+  <div v-else-if="section === 'cabinet'" class="pane-grid">
+    <h2 class="span-2">Личный кабинет</h2>
+    <p class="hint span-2">Одноразовая ссылка. Клиент сам задаёт пароль и попадает в оборудование, дефектовку и заявки.</p>
+    <div class="cell">
+      <span class="field-label">Вход</span>
+      <button type="button" class="btn-primary stretch" @click="issueInvite">{{ invite ? 'Новая ссылка' : 'Ссылка для входа' }}</button>
+    </div>
+    <label class="cell"><span class="field-label">Ссылка</span><input class="field" readonly :value="invite || 'Ссылка ещё не создана'" aria-label="Ссылка кабинета" /></label>
+    <p v-if="cabinetLogin" class="note span-2">Вход: {{ cabinetLogin }}</p>
+    <p class="empty span-2">{{ requests.length ? requests.join(', ') : 'Заявок из кабинета пока нет' }}</p>
+  </div>
+
+  <div v-else-if="section === 'calls'" class="pane-grid">
+    <h2 class="span-2">Звонки и расшифровки</h2>
+    <div class="cell">
+      <span class="field-label">Направление</span>
+      <div class="seg">
+        <button type="button" :class="{ on: callKind === 'outgoing' }" @click="callKind = 'outgoing'">Исходящий</button>
+        <button type="button" :class="{ on: callKind === 'incoming' }" @click="callKind = 'incoming'">Входящий</button>
+      </div>
+    </div>
+    <label class="cell"><span class="field-label">Суть</span><input v-model="callSummary" class="field" placeholder="Одно предложение" aria-label="Суть звонка" /></label>
+    <label class="cell span-2"><span class="field-label">Расшифровка</span><textarea v-model="callText" class="field" rows="3" placeholder="Расшифровка" /></label>
+    <div class="cell span-2">
+      <span class="field-label" aria-hidden="true"></span>
+      <span class="chips"><button type="button" class="btn-primary" @click="logCall">Записать звонок</button></span>
+    </div>
+    <article v-for="row in calls" :key="row.id" class="card span-2">
+      <div class="who"><b>{{ row.kind }}</b><span class="note">{{ row.when }}</span></div>
+      <span class="note">{{ row.line }}</span>
+    </article>
+  </div>
+
+  <div v-else-if="section === 'files'" class="pane-grid">
+    <h2 class="span-2">Файлы и вложения</h2>
+    <label
+      class="drop span-2"
+      :class="{ over: dragOver, busy: uploading }"
+      @dragenter.prevent="dragOver = true"
+      @dragover.prevent="dragOver = true"
+      @dragleave="onDragLeave"
+      @drop.prevent="onDrop"
+    >
+      <Icon name="clip" />
+      <span>{{ uploading ? 'Загрузка…' : 'Перетащите файл' }}</span>
+      <input type="file" multiple :disabled="uploading" @change="onUpload" />
+    </label>
+    <article v-for="name in localFiles" :key="name" class="card span-2"><b>{{ name }}</b></article>
+    <article v-for="file in files" :key="file.file_id" class="card span-2">
+      <button type="button" class="link" @click="previewFile(file)">{{ file.original_name }}</button>
+      <button type="button" class="btn-ghost" @click="leadCardApi.detach(liveId || 0, file.file_id)">Открепить</button>
+    </article>
+    <p class="hint span-2">Документы .doc, PDF и изображения открываются с предпросмотром.</p>
+  </div>
+
+  <div v-else-if="section === 'comments'" class="pane-grid">
+    <h2 class="span-2">Комментарии и история</h2>
+    <article v-for="row in comments" :key="row.id" class="card comment span-2">
+      <div class="who"><b>{{ row.author }}</b><span class="note">{{ row.at }}</span></div>
+      <p>{{ row.text }}</p>
+    </article>
+    <label class="cell"><span class="field-label">Комментарий</span><input v-model="commentText" class="field" placeholder="Комментарий по лиду…" aria-label="Комментарий" @keydown.enter.prevent="addComment" /></label>
+    <div class="cell">
+      <span class="field-label" aria-hidden="true"></span>
+      <button type="button" class="btn-primary stretch" @click="addComment">Отправить</button>
+    </div>
+  </div>
+
+  <div v-else-if="section === 'history'" class="pane-grid">
+    <h2 class="span-2">История</h2>
+    <div class="chips span-2">
+      <button v-for="item in historyFilters" :key="item.id" type="button" class="chip-btn" :class="{ on: historyFilter === item.id }" @click="historyFilter = item.id">{{ item.label }}</button>
+    </div>
+    <p v-if="!visibleHistory.length" class="empty span-2">Событий этого типа пока нет</p>
+    <article v-for="row in visibleHistory" :key="row.id" class="card history span-2">
+      <div class="who">
+        <span class="badge">{{ historyLabel[row.kind] }}</span>
+        <b>{{ row.text }}</b>
+        <span class="note">{{ row.author }} · {{ row.at }}</span>
+      </div>
+    </article>
+    <aside class="card notice-log span-2">
+      <b>Уведомления</b>
+      <p v-if="!leadNotices.length" class="note">Ответственный и соисполнители получат колокольчик, когда карточка изменится. Автор изменения в список не входит.</p>
+      <p v-for="row in leadNotices" :key="row.id" class="note">{{ row.at }} · {{ row.recipients.length ? row.recipients.join(', ') : 'без получателей' }} · {{ row.channels.join(', ') || 'не отправлено' }}</p>
+    </aside>
+  </div>
+
+  <OverlayBackdrop :open="taskOpen" :z="80" float @close="taskOpen = false">
+    <form class="task-sheet" @click.stop @submit.prevent="submitTask">
+      <header class="task-head">
+        <h2>Новая задача</h2>
+        <button type="button" class="icon-x" aria-label="Закрыть" @click="taskOpen = false"><Icon name="close" /></button>
+      </header>
+      <div class="task-grid">
+        <label class="cell span-2"><span class="field-label">Название задачи</span><input v-model="taskTitle" class="field" required aria-label="Название задачи" /></label>
+        <label class="cell span-2"><span class="field-label">Описание</span><textarea v-model="taskDescription" class="field" rows="3" aria-label="Описание" /></label>
+        <label class="cell">
+          <span class="field-label">Исполнитель</span>
+          <select v-model="taskAssignee" class="field" aria-label="Исполнитель">
+            <option value="">Не назначен</option>
+            <option v-for="person in managers" :key="person.id" :value="person.id">{{ person.full }}</option>
+          </select>
+        </label>
+        <div class="cell">
+          <span class="field-label">Соисполнители</span>
+          <span class="chips">
+            <button
+              v-for="person in managers"
+              :key="person.id"
+              type="button"
+              class="chip-btn"
+              :class="{ on: taskCos.includes(person.id) }"
+              :disabled="taskAssignee === person.id"
+              @click="toggleTaskCo(person.id)"
+            >{{ person.name }}</button>
+          </span>
+        </div>
+        <label class="cell"><span class="field-label">Срок</span><input v-model="taskDue" class="field" type="date" aria-label="Срок" /></label>
+        <label class="cell">
+          <span class="field-label">Приоритет</span>
+          <select v-model="taskPriority" class="field" aria-label="Приоритет">
+            <option v-for="item in priorityOptions" :key="item.id" :value="item.id">{{ item.label }}</option>
+          </select>
+        </label>
+        <label class="cell span-2">
+          <span class="field-label">Привязка</span>
+          <input class="field" readonly :value="`Лид: ${deal?.company || 'без названия'}`" aria-label="Лид" />
+        </label>
+      </div>
+      <footer class="task-actions">
+        <button type="button" class="btn-ghost" @click="taskOpen = false">Отмена</button>
+        <button type="submit" class="btn-primary">Поставить задачу</button>
+      </footer>
+    </form>
+  </OverlayBackdrop>
+</template>
+
+<style scoped>
+.pane-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: end;
+}
+.pane-grid > * { min-width: 0; }
+.span-2 { grid-column: 1 / -1; }
+.inner { grid-column: 1 / -1; }
+h2 {
+  margin: 0;
+  align-self: stretch;
+  justify-self: start;
+  grid-column: 1 / -1;
+  width: 100%;
+  text-align: left;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.main-split { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, 0.8fr); gap: 16px; align-items: start; }
+.main-col, .side-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.main-col { gap: 4px; }
+.main-col textarea.field { height: 52px; min-height: 52px; padding: 6px 12px; }
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--lead-line);
+  background: var(--lead-side);
+}
+.summary h3 { margin: 0; font-size: 16px; }
+.summary dl { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+.summary dl div { display: flex; justify-content: space-between; gap: 12px; }
+.summary dt { color: var(--muted); font-size: 13px; }
+.summary dd { margin: 0; font-weight: 700; text-align: right; }
+.activity { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.feed.log { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 4px 2px 8px; background: transparent; }
+.run { display: flex; flex-direction: column; align-items: flex-start; align-self: flex-start; width: max-content; max-width: 78%; gap: 3px; margin-top: 8px; }
+.run.mine { align-self: flex-end; align-items: flex-end; }
+.swipe { position: relative; display: flex; align-items: center; }
+.swipe-icon {
+  position: absolute;
+  left: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--lead-side);
+  color: var(--accent);
+  font-weight: 700;
+  opacity: 0;
+  transform: scale(0.8);
+}
+.swipe.armed .swipe-icon { opacity: 1; transform: scale(1); }
+.bubble { display: flex; align-items: flex-end; width: fit-content; max-width: 100%; min-width: 0; transition: transform 0.16s ease; touch-action: pan-y; }
+.bubble .sheet { background: #f2f4f7; color: var(--ink); border: 0; border-radius: 15px 15px 15px 5px; padding: 6px 9px 4px; width: fit-content; max-width: 100%; }
+.bubble.mine .sheet { background: #d4e8f8; color: #102033; border-radius: 15px 15px 5px 15px; }
+.bubble header { display: flex; gap: 8px; }
+.bubble header b { color: #2b5278; font-size: 13px; }
+.kind { margin: 0; font-size: 11px; font-weight: 700; color: #2b5278; }
+.bubble .quote { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; margin: 2px 0 4px; padding: 1px 0 1px 8px; border: 0; border-left: 3px solid #3d8fd1; background: transparent; color: inherit; text-align: left; max-width: 100%; }
+.bubble .quote b { color: #2b5278; font-size: 13px; }
+.bubble .quote span { font-size: 13px; opacity: 0.82; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bubble p.copy { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.stamp { float: right; margin: 4px 0 0 8px; color: var(--muted); font-size: 11px; line-height: 14px; }
+.activity .composer { border-top: 1px solid var(--hairline); padding-top: 8px; display: flex; flex-direction: column; gap: 6px; margin-top: auto; }
+.activity .composer .quote.preview { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 0 0 8px; border-left: 3px solid #3d8fd1; color: var(--ink); font-size: 13px; }
+.activity .composer .quote.preview button { margin-left: auto; border: 0; background: transparent; font-size: 18px; color: var(--muted); }
+.composer-line { display: flex; align-items: flex-end; gap: 8px; }
+.composer-line textarea { flex: 1 1 auto; width: auto; min-width: 0; min-height: 44px; height: 44px; resize: none; border-radius: 14px; border: 1px solid var(--line); background: var(--field); padding: 11px 12px; }
+.composer-line .send { flex: 0 0 auto; height: 44px; }
+@media (max-width: 860px) {
+  .main-split { grid-template-columns: minmax(0, 1fr); }
+}
+.cell { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.suggest { position: relative; }
+.suggest-list {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 12px;
+  border: 1px solid var(--lead-line);
+  background: var(--lead-bg);
+  box-shadow: var(--shadow);
+  max-height: 240px;
+  overflow: auto;
+}
+.suggest-list button {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  padding: 8px 10px;
+  text-align: left;
+}
+.suggest-list button:hover { background: var(--lead-side); }
+.toast {
+  position: fixed;
+  z-index: 80;
+  right: 24px;
+  bottom: 24px;
+  max-width: 360px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid var(--lead-line);
+  background: var(--lead-bg);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.field-label { min-height: 16px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.field, textarea.field {
+  width: 100%;
+  box-sizing: border-box;
+  height: 42px;
+  min-height: 42px;
+  border-radius: 12px;
+  border: 1px solid var(--lead-line);
+  background: var(--lead-side);
+  padding: 0 12px;
+}
+textarea.field { height: auto; min-height: 96px; padding: 10px 12px; resize: vertical; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.stretch { width: 100%; min-height: 42px; }
+.btn-ghost {
+  border-color: var(--lead-line);
+  background: var(--lead-bg);
+  min-height: 42px;
+}
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chip-btn {
+  min-height: 42px;
+  border: 1px solid var(--lead-line);
+  background: var(--lead-bg);
+  border-radius: 999px;
+  padding: 8px 12px;
+}
+.chip-btn.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.check {
+  min-height: 42px;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--lead-line);
+  border-radius: 12px;
+  background: var(--lead-side);
+}
+.banner, .empty, .card, .hint {
+  border: 1px solid var(--lead-line);
+  border-radius: 16px;
+  background: var(--lead-side);
+}
+.banner, .empty, .hint { margin: 0; padding: 14px 16px; color: var(--muted); }
+.banner { margin-bottom: 16px; color: var(--ink); }
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 16px;
+  align-items: center;
+  padding: 12px 14px;
+  align-self: stretch;
+}
+.comment, .history, .notice-log { grid-template-columns: minmax(0, 1fr); }
+.badge {
+  display: inline-flex;
+  width: fit-content;
+  margin-bottom: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--lead-line);
+  background: var(--lead-bg);
+  font-size: 12px;
+  font-weight: 700;
+}
+.notice-log p { margin: 6px 0 0; }
+.comment p { margin: 0; }
+.who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.who b, .card b { overflow: hidden; text-overflow: ellipsis; }
+.note { color: var(--muted); font-size: 13px; }
+.ship {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+.ship > :nth-child(1) { grid-column: span 2; }
+.ship > :nth-child(2) { grid-column: span 4; }
+.ship > :nth-child(3) { grid-column: span 4; }
+.ship > :nth-child(4) { grid-column: span 2; text-align: right; }
+.ship.head {
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  min-height: 16px;
+}
+.sum { font-variant-numeric: tabular-nums; }
+.seg { width: 100%; min-height: 42px; box-sizing: border-box; }
+.seg button { flex: 1; }
+.link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--accent);
+  font-weight: 700;
+  text-align: left;
+}
+.section-title {
+  margin: 8px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.search-box { position: relative; display: block; }
+.search-box svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.search-box .field { padding-left: 36px; }
+.task-sheet {
+  width: min(760px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  border-radius: 28px;
+  background: var(--lead-bg);
+  color: var(--ink);
+  border: 1px solid var(--lead-line);
+  box-shadow: var(--shadow);
+}
+.task-head, .task-actions { display: flex; align-items: center; gap: 12px; }
+.task-head h2 { flex: 1; margin: 0; }
+.task-actions { justify-content: flex-end; }
+.task-actions .btn-primary,
+.task-actions .btn-ghost { width: auto; flex: 0 0 auto; }
+.icon-x { flex: 0 0 36px; }
+.task-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: end;
+}
+.icon-x {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--lead-line);
+  background: var(--lead-side);
+  display: grid;
+  place-items: center;
+}
+.icon-x svg { width: 16px; height: 16px; }
+.chip-btn:disabled { opacity: 0.45; }
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 148px;
+  padding: 20px;
+  border-radius: 16px;
+  border: 1.5px dashed var(--lead-line);
+  background: var(--lead-side);
+  color: var(--muted);
+  cursor: pointer;
+  position: relative;
+  text-align: center;
+}
+.drop svg { width: 28px; height: 28px; }
+.drop.over { border-color: var(--accent); outline: 2px solid var(--accent); color: var(--ink); }
+.drop.busy { opacity: 0.7; }
+.drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+@media (max-width: 860px) {
+  .pane-grid { grid-template-columns: minmax(0, 1fr); }
+  .span-2, .inner { grid-column: auto; }
+}
+</style>

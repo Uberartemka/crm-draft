@@ -1,0 +1,29 @@
+{
+  "name": "komponent-servis-crm",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "prebuild": "node scripts/check-kanban-shadow.mjs",
+    "build": "vue-tsc -b && vite build && node scripts/check-kanban-shadow.mjs --dist",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource/manrope": "^5.3.0",
+    "axios": "^1.21.1",
+    "festive-fx": "^0.2.0",
+    "motion-v": "^2.13.0",
+    "pdfjs-dist": "^6.5.438",
+    "vue": "^3.5.46",
+    "vue-router": "^5.5.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@vitejs/plugin-vue": "^6.0.11",
+    "@vue/tsconfig": "^0.9.1",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.0",
+    "vue-tsc": "^3.3.14"
+  }
+}

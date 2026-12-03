@@ -1,0 +1,9 @@
+{
+  "rewrites": [
+    { "source": "/api/dadata/:path*", "destination": "/api/dadata/:path*" },
+    { "source": "/api/(.*)", "destination": "https://crmdot.ru/api/$1" },
+    { "source": "/kp/(.*)", "destination": "https://crmdot.ru/kp/$1" },
+    { "source": "/ws/(.*)", "destination": "https://crmdot.ru/ws/$1" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
