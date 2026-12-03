@@ -692,23 +692,23 @@ watch(
         <h3>{{ mock ? 'Демо-каталог' : 'Каталог 1С' }}</h3>
         <input v-model="catalogQuery" class="field" placeholder="Артикул или название" aria-label="Поиск по каталогу" />
         <div v-if="mock" class="scroll">
-          <table>
+          <table class="demo-catalog-table">
             <thead><tr><th>Артикул</th><th>Тип</th><th>d×D×B</th><th>Бренд</th><th>Цена</th><th></th></tr></thead>
             <tbody>
-              <tr v-for="sku in filteredCatalog" :key="sku.id">
+              <tr v-for="sku in filteredCatalog" :key="sku.id" class="catalog-result" @click="addSku(sku.id)">
                 <td>{{ sku.sku }}</td><td>{{ sku.type }}</td><td>{{ sku.d }}×{{ sku.D }}×{{ sku.B }}</td><td>{{ sku.brand }}</td>
                 <td class="num">{{ money(sku.price) }} ₽</td>
-                <td><button type="button" class="btn-ghost tiny" :aria-label="`Добавить ${sku.sku}`" @click="addSku(sku.id)">+</button></td>
+                <td><button type="button" class="btn-ghost add-position" :aria-label="`Добавить ${sku.sku}`" @click.stop="addSku(sku.id)"><span aria-hidden="true">+</span> Добавить</button></td>
               </tr>
             </tbody>
           </table>
         </div>
         <p v-else-if="catalogStatus" class="note" role="status">{{ catalogStatus }}</p>
         <ul v-else-if="nomenclature.length" class="nomen-list">
-          <li v-for="row in nomenclature" :key="row.guid">
+          <li v-for="row in nomenclature" :key="row.guid" :class="{ 'catalog-result': row.price && !busy }" @click="addNomenclature(row)">
             <div><strong>{{ row.name }}</strong><small v-if="row.article">{{ row.article }}</small></div>
             <span>{{ row.price ? `${money(row.price)} ₽` : 'Нет цены' }}</span>
-            <button type="button" class="btn-ghost tiny" :disabled="!row.price || busy" :aria-label="`Добавить ${row.name}`" @click="addNomenclature(row)">Добавить</button>
+            <button type="button" class="btn-ghost add-position" :disabled="!row.price || busy" :aria-label="`Добавить ${row.name}`" @click.stop="addNomenclature(row)"><span aria-hidden="true">+</span> Добавить</button>
           </li>
         </ul>
       </div>
@@ -897,6 +897,10 @@ th { color: var(--muted); font-size: 11px; font-weight: 700; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .manual { display: grid; grid-template-columns: 1fr 110px 72px auto; gap: 8px; }
 .tiny { padding: 4px 8px; }
+.catalog-result { cursor: pointer; }
+.catalog-result:hover, .catalog-result:focus-within { background: color-mix(in srgb, var(--accent) 9%, var(--lead-bg)); }
+.add-position { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 8px 12px; white-space: nowrap; }
+.add-position span { font-size: 16px; line-height: 1; }
 .tiny-input { width: 64px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); padding: 4px; }
 .text { border: 0; background: transparent; color: var(--muted); }
 td small { display: block; color: var(--muted); }
@@ -919,6 +923,12 @@ td small { display: block; color: var(--muted); }
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+@media (max-width: 560px) {
+  .demo-catalog-table th:nth-child(n+2):nth-child(-n+4),
+  .demo-catalog-table td:nth-child(n+2):nth-child(-n+4) { display: none; }
+  .demo-catalog-table th, .demo-catalog-table td { padding-inline: 3px; }
+  .add-position { padding-inline: 8px; }
 }
 @media (max-width: 980px) {
   .grid, .manual { grid-template-columns: 1fr; }
