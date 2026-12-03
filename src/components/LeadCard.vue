@@ -3,8 +3,8 @@ import { AnimatePresence, motion } from 'motion-v'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { formatDay, leadNumber } from '../data/format'
 import { managerById, managers, stages, type Deal, type ManagerId } from '../data/mock'
-import { closeLead, crm, removeDeal } from '../data/store'
-import { liveLeadColumns, liveLeads } from '../port/live'
+import { closeLead, crm, moveDeal, removeDeal } from '../data/store'
+import { liveLeadColumns, liveLeads, moveLiveLead } from '../port/live'
 import type { Lead } from '../port/types'
 import { isMockMode } from '../port/mode'
 import Icon from './Icon.vue'
@@ -72,14 +72,38 @@ const shown = computed(() => currentLead.value ?? held.value)
 const shownDeal = computed(() => shown.value && 'stage' in shown.value ? shown.value : null)
 const shownLive = computed(() => shown.value && 'status' in shown.value ? shown.value : null)
 const assignee = computed(() => shownDeal.value ? managerById(shownDeal.value.managerId).full : shownLive.value?.assigned_name)
-const stageLabel = computed(() => {
-  const live = shownLive.value
-  if (live) return liveLeadColumns.find((column) => column.id === live.status)?.title ?? live.status
-  return stages.find((stage) => stage.id === shownDeal.value?.stage)?.title
-})
+const stageId = computed(() => shownLive.value?.status ?? shownDeal.value?.stage ?? '')
+const stageOptions = computed(() => shownLive.value ? liveLeadColumns : stages)
+const stageError = ref('')
+const savingStage = ref(false)
+
+async function changeStage(event: Event) {
+  const select = event.currentTarget as HTMLSelectElement
+  const next = select.value
+  select.value = stageId.value
+  const active = currentLead.value
+  if (!active || next === stageId.value || savingStage.value) return
+
+  stageError.value = ''
+  if ('stage' in active) {
+    const stage = stages.find((option) => option.id === next)
+    if (stage) moveDeal(active.id, stage.id, null)
+    return
+  }
+
+  savingStage.value = true
+  try {
+    await moveLiveLead(String(active.id), next)
+  } catch {
+    if (currentLead.value?.id === active.id) stageError.value = 'Не удалось сохранить этап. Попробуйте ещё раз.'
+  } finally {
+    savingStage.value = false
+  }
+}
 
 watch(currentLead, (value) => {
   window.clearTimeout(holdTimer)
+  stageError.value = ''
   if (value) {
     held.value = value
     return
@@ -231,12 +255,24 @@ const ships = computed(() => {
           <div class="titles">
             <div class="title-line">
               <input v-model="working" class="title" :id="`lead-title-${shown.id}`" aria-label="Название лида" />
-              <span v-if="stageLabel" class="lead-stage">Этап: {{ stageLabel }}</span>
+              <label v-if="stageId" class="lead-stage">
+                <span>Этап</span>
+                <select
+                  :value="stageId"
+                  :aria-disabled="savingStage || undefined"
+                  @change="changeStage"
+                  @keydown.esc.stop
+                >
+                  <option v-if="!stageOptions.some((option) => option.id === stageId)" :value="stageId" disabled>{{ stageId }}</option>
+                  <option v-for="option in stageOptions" :key="option.id" :value="option.id">{{ option.title }}</option>
+                </select>
+              </label>
               <span v-if="assignee" class="assignee">
                 <UserAvatar v-if="shownDeal" :id="shownDeal.managerId" :size="32" />
                 <span>{{ assignee }}</span>
               </span>
             </div>
+            <p v-if="stageError" class="stage-error" role="alert">{{ stageError }}</p>
             <p class="note">Лид №{{ numberLabel }} <template v-if="createdLabel"> · создан {{ createdLabel }}</template></p>
           </div>
           <div class="head-actions">
@@ -360,16 +396,33 @@ footer { justify-content: flex-end; }
 .titles { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .title-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-width: 0; }
 .title-line .title { flex: 0 1 auto; width: auto; min-width: 8ch; max-width: min(520px, 58%); field-sizing: content; text-overflow: ellipsis; }
-.lead-stage {
+.titles .lead-stage {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
   max-width: 100%;
-  padding: 4px 10px;
+  padding: 3px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--lead-bg));
   border-radius: 999px;
   background: color-mix(in srgb, var(--accent) 14%, var(--lead-bg));
-  color: var(--accent);
+  color: var(--ink);
   font-size: 12px;
   font-weight: 700;
-  overflow-wrap: anywhere;
 }
+.lead-stage select {
+  min-width: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 2px;
+  cursor: pointer;
+}
+.lead-stage select option { background: var(--lead-bg); color: var(--ink); }
+.lead-stage select[aria-disabled='true'] { cursor: progress; }
+.stage-error { color: var(--ink); font-size: 12px; }
 .assignee { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; font-size: 14px; font-weight: 600; color: var(--ink); }
 .titles label, .owner, .stack { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .title, .official {
