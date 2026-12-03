@@ -63,7 +63,7 @@ export const leadCardApi = {
   comments: (id: number) =>
     quiet(() => api.get<ProdComment[]>(`/api/leads/${id}/comments`).then((r) => r.data)),
   addComment: (id: number, content: string) =>
-    quiet(() => api.post(`/api/leads/${id}/comments`, { content }).then((r) => r.data)),
+    quiet(() => api.post<ProdComment>(`/api/leads/${id}/comments`, { content }).then((r) => r.data)),
   deleteComment: (id: number, commentId: number) =>
     quiet(() => api.delete(`/api/leads/${id}/comments/${commentId}`).then((r) => r.data)),
   shipments: (id: number) =>

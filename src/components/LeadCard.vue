@@ -37,6 +37,7 @@ const sections: Array<{ id: SectionId; label: string; icon: 'home' | 'user' | 'p
 const section = ref<SectionId>('main')
 const paneBody = ref<HTMLElement | null>(null)
 watch(section, () => {
+  pickerOpen.value = false
   if (paneBody.value) paneBody.value.scrollTop = 0
 })
 const working = ref('')
@@ -187,7 +188,10 @@ const createdLabel = computed(() => {
 const sheetTransition = {
   opacity: { duration: 0.12, ease: 'easeOut' as const },
 }
-const overdue = computed(() => commOn.value && new Date(commAt.value).getTime() < new Date('2026-11-28T15:00').getTime())
+const overdue = computed(() => {
+  const reference = shownDeal.value ? new Date('2026-11-28T15:00').getTime() : Date.now()
+  return commOn.value && new Date(commAt.value).getTime() < reference
+})
 const commDate = computed(() => commAt.value.slice(0, 10))
 const commLabel = computed(() => {
   const [date, time] = commAt.value.split('T')
@@ -237,9 +241,14 @@ watch(currentLead, (value) => {
     return
   }
   section.value = 'main'
+  commAt.value = value.next_communication_at || ''
+  commKind.value = value.next_communication_kind === 'meeting' ? 'Встреча' : 'Звонок'
+  commOn.value = Boolean(value.next_communication_at)
+  pickerOpen.value = false
   working.value = value.name
   confirmDelete.value = false
 }, { immediate: true })
+
 
 function onKey(event: KeyboardEvent) {
   if (event.key !== 'Escape' || !currentLead.value) return
@@ -400,29 +409,6 @@ async function saveTitle() {
             <button type="button" class="btn-ghost" @click="confirmDelete = false">Отмена</button>
           </div>
         </div>
-        <div class="strip" :class="{ off: !commOn }" @click.stop>
-          <strong>След. коммуникация</strong>
-          <div v-if="commOn" class="seg">
-            <button type="button" :class="{ on: commKind === 'Встреча' }" @click="commKind = 'Встреча'">Встреча</button>
-            <button type="button" :class="{ on: commKind === 'Звонок' }" @click="commKind = 'Звонок'">Звонок</button>
-          </div>
-          <div v-if="commOn" class="when-wrap">
-            <button
-              type="button"
-              class="when-btn"
-              :aria-expanded="pickerOpen"
-              aria-haspopup="dialog"
-              @click="pickerOpen = !pickerOpen"
-            >{{ commLabel }}</button>
-            <div v-if="pickerOpen" class="picker" role="dialog" aria-label="Календарь" @click.stop>
-              <MonthCalendar :model-value="commDate" @update:model-value="setCommDate" />
-            </div>
-          </div>
-          <span v-if="overdue" class="late">просрочено на 18 ч</span>
-          <button v-if="commOn" type="button" class="btn-ghost" @click="commOn = false">снять</button>
-          <button v-else type="button" class="btn-ghost" @click="commOn = true">Назначить</button>
-        </div>
-
         <div id="lead-notifications" class="lead-notifications" aria-label="Уведомления карточки">
           <LeadTaskReminder />
         </div>
@@ -446,7 +432,32 @@ async function saveTitle() {
           </aside>
           <div class="pane">
             <div ref="paneBody" class="pane-body" :class="{ 'activity-pane': section === 'activity' }">
-              <LeadProdPane :section="section" :deal="shownDeal" :live-lead="shownLive" @open-section="section = $event" />
+              <LeadProdPane :section="section" :deal="shownDeal" :live-lead="shownLive" @open-section="section = $event">
+                <template #communication>
+                  <div class="strip" :class="{ off: !commOn }" @click.stop>
+                    <strong>Следующая коммуникация</strong>
+                    <div v-if="commOn" class="seg">
+                      <button type="button" :class="{ on: commKind === 'Встреча' }" @click="commKind = 'Встреча'">Встреча</button>
+                      <button type="button" :class="{ on: commKind === 'Звонок' }" @click="commKind = 'Звонок'">Звонок</button>
+                    </div>
+                    <div v-if="commOn" class="when-wrap">
+                      <button
+                        type="button"
+                        class="when-btn"
+                        :aria-expanded="pickerOpen"
+                        aria-haspopup="dialog"
+                        @click="pickerOpen = !pickerOpen"
+                      >{{ commLabel }}</button>
+                      <div v-if="pickerOpen" class="picker" role="dialog" aria-label="Календарь" @click.stop>
+                        <MonthCalendar compact :model-value="commDate" @update:model-value="setCommDate" />
+                      </div>
+                    </div>
+                    <span v-if="overdue" class="late">просрочено</span>
+                    <button v-if="commOn" type="button" class="btn-ghost" @click="commOn = false">снять</button>
+                    <button v-else type="button" class="btn-ghost" @click="commOn = true">Назначить</button>
+                  </div>
+                </template>
+              </LeadProdPane>
             </div>
           </div>
         </div>
@@ -598,14 +609,13 @@ async function saveTitle() {
   align-items: center;
 }
 .strip {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--lead-bg);
-  border-bottom: 1px solid var(--lead-line);
+  position: relative;
+  max-width: 100%;
+  padding: 4px 0;
+  column-gap: 8px;
   flex-wrap: wrap;
 }
-.when-wrap { position: relative; }
+.when-wrap { display: inline-flex; }
 .when-btn {
   border: 0;
   background: transparent;
@@ -621,8 +631,8 @@ async function saveTitle() {
   position: absolute;
   z-index: 5;
   top: calc(100% + 8px);
-  left: 0;
-  width: 320px;
+  right: 0;
+  width: min(320px, 100%);
   padding: 12px;
   border-radius: 16px;
   background: var(--lead-bg);

@@ -10,7 +10,6 @@ import type { Lead, TaskPriority, User, UserTask } from '../../port/types'
 import Icon from '../Icon.vue'
 import LeadRealizations from './LeadRealizations.vue'
 import OverlayBackdrop from '../OverlayBackdrop.vue'
-import { NEW_FUNNEL, PARKED_STATUSES } from '../../port/types'
 import { tasksApi, usersApi } from '../../port/api'
 import { session } from '../../port/session'
 import {
@@ -42,7 +41,6 @@ const city = ref('')
 const region = ref('')
 const holding = ref('')
 const need = ref('')
-const status = ref('новый')
 const leadPriorities = [
   { id: 'high', label: 'Высокий' },
   { id: 'medium', label: 'Средний' },
@@ -66,6 +64,11 @@ interface ActivityItem {
 }
 const activity = ref<ActivityItem[]>([])
 const activityDraft = ref('')
+const activityFilters = { all: 'Все', call: 'Звонки', meeting: 'Встречи', message: 'Комментарии' } as const
+const activityFilter = ref<keyof typeof activityFilters>('all')
+const sendingComment = ref(false)
+const commentError = ref('')
+let activityScope = 0
 const activityReply = ref<ActivityReply | null>(null)
 const meetingOutcome = ref<MeetingOutcome | ''>('')
 const activityInput = ref<HTMLTextAreaElement | null>(null)
@@ -83,6 +86,7 @@ const activityLabel: Record<ActivityKind, string> = {
   comment: 'Комментарий',
   task: 'Задача',
   status: 'Статус',
+  change: 'Изменение карточки',
   file: 'Файл',
   contract: 'Договор',
 }
@@ -175,7 +179,7 @@ function maps(kind: 'yandex' | '2gis') {
     : `https://2gis.ru/search/${q}`
 }
 
-type HistoryKind = 'call' | 'comment' | 'task' | 'meeting' | 'status' | 'file' | 'contract'
+type HistoryKind = 'call' | 'comment' | 'task' | 'meeting' | 'status' | 'change' | 'file' | 'contract'
 interface HistoryItem {
   id: string
   kind: HistoryKind
@@ -275,7 +279,7 @@ function applyParty(party: PartyHit) {
   if (party.site) site.value = party.site
   partyHits.value = []
   const title = party.legal_name || party.value || party.inn
-  pushHistory('status', `DaData: ${title}`)
+  pushHistory('change', `DaData: ${title}`)
   tell('Реквизиты из DaData', title)
   if (!liveId.value) return
   const body: Record<string, string> = {}
@@ -311,7 +315,6 @@ function fillDemo() {
   region.value = 'Воронежская область'
   holding.value = 'ЭКОНИВА'
   need.value = deal ? `Нужны ${deal.product}. Сумма в карточке учебная.` : ''
-  status.value = 'целевой'
   priority.value = deal?.id === 'L-2401' ? 'high' : 'medium'
   important.value = 'Снабжение сравнивает с прошлым поставщиком. Срок раньше четверга не обещать.'
   activity.value = [
@@ -333,7 +336,6 @@ function fillDemo() {
     { id: 'c1', name: 'Елена Волкова', position: 'Закупщик', phone: '+79001112036' },
   ]
   comments.value = [
-    { id: 'h1', author: 'История', at: '24.11.2026', text: 'Изменил(а): потребность, город' },
     { id: 'm1', author: 'Сергей Никитин', at: '27.11.2026', text: 'Снабжение смотрит КП внутри.' },
   ]
   localFiles.value = ['спецификация-demo-6204.pdf']
@@ -350,6 +352,7 @@ function fillDemo() {
   ] : []
   contractQuery.value = ''
   sessionEvents.value = [
+    { id: 'h1', kind: 'change', sort: Date.parse('2026-11-24'), author: 'История', at: '24.11.2026', text: 'Изменил(а): потребность, город' },
     { id: 'hx-status', kind: 'status', at: '24.11.2026, 11:40', sort: Date.parse('2026-11-24T11:40:00'), author: 'Сергей Никитин', text: 'Этап: новый → целевой' },
     { id: 'hx-meet', kind: 'meeting', at: '27.11.2026, 16:20', sort: Date.parse('2026-11-27T16:20:00'), author: 'Сергей Никитин', text: 'Встреча 4 декабря, 10:00' },
   ]
@@ -364,7 +367,16 @@ function fillDemo() {
   publishTasks()
 }
 
+function mergeComments(rows: ProdComment[]) {
+  const byId = new Map(comments.value.map((comment) => [comment.id, comment]))
+  for (const row of rows) {
+    byId.set(row.id, { id: row.id, author: row.author_name || 'Сотрудник', at: row.created_at || '', text: row.content })
+  }
+  comments.value = [...byId.values()]
+}
+
 async function loadLive(id: number) {
+  const scope = activityScope
   const token = session.token
   const userId = session.user?.id
   apiNote.value = ''
@@ -376,17 +388,12 @@ async function loadLive(id: number) {
     leadCardApi.attachments(id),
     leadCardApi.shipments(id),
   ])
-  if (liveId.value !== id || token !== session.token || userId !== session.user?.id) return
+  if (activityScope !== scope || liveId.value !== id || token !== session.token || userId !== session.user?.id) return
   void people
   if (taskRows) tasks.value = taskRows.map(toLeadReminderTask)
   if (contactRows) contacts.value = contactRows
   if (commentRows) {
-    comments.value = commentRows.map((row: ProdComment) => ({
-      id: row.id,
-      author: row.author_name || 'Сотрудник',
-      at: (row.created_at || '').slice(0, 16),
-      text: row.content,
-    }))
+    mergeComments(commentRows)
   }
   if (fileRows) applyAttachments(id, fileRows)
   if (shipRows) shipments.value = shipRows
@@ -395,6 +402,10 @@ async function loadLive(id: number) {
 }
 
 watch([() => props.deal?.id, liveId, () => liveId.value ? session.token : null, () => liveId.value ? session.user?.id : null], () => {
+  activityScope++
+  activityFilter.value = 'all'
+  sendingComment.value = false
+  commentError.value = ''
   taskOpen.value = false
   taskError.value = ''
   taskMessage.value = ''
@@ -416,7 +427,6 @@ watch([() => props.deal?.id, liveId, () => liveId.value ? session.token : null, 
   region.value = lead.region || ''
   holding.value = lead.holding || ''
   need.value = lead.need_description || ''
-  status.value = lead.status
   contractOn.value = Boolean(lead.is_contract)
   contractSigned.value = Boolean(lead.contract_signed)
   requisites.value = lead.contract_requisites || ''
@@ -426,7 +436,6 @@ watch([() => props.deal?.id, liveId, () => liveId.value ? session.token : null, 
 
 const actualStage = computed(() => props.liveLead?.status ?? stages.find((stage) => stage.id === props.deal?.stage)?.title)
 watch([taskLeadId, actualStage], ([lead, stage], [lastLead, previous]) => {
-  if (props.liveLead && stage) status.value = stage
   if (!lead || lead !== lastLead || !stage || !previous || stage === previous) return
   pushHistory('status', `Этап: ${previous} → ${stage}`)
   tell('Смена этапа', stage)
@@ -475,40 +484,8 @@ async function saveField(field: string, value: string | boolean) {
   }
   if (lead) Object.assign(lead, { [field]: value })
   if (deal && field === 'name' && typeof value === 'string' && value.trim()) deal.company = value.trim()
-  pushHistory('status', `Изменил(а): ${label}`)
+  pushHistory('change', `Изменил(а): ${label}`)
   tell(`Карточка: ${label}`, String(value ?? ''))
-}
-
-async function moveStatus(next: string) {
-  const lead = props.liveLead
-  if (lead) {
-    const ok = await leadCardApi.status(lead.id, next)
-    if (ok == null) {
-      if (liveId.value === lead.id) apiNote.value = 'PUT /api/leads/{id}/status не прошёл.'
-      return
-    }
-    lead.status = next
-    return
-  }
-  status.value = next
-  pushHistory('status', `Этап: ${next}`)
-  tell('Смена этапа', next)
-}
-
-async function backToNew() {
-  const lead = props.liveLead
-  if (lead) {
-    const ok = await leadCardApi.returnToNew(lead.id)
-    if (ok == null) {
-      if (liveId.value === lead.id) apiNote.value = 'POST /api/leads/{id}/return-to-new не прошёл.'
-      return
-    }
-    lead.status = 'новый'
-    return
-  }
-  status.value = 'новый'
-  pushHistory('status', 'Вернул(а) в новые')
-  tell('Смена этапа', 'новый')
 }
 
 async function addContact() {
@@ -522,7 +499,7 @@ async function addContact() {
     contacts.value = [...contacts.value, { id: `c-${Date.now()}`, ...body }]
   }
   const label = body.name || body.phone
-  pushHistory('status', `Контакт: ${label}`)
+  pushHistory('change', `Контакт: ${label}`)
   tell('Контакт', label)
   contactForm.value = { name: '', position: '', phone: '' }
 }
@@ -530,14 +507,14 @@ async function addContact() {
 async function removeContact(id: number | string) {
   const row = contacts.value.find((item) => item.id === id)
   contacts.value = contacts.value.filter((item) => item.id !== id)
-  pushHistory('status', `Контакт удалён: ${row?.name || id}`)
+  pushHistory('change', `Контакт удалён: ${row?.name || id}`)
   tell('Контакт удалён', row?.name || String(id))
   if (liveId.value && typeof id === 'number') await leadCardApi.deleteContact(liveId.value, id)
 }
 
 async function saveContact(row: { id: number | string; name: string; position: string; phone: string }) {
   editing.value = null
-  pushHistory('status', `Контакт: ${row.name}`)
+  pushHistory('change', `Контакт: ${row.name}`)
   tell('Контакт', row.name)
   if (liveId.value && typeof row.id === 'number') {
     await leadCardApi.patchContact(liveId.value, row.id, { name: row.name, position: row.position, phone: row.phone })
@@ -963,7 +940,6 @@ function onContractDrop(event: DragEvent) {
   void ingestContracts(Array.from(event.dataTransfer?.files ?? []))
 }
 
-const funnel = [...NEW_FUNNEL, ...PARKED_STATUSES]
 
 function eventTime(at: string, fallback = 0): number {
   const match = at.match(/(\d{2})\.(\d{2})\.(\d{4})(?:(?:,|\s)+(\d{2}):(\d{2}))?/)
@@ -1044,6 +1020,10 @@ const activityRows = computed<ActivityItem[]>(() => {
   return rows.sort((a, b) => eventTime(a.at, Date.parse(a.at) || 0) - eventTime(b.at, Date.parse(b.at) || 0))
 })
 
+const visibleActivityRows = computed(() => activityFilter.value === 'all'
+  ? activityRows.value
+  : activityRows.value.filter((row) => row.kind === activityFilter.value || (activityFilter.value === 'message' && row.kind === 'comment')))
+
 const meetingResults = computed(() => {
   const results = new Map<string, MeetingOutcome>()
   for (const item of activity.value) {
@@ -1057,13 +1037,18 @@ function resetActivityReply() {
   meetingOutcome.value = ''
 }
 
-function focusActivityItem(id: string) {
+async function focusActivityItem(id: string) {
+  if (!visibleActivityRows.value.some((row) => row.id === id)) {
+    activityFilter.value = 'all'
+    await nextTick()
+  }
   const target = document.getElementById(`${activityId}-${id}`)
   target?.scrollIntoView({ block: 'nearest' })
   target?.focus({ preventScroll: true })
 }
 
 function beginReply(item: ActivityItem) {
+  if (sendingComment.value) return
   activityReply.value = { id: item.id, kind: item.kind, author: item.author, text: item.text }
   meetingOutcome.value = ''
   void nextTick(() => activityInput.value?.focus({ preventScroll: true }))
@@ -1124,24 +1109,33 @@ function isMine(item: ActivityItem) {
   return item.author === activityAuthor.value
 }
 
-function sendActivity() {
+async function sendActivity() {
   const text = activityDraft.value.trim()
-  if (!text) return
+  if (!text || sendingComment.value) return
   const id = liveId.value
+  commentError.value = ''
   if (id !== null && !activityReply.value) {
-    void leadCardApi.addComment(id, text).then((saved) => {
-      if (liveId.value === id && !saved) apiNote.value = 'Сообщение осталось в черновике. Не удалось сохранить комментарий.'
-    })
+    const scope = activityScope
+    sendingComment.value = true
+    const saved = await leadCardApi.addComment(id, text)
+    if (activityScope !== scope) return
+    sendingComment.value = false
+    if (!saved) {
+      commentError.value = 'Не удалось сохранить сообщение. Текст остался в поле ввода.'
+      return
+    }
+    mergeComments([saved])
+  } else {
+    activity.value = [...activity.value, {
+      id: `act-${crypto.randomUUID()}`,
+      kind: 'message',
+      at: nowLabel(),
+      author: activityAuthor.value,
+      text,
+      replyTo: activityReply.value ? { ...activityReply.value } : undefined,
+      meetingOutcome: activityReply.value?.kind === 'meeting' && meetingOutcome.value ? meetingOutcome.value : undefined,
+    }]
   }
-  activity.value = [...activity.value, {
-    id: `act-${crypto.randomUUID()}`,
-    kind: 'message',
-    at: nowLabel(),
-    author: activityAuthor.value,
-    text,
-    replyTo: activityReply.value ? { ...activityReply.value } : undefined,
-    meetingOutcome: activityReply.value?.kind === 'meeting' && meetingOutcome.value ? meetingOutcome.value : undefined,
-  }]
   activityDraft.value = ''
   resetActivityReply()
   tell('Сообщение во взаимодействии', text)
@@ -1185,8 +1179,8 @@ function statusLabel(status: string) {
   </Teleport>
 
   <div v-if="section === 'main'" class="main-split">
+    <header class="main-heading"><h2>Основное</h2><slot name="communication" /></header>
     <section class="main-col">
-      <h2>Основное</h2>
       <div class="cell">
         <span :id="priorityId" class="field-label">Приоритет</span>
         <div class="lead-priority" role="radiogroup" :aria-labelledby="priorityId" :data-priority="priority">
@@ -1202,7 +1196,7 @@ function statusLabel(status: string) {
       <label class="cell"><span class="field-label">Сайт</span><input v-model="site" class="field" @change="saveField('contacts', site)" /></label>
       <label class="cell"><span class="field-label">Регион</span><input v-model="region" class="field" @change="saveField('region', region)" /></label>
       <label class="cell"><span class="field-label">Потребность</span><textarea v-model="need" class="field" rows="2" @change="saveField('need_description', need)" /></label>
-      <label class="cell"><span class="field-label">Важно знать</span><textarea v-model="important" class="field" rows="2" @change="liveId ? pushHistory('status', 'Изменил(а): важно знать') : saveField('important', important)" /></label>
+      <label class="cell"><span class="field-label">Важно знать</span><textarea v-model="important" class="field" rows="2" @change="liveId ? pushHistory('change', 'Изменил(а): важно знать') : saveField('important', important)" /></label>
     </section>
     <aside class="side-col">
       <article class="summary">
@@ -1237,11 +1231,18 @@ function statusLabel(status: string) {
   </div>
 
   <div v-else-if="section === 'activity'" class="activity">
-    <h2>Взаимодействие</h2>
+    <div class="activity-head">
+      <h2>Взаимодействие</h2>
+      <fieldset class="activity-filters" aria-label="Тип записи">
+        <label v-for="(label, value) in activityFilters" :key="value">
+          <input v-model="activityFilter" type="radio" :name="activityId" :value="value" /><span>{{ label }}</span>
+        </label>
+      </fieldset>
+    </div>
     <div ref="activityFeed" class="feed log">
-      <p v-if="!activityRows.length" class="note">Событий и сообщений пока нет.</p>
+      <p v-if="!visibleActivityRows.length" class="note" role="status">{{ activityFilter === 'all' ? 'Событий и сообщений пока нет.' : 'Пока нет записей этого типа.' }}</p>
       <div
-        v-for="item in activityRows"
+        v-for="item in visibleActivityRows"
         :key="item.id"
         class="run"
         :class="{ mine: item.kind === 'message' && isMine(item), 'event-run': item.kind !== 'message' }"
@@ -1311,9 +1312,10 @@ function statusLabel(status: string) {
           <option v-for="outcome in meetingOutcomes" :key="outcome">{{ outcome }}</option>
         </select>
       </label>
+      <p v-if="commentError" class="note" role="alert">{{ commentError }}</p>
       <div class="composer-line">
-        <textarea ref="activityInput" v-model="activityDraft" rows="1" placeholder="Сообщение, Enter — отправить" aria-label="Сообщение" @keydown="onActivityKey"></textarea>
-        <button class="btn-primary send" type="submit">Отправить</button>
+        <textarea :readonly="sendingComment" ref="activityInput" v-model="activityDraft" rows="1" placeholder="Сообщение, Enter — отправить" aria-label="Сообщение" @keydown="onActivityKey"></textarea>
+        <button :disabled="sendingComment" class="btn-primary send" type="submit">Отправить</button>
       </div>
     </form>
   </div>
@@ -1381,18 +1383,11 @@ function statusLabel(status: string) {
     <label class="cell"><span class="field-label">Регион</span><input v-model="region" class="field" @change="saveField('region', region)" /></label>
     <label class="cell"><span class="field-label">Холдинг</span><input v-model="holding" class="field" @change="saveField('holding', holding)" /></label>
     <label class="cell span-2"><span class="field-label">Потребность</span><textarea v-model="need" class="field" rows="3" @change="saveField('need_description', need)" /></label>
-    <div class="cell span-2">
-      <span class="field-label">Этап</span>
-      <span class="chips">
-        <button v-for="item in funnel" :key="item" type="button" class="chip-btn" :class="{ on: status === item }" @click="moveStatus(item)">{{ item }}</button>
-        <button type="button" class="btn-ghost" @click="backToNew">Вернуть в новые</button>
-      </span>
-    </div>
   </div>
 
   <div v-else-if="section === 'contacts'" class="pane-grid">
     <h2 class="span-2">Контакты</h2>
-    <article v-for="row in contacts" :key="row.id" class="card span-2">
+    <article v-for="row in contacts" :key="row.id" class="card contact-card span-2">
       <template v-if="editing === row.id">
         <div class="pane-grid inner">
           <label class="cell"><span class="field-label">Имя</span><input v-model="row.name" class="field" /></label>
@@ -1405,10 +1400,11 @@ function statusLabel(status: string) {
         </div>
       </template>
       <template v-else>
-        <div class="who">
-          <b>{{ row.name || 'Без имени' }}</b>
-          <span class="note">{{ row.position }} · {{ row.phone }}</span>
-        </div>
+        <b>{{ row.name || 'Без имени' }}</b>
+        <dl class="contact-details">
+          <div v-if="row.position"><dt>Должность</dt><dd>{{ row.position }}</dd></div>
+          <div v-if="row.phone"><dt>Телефон</dt><dd>{{ row.phone }}</dd></div>
+        </dl>
         <span class="chips">
           <button type="button" class="btn-ghost" @click="editing = row.id">Править</button>
           <button type="button" class="btn-ghost" @click="removeContact(row.id)">Удалить</button>
@@ -1614,6 +1610,8 @@ h2 {
   letter-spacing: -0.03em;
 }
 .main-split { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(260px, 0.8fr); gap: 16px; align-items: start; }
+.main-heading { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-width: 0; }
+.main-heading h2 { width: auto; align-self: center; }
 .main-col, .side-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .main-col { gap: 4px; }
 .main-col textarea.field { height: 52px; min-height: 52px; padding: 6px 12px; }
@@ -1632,6 +1630,14 @@ h2 {
 .summary dt { color: var(--muted); font-size: 13px; }
 .summary dd { margin: 0; font-weight: 700; text-align: right; }
 .activity { flex: 1 1 0; min-height: 0; min-width: 0; overflow: clip; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 8px; }
+.activity-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
+.activity-head h2 { width: auto; }
+.activity-filters { display: flex; flex-wrap: wrap; min-width: 0; margin: 0; padding: 2px; border: 1px solid var(--lead-line); border-radius: 12px; }
+.activity-filters label { position: relative; cursor: pointer; }
+.activity-filters input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.activity-filters span { display: block; padding: 5px 8px; font-size: 13px; border-radius: 9px; }
+.activity-filters input:checked + span { background: var(--lead-side); font-weight: 700; }
+.activity-filters input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
 .feed.log { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 4px 2px 8px; background: transparent; }
 .run { display: flex; flex-direction: column; align-items: flex-start; align-self: flex-start; width: max-content; max-width: 78%; gap: 3px; margin-top: 8px; }
 .run.event-run { align-self: flex-start; width: min(100%, 560px); max-width: 100%; align-items: stretch; }
@@ -1918,6 +1924,10 @@ textarea.field { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
   color: var(--muted);
   pointer-events: none;
 }
+.contact-card { grid-template-columns: minmax(0, 1fr); min-width: 0; overflow-wrap: anywhere; }
+.contact-details { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; }
+.contact-details dt { font-size: 12px; color: var(--muted); }
+.contact-details dd { margin: 2px 0 0; }
 .search-box .field { padding-left: 36px; }
 .task-sheet {
   width: min(760px, calc(100vw - 48px));
@@ -1943,7 +1953,10 @@ textarea.field { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
-  align-items: end;
+  align-items: start;
+}
+@media (max-width: 600px) {
+  .task-grid { grid-template-columns: minmax(0, 1fr); }
 }
 .icon-x {
   width: 36px;
@@ -1978,6 +1991,6 @@ textarea.field { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
 .drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 @media (max-width: 860px) {
   .pane-grid { grid-template-columns: minmax(0, 1fr); }
-  .span-2, .inner { grid-column: auto; }
+  .pane-grid > .span-2, .inner { grid-column: auto; }
 }
 </style>
