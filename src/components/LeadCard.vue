@@ -2,9 +2,10 @@
 import { AnimatePresence, motion } from 'motion-v'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { formatDay, leadNumber } from '../data/format'
-import { managerById, managers, type Deal, type ManagerId } from '../data/mock'
+import { managerById, managers, stages, type Deal, type ManagerId } from '../data/mock'
 import { closeLead, crm, removeDeal } from '../data/store'
-import { leadsApi } from '../port/api'
+import { liveLeadColumns, liveLeads } from '../port/live'
+import type { Lead } from '../port/types'
 import { isMockMode } from '../port/mode'
 import Icon from './Icon.vue'
 import UserAvatar from './UserAvatar.vue'
@@ -15,6 +16,9 @@ import OverlayBackdrop from './OverlayBackdrop.vue'
 type SectionId = 'main' | 'activity' | 'requisites' | 'work' | 'contacts' | 'realizations' | 'contract' | 'cabinet' | 'calls' | 'files' | 'comments' | 'history'
 
 const deal = computed(() => crm.deals.find((item) => item.id === crm.openLeadId) ?? null)
+const currentLead = computed(() => deal.value ?? (isMockMode()
+  ? null
+  : liveLeads.value.find((item) => String(item.id) === crm.openLeadId) ?? null))
 
 const sections: Array<{ id: SectionId; label: string; icon: 'home' | 'user' | 'phone' | 'file' | 'tasks' | 'chat' | 'clip' | 'bill' | 'pin' | 'leads' | 'cal' | 'users' }> = [
   { id: 'main', label: 'Основное', icon: 'home' },
@@ -62,24 +66,34 @@ const callFilter = ref<'all' | 'in' | 'out'>('all')
 const saved = ref('')
 const confirmDelete = ref(false)
 const showShips = ref(false)
-const held = ref<Deal | null>(null)
+const held = ref<Deal | Lead | null>(null)
 let holdTimer = 0
-const shown = computed(() => deal.value ?? held.value)
-const assignee = computed(() => (shown.value ? managerById(shown.value.managerId) : null))
+const shown = computed(() => currentLead.value ?? held.value)
+const shownDeal = computed(() => shown.value && 'stage' in shown.value ? shown.value : null)
+const shownLive = computed(() => shown.value && 'status' in shown.value ? shown.value : null)
+const assignee = computed(() => shownDeal.value ? managerById(shownDeal.value.managerId).full : shownLive.value?.assigned_name)
+const stageLabel = computed(() => {
+  const live = shownLive.value
+  if (live) return liveLeadColumns.find((column) => column.id === live.status)?.title ?? live.status
+  return stages.find((stage) => stage.id === shownDeal.value?.stage)?.title
+})
 
-watch(deal, (value) => {
+watch(currentLead, (value) => {
   window.clearTimeout(holdTimer)
   if (value) {
     held.value = value
     return
   }
   holdTimer = window.setTimeout(() => {
-    if (!deal.value) held.value = null
+    if (!currentLead.value) held.value = null
   }, 220)
 })
 
-const numberLabel = computed(() => (shown.value ? leadNumber(shown.value.id) : ''))
-const createdLabel = computed(() => (shown.value ? formatDay(shown.value.createdAt) : ''))
+const numberLabel = computed(() => (shown.value ? leadNumber(String(shown.value.id)) : ''))
+const createdLabel = computed(() => {
+  const date = shownDeal.value?.createdAt ?? shownLive.value?.created_at
+  return date ? formatDay(date) : ''
+})
 const sheetTransition = {
   opacity: { duration: 0.12, ease: 'easeOut' as const },
 }
@@ -92,10 +106,6 @@ const commLabel = computed(() => {
   return `${day}.${month}.${year}${time ? `, ${time.slice(0, 5)}` : ''}`
 })
 function seed(current: Deal) {
-  if (!isMockMode() && /^\d+$/.test(current.id)) {
-    void seedLive(Number(current.id))
-    return
-  }
   section.value = 'main'
   working.value = current.company.replace(/^ООО |^АО |^ЗАО |^ИП /g, '').replace(/[«»]/g, '')
   official.value = current.company
@@ -142,12 +152,21 @@ function seed(current: Deal) {
   commentDraft.value = ''
 }
 
-watch(deal, (value) => {
-  if (value) seed(value)
+watch(currentLead, (value) => {
+  if (!value) return
+  if ('stage' in value) {
+    seed(value)
+    return
+  }
+  section.value = 'main'
+  working.value = value.name
+  confirmDelete.value = false
+  showShips.value = false
+  saved.value = ''
 }, { immediate: true })
 
 function onKey(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || !deal.value) return
+  if (event.key !== 'Escape' || !currentLead.value) return
   if (coOpen.value) {
     coOpen.value = false
     return
@@ -170,39 +189,6 @@ onBeforeUnmount(() => {
   window.clearTimeout(holdTimer)
   window.removeEventListener('keydown', onKey)
 })
-
-async function seedLive(id: number) {
-  section.value = 'main'
-  const { data } = await leadsApi.get(id)
-  working.value = data.name
-  official.value = data.legal_name || data.name
-  need.value = data.need_description || ''
-  city.value = data.city || ''
-  region.value = data.region || ''
-  if (data.holding) holding.value = data.holding
-  inn.value = data.inn || ''
-  kpp.value = data.kpp || ''
-  const [contactsRes, commentsRes, filesRes] = await Promise.all([
-    leadsApi.listContacts(id),
-    leadsApi.listComments(id),
-    leadsApi.listAttachments(id),
-  ])
-  contacts.value = contactsRes.data.map((item) => ({
-    id: String(item.id),
-    name: item.name,
-    role: item.position,
-    phone: item.phone,
-    email: '',
-  }))
-  comments.value = commentsRes.data.map((item) => ({
-    id: String(item.id),
-    author: item.author_name || '',
-    initials: (item.author_name || '?').slice(0, 2),
-    at: item.created_at || '',
-    text: item.content,
-  }))
-  files.value = filesRes.data.map((item) => item.original_name)
-}
 
 function save() {
   const current = deal.value
@@ -228,7 +214,7 @@ const ships = computed(() => {
 </script>
 
 <template>
-  <OverlayBackdrop :open="Boolean(deal)" :z="40" fill @close="closeLead">
+  <OverlayBackdrop :open="Boolean(currentLead)" :z="40" fill @close="closeLead">
       <motion.section
         v-if="shown"
         class="sheet"
@@ -245,24 +231,25 @@ const ships = computed(() => {
           <div class="titles">
             <div class="title-line">
               <input v-model="working" class="title" :id="`lead-title-${shown.id}`" aria-label="Название лида" />
+              <span v-if="stageLabel" class="lead-stage">Этап: {{ stageLabel }}</span>
               <span v-if="assignee" class="assignee">
-                <UserAvatar :id="assignee.id" :size="32" />
-                <span>{{ assignee.full }}</span>
+                <UserAvatar v-if="shownDeal" :id="shownDeal.managerId" :size="32" />
+                <span>{{ assignee }}</span>
               </span>
             </div>
-            <p class="note">Лид №{{ numberLabel }} · создан {{ createdLabel }}</p>
+            <p class="note">Лид №{{ numberLabel }} <template v-if="createdLabel"> · создан {{ createdLabel }}</template></p>
           </div>
           <div class="head-actions">
             <button type="button" class="btn-ghost" @click="section = 'calls'"><Icon name="phone" /> Позвонить</button>
             <button type="button" class="btn-ghost" @click="showShips = !showShips">Реализации</button>
-            <button type="button" class="icon-btn" aria-label="Удалить" @click="confirmDelete = !confirmDelete"><Icon name="trash" /></button>
+            <button v-if="shownDeal" type="button" class="icon-btn" aria-label="Удалить" @click="confirmDelete = !confirmDelete"><Icon name="trash" /></button>
             <button type="button" class="icon-btn" aria-label="Закрыть" @click="closeLead"><Icon name="close" /></button>
           </div>
         </header>
         <div v-if="confirmDelete" class="confirm">
           <p>Удалить лид из черновика?</p>
           <div class="confirm-actions">
-            <button type="button" class="btn-primary" @click="shown && removeDeal(shown.id)">Удалить</button>
+            <button type="button" class="btn-primary" @click="shownDeal && removeDeal(shownDeal.id)">Удалить</button>
             <button type="button" class="btn-ghost" @click="confirmDelete = false">Отмена</button>
           </div>
         </div>
@@ -323,7 +310,7 @@ const ships = computed(() => {
                 :exit="{ opacity: 0, x: -10 }"
                 :transition="{ duration: 0.22 }"
               >
-                <LeadProdPane :section="section" :deal="shown" @open-section="section = $event" />
+                <LeadProdPane :section="section" :deal="shownDeal" :live-lead="shownLive" @open-section="section = $event" />
               </motion.div>
             </AnimatePresence>
           </div>
@@ -332,7 +319,7 @@ const ships = computed(() => {
         <footer>
           <div class="save">
             <span v-if="saved" class="note">{{ saved }}</span>
-            <button type="button" class="btn-primary" @click="save">Сохранить</button>
+            <button v-if="shownDeal" type="button" class="btn-primary" @click="save">Сохранить</button>
           </div>
         </footer>
       </motion.section>
@@ -371,8 +358,18 @@ footer { justify-content: flex-end; }
 .head { align-items: center; border-bottom: 1px solid var(--lead-line); }
 .head-actions { margin-left: auto; }
 .titles { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.title-line { display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-width: 0; }
-.title-line .title { flex: 0 1 auto; width: auto; min-width: 8ch; max-width: min(520px, 100%); field-sizing: content; }
+.title-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-width: 0; }
+.title-line .title { flex: 0 1 auto; width: auto; min-width: 8ch; max-width: min(520px, 58%); field-sizing: content; text-overflow: ellipsis; }
+.lead-stage {
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--lead-bg));
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
 .assignee { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; font-size: 14px; font-weight: 600; color: var(--ink); }
 .titles label, .owner, .stack { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
 .title, .official {

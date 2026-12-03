@@ -5,7 +5,7 @@ import { formatRub } from '../../data/format'
 import { managerById, managers, profile, type Deal, type ManagerId } from '../../data/mock'
 import { leadNoticeLog, notifyLeadChange } from '../../services/leadNotifications'
 import { reminderNotes, syncLeadTasks, trackedLeadTasks } from '../../services/leadTaskReminders'
-import type { TaskPriority, UserTask } from '../../port/types'
+import type { Lead, TaskPriority, UserTask } from '../../port/types'
 import Icon from '../Icon.vue'
 import OverlayBackdrop from '../OverlayBackdrop.vue'
 import { NEW_FUNNEL, PARKED_STATUSES } from '../../port/types'
@@ -18,13 +18,10 @@ import {
   type ProdShipment,
 } from '../../port/leadCardApi'
 
-const props = defineProps<{ section: string; deal: Deal | null }>()
+const props = defineProps<{ section: string; deal: Deal | null; liveLead: Lead | null }>()
 const emit = defineEmits<{ 'open-section': [id: 'contract'] }>()
 
-const liveId = computed(() => {
-  const id = props.deal?.id ?? ''
-  return /^\d+$/.test(id) ? Number(id) : null
-})
+const liveId = computed(() => props.liveLead?.id ?? null)
 
 const note = ref('')
 const workingName = ref('')
@@ -319,6 +316,7 @@ async function loadLive(id: number) {
     leadCardApi.attachments(id),
     leadCardApi.shipments(id),
   ])
+  if (liveId.value !== id) return
   void people
   if (taskRows) tasks.value = taskRows.map((row) => ({ id: row.id, title: row.title, status: row.status, due: row.due_date || '' }))
   if (contactRows) contacts.value = contactRows
@@ -336,9 +334,28 @@ async function loadLive(id: number) {
   publishTasks()
 }
 
-watch(() => props.deal?.id, () => {
+watch([() => props.deal?.id, liveId], () => {
   fillDemo()
-  if (liveId.value) void loadLive(liveId.value)
+  const lead = props.liveLead
+  if (!lead) return
+  workingName.value = lead.name
+  legalName.value = lead.legal_name || ''
+  inn.value = lead.inn || ''
+  site.value = lead.contacts || ''
+  category.value = lead.category || ''
+  city.value = lead.city || ''
+  region.value = lead.region || ''
+  holding.value = lead.holding || ''
+  need.value = lead.need_description || ''
+  status.value = lead.status
+  contractOn.value = Boolean(lead.is_contract)
+  contractSigned.value = Boolean(lead.contract_signed)
+  contractFiles.value = []
+  void loadLive(lead.id)
+}, { immediate: true })
+
+watch(() => props.liveLead?.status, (value) => {
+  if (value) status.value = value
 }, { immediate: true })
 
 const fieldTitle: Record<string, string> = {
@@ -358,21 +375,35 @@ async function saveField(field: string, value: unknown) {
 }
 
 async function moveStatus(next: string) {
+  const lead = props.liveLead
+  if (lead) {
+    const ok = await leadCardApi.status(lead.id, next)
+    if (ok == null) {
+      if (liveId.value === lead.id) apiNote.value = 'PUT /api/leads/{id}/status не прошёл.'
+      return
+    }
+    lead.status = next
+    if (liveId.value !== lead.id) return
+  }
   status.value = next
   pushHistory('status', `Этап: ${next}`)
   tell('Смена этапа', next)
-  if (!liveId.value) return
-  const ok = await leadCardApi.status(liveId.value, next)
-  if (!ok) apiNote.value = 'PUT /api/leads/{id}/status не прошёл.'
 }
 
 async function backToNew() {
+  const lead = props.liveLead
+  if (lead) {
+    const ok = await leadCardApi.returnToNew(lead.id)
+    if (ok == null) {
+      if (liveId.value === lead.id) apiNote.value = 'POST /api/leads/{id}/return-to-new не прошёл.'
+      return
+    }
+    lead.status = 'новый'
+    if (liveId.value !== lead.id) return
+  }
   status.value = 'новый'
   pushHistory('status', 'Вернул(а) в новые')
   tell('Смена этапа', 'новый')
-  if (!liveId.value) return
-  const ok = await leadCardApi.returnToNew(liveId.value)
-  if (!ok) apiNote.value = 'POST /api/leads/{id}/return-to-new не прошёл.'
 }
 
 async function addContact() {
@@ -758,8 +789,10 @@ const visibleHistory = computed(() => {
 
 const leadNotices = computed(() => leadNoticeLog.filter((row) => row.leadId === props.deal?.id))
 
-const shipmentCount = computed(() => props.deal?.shipmentsPlus ?? 0)
-const shipmentSum = computed(() => (shipmentCount.value > 0 ? props.deal?.sum ?? 0 : 0))
+const shipmentCount = computed(() => liveId.value ? shipments.value.length : props.deal?.shipmentsPlus ?? 0)
+const shipmentSum = computed(() => liveId.value
+  ? shipments.value.reduce((total, shipment) => total + (shipment.amount ?? 0), 0)
+  : shipmentCount.value > 0 ? props.deal?.sum ?? 0 : 0)
 const avgCheck = computed(() => (shipmentCount.value ? Math.round(shipmentSum.value / shipmentCount.value) : 0))
 const currentContract = computed(() => contractFiles.value[0] ?? null)
 const lastTouch = computed(() => {
