@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { useLeadCalls } from '../../composables/leadCalls'
 import { openContextMenu } from '../../composables/contextMenu'
 import { demoLeadTitle, readDemoLeadEdits, saveDemoLeadEdit } from '../../data/demoLeadEdits'
 import { formatRub } from '../../data/format'
@@ -21,12 +22,11 @@ import {
 } from '../../port/leadCardApi'
 
 const props = defineProps<{ section: string; deal: Deal | null; liveLead: Lead | null }>()
-const emit = defineEmits<{ 'open-section': [id: 'contract'] }>()
+const emit = defineEmits<{ 'open-section': [id: 'contract']; 'call-count': [count: number | null] }>()
 
 const liveId = computed(() => props.liveLead?.id ?? null)
 const taskLeadId = computed(() => props.deal?.id ?? (liveId.value === null ? null : String(liveId.value)))
 
-const note = ref('')
 const workingName = ref('')
 const legalName = ref('')
 const inn = ref('')
@@ -148,15 +148,11 @@ const visibleContracts = computed(() => {
     [row.name, row.number, row.date].some((part) => part.toLowerCase().includes(query)),
   )
 })
-const calls = ref<Array<{ id: string; when: string; kind: string; line: string }>>([])
-const callKind = ref<'outgoing' | 'incoming'>('outgoing')
-const callSummary = ref('')
-const callText = ref('')
-const callQuery = ref('')
-const visibleCalls = computed(() => {
-  const query = callQuery.value.trim().toLocaleLowerCase('ru')
-  return calls.value.filter((call) => `${call.kind} ${call.when} ${call.line}`.toLocaleLowerCase('ru').includes(query))
-})
+const { calls, visible: visibleCalls, query: callQuery, loading: callsLoading, error: callsError } =
+  useLeadCalls(liveId, computed(() => props.deal), computed(() => props.section))
+watch([calls, callsLoading, callsError], () => {
+  emit('call-count', !calls.value.length && (callsLoading.value || callsError.value) ? null : calls.value.length)
+}, { immediate: true })
 const catalogOptions = [
   { id: 'wholesale', label: 'Оптовая' },
   { id: 'retail', label: 'Розничная' },
@@ -332,7 +328,6 @@ function fillDemo() {
     { id: 'act-ship', kind: 'shipment', at: '20.11.2026, 14:10', author: 'Сергей Никитин', text: 'Отгрузка DEMO-6204, 40 шт. Реализация РЛ-8100.' },
     { id: 'act-kp', kind: 'proposal', at: '25.11.2026, 11:05', author: 'Андрей Соколов', text: 'Отправлено КП №КП-2401 на учебную партию.' },
     { id: 'act-bill', kind: 'invoice', at: '26.11.2026, 17:40', author: 'Андрей Соколов', text: 'Отправлен счёт №СЧ-2401 на 842 000 ₽.' },
-    { id: 'act-call', kind: 'call', at: '27.11.2026, 15:15', author: 'Сергей Никитин', text: 'Исходящий звонок: зафиксировали следующий шаг по карточке.' },
     { id: 'act-meet', kind: 'meeting', at: '27.11.2026, 16:20', author: 'Сергей Никитин', text: 'Встреча 4 декабря в 10:00, офис клиента.' },
     { id: 'act-reply', kind: 'message', at: '27.11.2026, 16:28', author: 'Андрей Соколов', text: 'Подтверждаю встречу, возьму спецификацию с собой.', replyTo: { id: 'act-meet', kind: 'meeting', author: 'Сергей Никитин', text: 'Встреча 4 декабря в 10:00, офис клиента.' } },
   ]
@@ -367,8 +362,6 @@ function fillDemo() {
     { id: 'hx-status', kind: 'status', at: '24.11.2026, 11:40', sort: Date.parse('2026-11-24T11:40:00'), author: 'Сергей Никитин', text: 'Этап: новый → целевой' },
     { id: 'hx-meet', kind: 'meeting', at: '27.11.2026, 16:20', sort: Date.parse('2026-11-27T16:20:00'), author: 'Сергей Никитин', text: 'Встреча 4 декабря, 10:00' },
   ]
-  callQuery.value = ''
-  calls.value = [{ id: 'call-1', when: '27.11.2026, 15:15', kind: 'Исходящий', line: 'Зафиксировали следующий шаг по карточке.' }]
   invite.value = null
   catalogPriceType.value = ''
   cabinetLogin.value = ''
@@ -701,21 +694,6 @@ async function createContractTask() {
   }
 }
 
-function logCall() {
-  const line = callSummary.value.trim() || callText.value.trim()
-  if (!line) return
-  calls.value = [{
-    id: `call-${Date.now()}`,
-    when: nowLabel(),
-    kind: callKind.value === 'incoming' ? 'Входящий' : 'Исходящий',
-    line,
-  }, ...calls.value]
-  callSummary.value = ''
-  callText.value = ''
-  tell('Звонок', line)
-  note.value = 'Журнал звонков в карточке есть. URL callsApi.listForLead в переданных файлах нет, поэтому запись остаётся в черновике.'
-}
-
 function issueInvite() {
   const leadId = taskLeadId.value
   const priceType = catalogPriceType.value
@@ -1006,15 +984,17 @@ const avgCheck = computed(() => (shipmentCount.value ? Math.round(shipmentSum.va
 const currentContract = computed(() => contractFiles.value[0] ?? null)
 const lastTouch = computed(() => {
   const call = calls.value[0]
-  return call ? `${call.when} · ${call.kind}` : 'Пока нет'
+  if (call) return [call.when, call.kind].filter(Boolean).join(' · ')
+  if (callsError.value) return 'Журнал недоступен'
+  return callsLoading.value ? 'Загрузка…' : 'Пока нет'
 })
 
 const activityAuthor = computed(() => liveId.value ? session.user?.name || 'Менеджер' : profile.full)
 
 const activityRows = computed<ActivityItem[]>(() => {
   const rows = [...activity.value, ...sessionEvents.value.filter((item) => item.id !== 'hx-meet'), ...timeline.value]
-  rows.push(...calls.value.filter((call) => call.id !== 'call-1').map((call): ActivityItem => ({
-    id: call.id, kind: 'call', author: activityAuthor.value, at: call.when, text: `${call.kind} · ${call.line}`,
+  rows.push(...calls.value.map((call): ActivityItem => ({
+    id: call.id, kind: 'call', author: call.author, at: call.when, text: [call.kind, call.summary || call.note].filter(Boolean).join(' · '),
   })))
   rows.push(...comments.value.map((comment): ActivityItem => ({
     id: `comment-${comment.id}`, kind: 'message', at: comment.at, author: comment.author, text: comment.text,
@@ -1179,7 +1159,6 @@ function statusLabel(status: string) {
 
 <template>
   <Teleport defer to="#lead-notifications">
-    <p v-if="note" class="banner" role="status">{{ note }}</p>
     <p v-if="apiNote" class="banner" role="alert">{{ apiNote }}</p>
     <div v-if="fieldSaveError" class="banner field-save-error" role="alert">
       <span>{{ fieldSaveError.message }}</span>
@@ -1527,24 +1506,19 @@ function statusLabel(status: string) {
 
   <div v-else-if="section === 'calls'" class="pane-grid">
     <h2 class="span-2">Звонки и расшифровки</h2>
-    <div class="cell">
-      <span class="field-label">Направление</span>
-      <div class="seg">
-        <button type="button" :class="{ on: callKind === 'outgoing' }" @click="callKind = 'outgoing'">Исходящий</button>
-        <button type="button" :class="{ on: callKind === 'incoming' }" @click="callKind = 'incoming'">Входящий</button>
-      </div>
-    </div>
-    <label class="cell"><span class="field-label">Суть</span><input v-model="callSummary" class="field" placeholder="Одно предложение" aria-label="Суть звонка" /></label>
-    <label class="cell span-2"><span class="field-label">Расшифровка</span><textarea v-model="callText" class="field" rows="3" placeholder="Расшифровка" /></label>
-    <div class="cell span-2">
-      <span class="field-label" aria-hidden="true"></span>
-      <span class="chips"><button type="button" class="btn-primary" @click="logCall">Записать звонок</button></span>
-    </div>
-    <label class="cell span-2"><span class="field-label">Поиск по звонкам</span><input v-model="callQuery" class="field" /></label>
-    <p v-if="!visibleCalls.length" class="note span-2">Звонки не найдены</p>
-    <article v-for="row in visibleCalls" :key="row.id" class="card span-2">
-      <div class="who"><b>{{ row.kind }}</b><span class="note">{{ row.when }}</span></div>
-      <span class="note">{{ row.line }}</span>
+    <label class="cell span-2"><span class="field-label">Поиск по звонкам</span><input v-model="callQuery" type="search" class="field" /></label>
+    <p v-if="callsError" class="note span-2" role="alert">Не удалось загрузить журнал звонков.</p>
+    <p v-else-if="callsLoading && !calls.length" class="note span-2" role="status">Загружаем звонки…</p>
+    <p v-else-if="!visibleCalls.length" class="note span-2">{{ callQuery.trim() ? 'Звонки не найдены' : 'По этому лиду пока нет звонков.' }}</p>
+    <article v-for="row in visibleCalls" :key="row.id" class="card call-card span-2">
+      <header><strong>{{ row.kind }}<template v-if="row.missed"> · Без ответа</template></strong><span class="note">{{ [row.when, row.author].filter(Boolean).join(' · ') }}</span></header>
+      <dl>
+        <div><dt>Краткий итог</dt><dd>{{ row.summary || (row.pending ? 'Анализ готовится.' : 'Итог от сервиса анализа пока не получен.') }}</dd></div>
+        <div><dt>Следующий шаг</dt><dd>{{ row.next || 'Не указан.' }}</dd></div>
+      </dl>
+      <p v-if="row.note && row.note !== row.summary" class="note">Заметка к звонку · {{ row.note }}</p>
+      <details v-if="row.transcript"><summary>Расшифровка</summary><p>{{ row.transcript }}</p></details>
+      <p v-else class="note">Расшифровка пока недоступна.</p>
     </article>
   </div>
 
@@ -1935,6 +1909,13 @@ textarea.field { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
   color: var(--muted);
   pointer-events: none;
 }
+.call-card { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.call-card header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.call-card dl { display: grid; gap: 8px; margin: 0; }
+.call-card dt { color: var(--muted); font-size: 12px; }
+.call-card dd { margin: 2px 0 0; white-space: pre-line; }
+.call-card summary { cursor: pointer; }
+.call-card details p { white-space: pre-wrap; }
 .contact-card { grid-template-columns: minmax(0, 1fr); min-width: 0; overflow-wrap: anywhere; }
 .contact-details { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; }
 .contact-details dt { font-size: 12px; color: var(--muted); }

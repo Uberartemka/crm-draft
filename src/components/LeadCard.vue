@@ -57,13 +57,12 @@ const counterpartyQuery = ref('')
 const linked1c = ref(false)
 const delivery = ref<'Самовывоз' | 'Доставка'>('Доставка')
 const contractOn = ref(false)
-const calls = ref<Array<{ id: string; when: string; type: string; who: string; about: string; listen: boolean }>>([])
+const callCount = ref<number | null>(null)
 const commentDraft = ref('')
 const commKind = ref<'Встреча' | 'Звонок'>('Звонок')
 const commAt = ref('2026-11-27T21:00')
 const commOn = ref(true)
 const pickerOpen = ref(false)
-const callFilter = ref<'all' | 'in' | 'out'>('all')
 const confirmDelete = ref(false)
 const held = ref<Deal | Lead | null>(null)
 let holdTimer = 0
@@ -219,17 +218,10 @@ function seed(current: Deal) {
   linked1c.value = false
   delivery.value = 'Доставка'
   contractOn.value = current.stage === 'invoice' || current.stage === 'ship'
-  calls.value = [
-    { id: 'j1', when: '24.11.2026 11:20', type: 'Исходящий', who: 'Сергей Никитин', about: 'Первый выход на снабжение, запросили спецификацию.', listen: false },
-    { id: 'j2', when: '25.11.2026 16:05', type: 'Входящий', who: 'Сергей Никитин', about: 'Уточнили количество DEMO-6204.', listen: false },
-    { id: 'j3', when: '26.11.2026 10:40', type: 'Исходящий', who: 'Сергей Никитин', about: 'клиент попросил перезвонить в четверг...', listen: true },
-    { id: 'j4', when: '27.11.2026 15:15', type: 'Исходящий', who: 'Сергей Никитин', about: 'Зафиксировали следующий шаг по карточке.', listen: false },
-  ]
   commKind.value = 'Звонок'
   commAt.value = '2026-11-27T21:00'
   commOn.value = true
   pickerOpen.value = false
-  callFilter.value = 'all'
   confirmDelete.value = false
   commentDraft.value = ''
 }
@@ -396,8 +388,6 @@ async function saveTitle() {
             <p class="note">Лид №{{ numberLabel }} <template v-if="createdLabel"> · создан {{ createdLabel }}</template></p>
           </div>
           <div class="head-actions">
-            <button type="button" class="btn-ghost" @click="section = 'calls'"><Icon name="phone" /> Позвонить</button>
-            <button type="button" class="btn-ghost" @click="section = 'realizations'">Реализации</button>
             <button v-if="shownDeal" type="button" class="icon-btn" aria-label="Удалить" @click="confirmDelete = !confirmDelete"><Icon name="trash" /></button>
             <button type="button" class="icon-btn" aria-label="Закрыть" @click="closeLead"><Icon name="close" /></button>
           </div>
@@ -426,13 +416,13 @@ async function saveTitle() {
               >
                 <Icon :name="item.icon" />
                 <span>{{ item.label }}</span>
-                <em v-if="item.id === 'calls'">{{ calls.length }}</em>
+                <em v-if="item.id === 'calls' && callCount !== null">{{ callCount }}</em>
               </button>
             </nav>
           </aside>
           <div class="pane">
             <div ref="paneBody" class="pane-body" :class="{ 'activity-pane': section === 'activity' }">
-              <LeadProdPane :section="section" :deal="shownDeal" :live-lead="shownLive" @open-section="section = $event">
+              <LeadProdPane :section="section" :deal="shownDeal" :live-lead="shownLive" @call-count="callCount = $event" @open-section="section = $event">
                 <template #communication>
                   <div class="strip" :class="{ off: !commOn }" @click.stop>
                     <strong>Следующая коммуникация</strong>

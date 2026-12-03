@@ -17,6 +17,19 @@ export interface ProdContact {
   phone: string
 }
 
+interface LeadCall {
+  id: number
+  lead_id: number | null
+  direction: string
+  user_name?: string
+  created_at?: string
+  call_date?: string
+  status?: string
+  analysis?: { summary?: string; next_step?: string } | null
+  notes?: string
+  transcript?: string
+}
+
 export interface ProdComment {
   id: number
   content: string
@@ -44,6 +57,8 @@ export interface ProdShipment {
 }
 
 export const leadCardApi = {
+  calls: (id: number) =>
+    quiet(() => api.get<LeadCall[]>(`/api/leads/${id}/calls`).then((r) => r.data)),
   patch: (id: number, body: Record<string, unknown>) =>
     quiet(() => api.patch(`/api/leads/${id}`, body).then((r) => r.data)),
   status: (id: number, status: string) =>

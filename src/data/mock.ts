@@ -310,6 +310,7 @@ export const statusText: Record<Activity['status'], string> = {
 }
 
 export interface AnalyzedCall {
+  leadId?: string
   id: string
   at: string
   day: string
@@ -327,11 +328,11 @@ export interface AnalyzedCall {
 }
 
 export const calls: AnalyzedCall[] = [
-  { id: 'C-881', at: '09:12', day: '28.11', company: 'ООО «Мок-Подшипник Север»', managerId: 'kol', phone: '+7 900 000-10-21', duration: '06:40', direction: 'out', kind: 'existing', score: 8.4, sentiment: 'good', summary: 'Уточнили остаток DEMO-6204. Клиент действующий, просит 40 штук к среде.', next: 'Выставить счёт сегодня' },
-  { id: 'C-882', at: '09:41', day: '28.11', company: 'АО «Выдуманный Вал»', managerId: 'dun', phone: '+7 900 000-11-03', duration: '03:12', direction: 'in', kind: 'existing', score: 7.2, sentiment: 'neutral', summary: 'Сверяют срок по роликам мок-NU209. Точную дату склада не назвали.', next: 'Перезвонить после ячейки B-14' },
-  { id: 'C-883', at: '10:05', day: '28.11', company: 'ООО «Демо-Привод 17»', managerId: 'par', phone: '+7 900 000-12-18', duration: '11:02', direction: 'out', kind: 'new', score: 8.8, sentiment: 'good', summary: 'Первый контакт. Нужны учебные сальники, около 100 штук. Запрос целевой.', next: 'КП до понедельника' },
+  { id: 'C-881', leadId: 'L-2401', at: '09:12', day: '28.11', company: 'ООО «Мок-Подшипник Север»', managerId: 'kol', phone: '+7 900 000-10-21', duration: '06:40', direction: 'out', kind: 'existing', score: 8.4, sentiment: 'good', summary: 'Уточнили остаток DEMO-6204. Клиент действующий, просит 40 штук к среде.', next: 'Выставить счёт сегодня' },
+  { id: 'C-882', leadId: 'L-2402', at: '09:41', day: '28.11', company: 'АО «Выдуманный Вал»', managerId: 'dun', phone: '+7 900 000-11-03', duration: '03:12', direction: 'in', kind: 'existing', score: 7.2, sentiment: 'neutral', summary: 'Сверяют срок по роликам мок-NU209. Точную дату склада не назвали.', next: 'Перезвонить после ячейки B-14' },
+  { id: 'C-883', leadId: 'L-2403', at: '10:05', day: '28.11', company: 'ООО «Демо-Привод 17»', managerId: 'par', phone: '+7 900 000-12-18', duration: '11:02', direction: 'out', kind: 'new', score: 8.8, sentiment: 'good', summary: 'Первый контакт. Нужны учебные сальники, около 100 штук. Запрос целевой.', next: 'КП до понедельника' },
   { id: 'C-884', at: '10:28', day: '28.11', company: 'ЗАО «Облачный Сепаратор»', managerId: 'cha', phone: '+7 900 000-13-44', duration: '02:05', direction: 'in', kind: 'existing', score: 6.4, sentiment: 'neutral', summary: 'Спросили статус втулок «Облако-30». Новую сумму не называли.', next: 'Написать, когда поставщик подтвердит' },
-  { id: 'C-887', at: '15:02', day: '27.11', company: 'ООО «Нереальный Конвейер»', managerId: 'par', phone: '+7 900 000-16-09', duration: '01:48', direction: 'in', kind: 'existing', score: 5.5, sentiment: 'risk', summary: 'Недовольны сроком прошлой отгрузки. Следующий шаг проговорён слабо.', next: 'Назначить встречу со старшим' },
+  { id: 'C-887', leadId: 'L-2407', at: '15:02', day: '27.11', company: 'ООО «Нереальный Конвейер»', managerId: 'par', phone: '+7 900 000-16-09', duration: '01:48', direction: 'in', kind: 'existing', score: 5.5, sentiment: 'risk', summary: 'Недовольны сроком прошлой отгрузки. Следующий шаг проговорён слабо.', next: 'Назначить встречу со старшим' },
   { id: 'C-880', at: '08:16', day: '28.11', company: 'ИП «Образец Деталь»', managerId: 'dun', phone: '+7 900 000-30-02', duration: '00:12', direction: 'in', kind: 'new', score: 0, sentiment: 'risk', summary: 'Пропущенный входящий. В демо-разборе карточку ещё не открывали.', next: 'Перезвонить сегодня', missed: true },
 ]
 
