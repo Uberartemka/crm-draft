@@ -211,13 +211,23 @@ const partyAnchor = ref<'inn' | 'legal' | ''>('')
 const dadataToast = ref('')
 let partyTimer = 0
 let toastTimer = 0
+let taskMessageTimer = 0
+const confirmationDuration = 4200
+
+function showTaskMessage(text: string, transient = false) {
+  window.clearTimeout(taskMessageTimer)
+  taskMessage.value = text
+  if (transient) {
+    taskMessageTimer = window.setTimeout(() => { taskMessage.value = '' }, confirmationDuration)
+  }
+}
 
 function showDadataToast(text: string) {
   dadataToast.value = text
   window.clearTimeout(toastTimer)
   toastTimer = window.setTimeout(() => {
     dadataToast.value = ''
-  }, 4200)
+  }, confirmationDuration)
 }
 
 function closePartyHits(event: MouseEvent) {
@@ -297,6 +307,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('mousedown', closePartyHits)
   window.clearTimeout(partyTimer)
   window.clearTimeout(toastTimer)
+  window.clearTimeout(taskMessageTimer)
 })
 
 function fillDemo() {
@@ -408,7 +419,7 @@ watch([() => props.deal?.id, liveId, () => liveId.value ? session.token : null, 
   commentError.value = ''
   taskOpen.value = false
   taskError.value = ''
-  taskMessage.value = ''
+  showTaskMessage('')
   fieldSaveError.value = null
   staff.value = []
   fillDemo()
@@ -611,7 +622,7 @@ async function submitTask() {
       id: `t-${crypto.randomUUID()}`, title, status: 'todo', due, assigneeId: assignee || null,
       assigneeName: taskPeople.value.find((person) => person.id === assignee)?.name,
     })
-    taskMessage.value = 'Задача создана в демо'
+    showTaskMessage('Задача создана в демо')
     return
   }
   if (assignee !== '' && (typeof assignee !== 'number' || !staff.value.some((person) => person.id === assignee))) {
@@ -630,9 +641,9 @@ async function submitTask() {
     const added = await Promise.allSettled(coIds.map((person) => tasksApi.addParticipant(data.id, person, 'accomplice')))
     if (!sameContext()) return
     rememberTask(toLeadReminderTask(data))
-    taskMessage.value = added.some((result) => result.status === 'rejected')
+    showTaskMessage(added.some((result) => result.status === 'rejected')
       ? 'Задача создана. Не удалось добавить всех соисполнителей.'
-      : 'Задача создана'
+      : 'Задача создана')
   } catch {
     if (sameContext()) taskError.value = 'Не удалось создать задачу'
   } finally {
@@ -655,11 +666,11 @@ async function createContractTask() {
   if (id === null) {
     rememberTask({ id: `contract-${crypto.randomUUID()}`, title: contractTaskTitle, status: 'todo',
       assigneeId: 'demo-contract-maker', assigneeName: contractMaker, isContract: true })
-    taskMessage.value = `Демо-задача назначена: ${contractMaker}`
+    showTaskMessage(`Демо-задача назначена: ${contractMaker}`, true)
     return
   }
   taskBusy.value = true
-  taskMessage.value = ''
+  showTaskMessage('')
   const token = session.token
   const sameContext = () => liveId.value === id && session.token === token
   try {
@@ -667,12 +678,12 @@ async function createContractTask() {
     if (!sameContext() || hasContract.value || hasContractTask.value) return
     if (existing.some((task) => task.is_contract && !['done', 'cancelled'].includes(task.status))) {
       tasks.value = existing.map(toLeadReminderTask)
-      taskMessage.value = 'Задача на договор уже создана'
+      showTaskMessage('Задача на договор уже создана')
       return
     }
     const maker = identifyContractMaker(people)
     if (!maker) {
-      taskMessage.value = 'Не удалось однозначно найти Юлию Кутищеву. Задача не создана.'
+      showTaskMessage('Не удалось однозначно найти Юлию Кутищеву. Задача не создана.')
       return
     }
     const { data } = await tasksApi.create({
@@ -681,10 +692,10 @@ async function createContractTask() {
     })
     if (!sameContext()) return
     rememberTask({ ...toLeadReminderTask(data), isContract: true })
-    taskMessage.value = data.assignee_id === maker.id
-      ? `Задача назначена: ${maker.name}` : 'Сервер не подтвердил назначение Юлии Кутищевой'
+    if (data.assignee_id === maker.id) showTaskMessage(`Задача назначена: ${maker.name}`, true)
+    else showTaskMessage('Сервер не подтвердил назначение Юлии Кутищевой')
   } catch {
-    if (sameContext()) taskMessage.value = 'Не удалось создать задачу на договор'
+    if (sameContext()) showTaskMessage('Не удалось создать задачу на договор')
   } finally {
     taskBusy.value = false
   }
