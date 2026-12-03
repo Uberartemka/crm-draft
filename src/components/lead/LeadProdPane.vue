@@ -1203,17 +1203,6 @@ function statusLabel(status: string) {
       <label class="cell"><span class="field-label">Регион</span><input v-model="region" class="field" @change="saveField('region', region)" /></label>
       <label class="cell"><span class="field-label">Потребность</span><textarea v-model="need" class="field" rows="2" @change="saveField('need_description', need)" /></label>
       <label class="cell"><span class="field-label">Важно знать</span><textarea v-model="important" class="field" rows="2" @change="liveId ? pushHistory('status', 'Изменил(а): важно знать') : saveField('important', important)" /></label>
-      <section class="summary lead-tasks">
-        <h3>Задачи по лиду</h3>
-        <div class="chips">
-          <button type="button" class="btn-primary" :disabled="taskBusy" @click="openTaskForm">Создать задачу</button>
-        </div>
-        <p v-if="!tasks.length" class="note">Задач по этому лиду пока нет</p>
-        <article v-for="task in tasks" :key="task.id" class="card">
-          <b>{{ task.title }}</b>
-          <span class="note">{{ [task.assigneeName, statusLabel(task.status), task.due].filter(Boolean).join(' · ') }}</span>
-        </article>
-      </section>
     </section>
     <aside class="side-col">
       <article class="summary">
@@ -1233,6 +1222,17 @@ function statusLabel(status: string) {
           <div><dt>Последнее взаимодействие</dt><dd>{{ lastTouch }}</dd></div>
         </dl>
       </article>
+      <section class="summary lead-tasks">
+        <h3>Задачи по лиду</h3>
+        <div class="chips">
+          <button type="button" class="btn-primary" :disabled="taskBusy" @click="openTaskForm">Создать задачу</button>
+        </div>
+        <p v-if="!tasks.length" class="note">Задач по этому лиду пока нет</p>
+        <article v-for="task in tasks" :key="task.id" class="card">
+          <b>{{ task.title }}</b>
+          <span class="note">{{ [task.assigneeName, statusLabel(task.status), task.due].filter(Boolean).join(' · ') }}</span>
+        </article>
+      </section>
     </aside>
   </div>
 
@@ -1859,7 +1859,6 @@ textarea.field { height: auto; min-height: 96px; padding: 10px 12px; resize: ver
   align-self: stretch;
 }
 .field-save-error { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.lead-tasks { margin-top: 10px; }
 .badge {
   display: inline-flex;
   width: fit-content;
