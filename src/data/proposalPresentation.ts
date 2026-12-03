@@ -1,9 +1,10 @@
 import { session } from '../port/session'
-import type { Proposal, ProposalItem } from '../port/proposals'
+import type { Proposal, ProposalDeliveryDetails, ProposalItem } from '../port/proposals'
 
 interface Presentation {
   order?: number[]
   articles?: Record<string, string>
+  delivery?: ProposalDeliveryDetails
 }
 
 function storageKey(id: number): string | null {
@@ -17,6 +18,7 @@ function read(key: string): Presentation {
     return {
       order: Array.isArray(value?.order) ? value.order : undefined,
       articles: value?.articles && typeof value.articles === 'object' ? value.articles : undefined,
+      delivery: value?.delivery && typeof value.delivery === 'object' ? value.delivery : undefined,
     }
   } catch {
     return {}
@@ -42,6 +44,10 @@ export function rememberProposalOrder(id: number, order: number[]): boolean {
   return update(id, (previous) => ({ ...previous, order }))
 }
 
+export function rememberProposalDelivery(id: number, delivery: ProposalDeliveryDetails): boolean {
+  return update(id, (previous) => ({ ...previous, delivery }))
+}
+
 export function orderProposalItems(items: ProposalItem[], order: readonly number[]): ProposalItem[] {
   const rank = new Map(order.map((id, index) => [id, index]))
   return [...items].sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity) || a.id - b.id)
@@ -50,12 +56,18 @@ export function orderProposalItems(items: ProposalItem[], order: readonly number
 export function presentProposal(proposal: Proposal): Proposal {
   const key = storageKey(proposal.id)
   if (!key) return proposal
-  const { order, articles } = read(key)
+  const { order, articles, delivery } = read(key)
   const items = (proposal.items ?? []).map((item) => ({
     ...item,
     article: item.article || articles?.[item.id],
   }))
-  return { ...proposal, items: orderProposalItems(items, order ?? []) }
+  return {
+    ...proposal,
+    delivery_address: proposal.delivery_address ?? delivery?.delivery_address,
+    warranty_term: proposal.warranty_term ?? delivery?.warranty_term,
+    delivery_notes: proposal.delivery_notes ?? delivery?.delivery_notes,
+    items: orderProposalItems(items, order ?? []),
+  }
 }
 
 export function proposalItemTitle(item: ProposalItem): string {

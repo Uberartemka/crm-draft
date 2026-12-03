@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import type { DocType, Proposal, ProposalInput, ProposalItem, ProposalItemInput } from '../port/proposals'
+import type { DocType, Proposal, ProposalDeliveryDetails, ProposalInput, ProposalItem, ProposalItemInput } from '../port/proposals'
 import { priceQuote } from '../utils/kpPricing'
 
 export interface CatalogSku {
@@ -206,7 +206,7 @@ export function mockSetDelivery(id: number, amount: number) {
   recompute(proposal)
 }
 
-export function mockSetShip(id: number, data: { seller_kind: string; delivery_method: string; delivery_term: string; payment_terms: string; transport_company: string }) {
+export function mockSetShip(id: number, data: ProposalDeliveryDetails & { seller_kind: string; delivery_method: string; delivery_term: string; payment_terms: string; transport_company: string }) {
   const proposal = mockGet(id)
   if (!proposal) return
   Object.assign(proposal, data)

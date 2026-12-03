@@ -158,18 +158,7 @@ function money(value: number): string {
     </table>
     <section class="low">
       <div>
-        <div v-if="isKp" class="pay">
-          <div>
-            <h4>Условия поставки</h4>
-            <dl>
-              <dt>Срок поставки</dt><dd>{{ term }}</dd>
-              <dt>Оплата</dt><dd>{{ payment }}</dd>
-              <dt>Доставка</dt><dd>{{ delivery }}</dd>
-              <dt>Менеджер</dt><dd>{{ managerLine }}</dd>
-            </dl>
-          </div>
-        </div>
-        <div v-else class="pay">
+        <div v-if="!isKp" class="pay">
           <div>
             <h4>Реквизиты для оплаты</h4>
             <dl>
@@ -179,9 +168,23 @@ function money(value: number): string {
               <dt>Корр. счёт</dt><dd>30101810000000000000</dd>
               <dt>Расчётный счёт</dt><dd>40702810000000000000</dd>
             </dl>
-            <p>Доставка: {{ delivery }}</p>
-            <p>Срок поставки: {{ term }}</p>
-            <p>Оплата: {{ payment }}</p>
+          </div>
+        </div>
+        <div class="pay">
+          <div>
+            <h4>Условия поставки</h4>
+            <dl>
+              <dt>Срок поставки</dt><dd>{{ term }}</dd>
+              <dt>Оплата</dt><dd>{{ payment }}</dd>
+              <dt>Доставка</dt><dd>{{ delivery }}</dd>
+              <template v-if="proposal.delivery_address"><dt>Адрес доставки</dt><dd>{{ proposal.delivery_address }}</dd></template>
+              <template v-if="proposal.warranty_term"><dt>Гарантийный срок</dt><dd>{{ proposal.warranty_term }}</dd></template>
+              <dt v-if="isKp">Менеджер</dt><dd v-if="isKp">{{ managerLine }}</dd>
+            </dl>
+            <template v-if="proposal.delivery_notes">
+              <h5>Примечания</h5>
+              <p class="delivery-notes">{{ proposal.delivery_notes }}</p>
+            </template>
           </div>
         </div>
         <p class="note">
@@ -288,6 +291,10 @@ td:first-child { color: #6b7078; }
 </style>
 
 <style>
+.pay + .pay { margin-top: 8px; }
+.pay h5 { margin: 8px 0 2px; }
+.pay dd, .delivery-notes { overflow-wrap: anywhere; }
+.pay .delivery-notes { white-space: pre-wrap; margin: 0; }
 @media print {
   @page { size: A4; margin: 0; }
   body * { visibility: hidden !important; }

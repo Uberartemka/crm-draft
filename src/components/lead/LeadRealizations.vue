@@ -7,19 +7,22 @@ import { presentProposal } from '../../data/proposalPresentation'
 import { proposalBook } from '../../data/proposals'
 import { api } from '../../port/client'
 import type { ProdShipment } from '../../port/leadCardApi'
-import { proposalsApi, type Proposal } from '../../port/proposals'
+import { proposalsApi, type LeadProposalRow, type Proposal } from '../../port/proposals'
 import type { ClientDocKind } from '../../utils/proposalLinks'
 import ProposalsView from '../../views/ProposalsView.vue'
 
 const props = defineProps<{ leadId: string; leadName: string; liveId: number | null; shipments: ProdShipment[] }>()
 const orders = ref<Order[]>([])
+const leadProposals = ref<LeadProposalRow[]>([])
 const loading = ref(false)
 const error = ref('')
 const builder = ref<{ draftId?: number } | null>(null)
 const leadContext = computed(() => ({ id: props.leadId, name: props.leadName }))
 const demoProposals = computed(() => props.liveId === null
-  ? proposalBook.list.filter((proposal) => String(proposal.lead_id) === props.leadId && proposal.email_sent)
+  ? proposalBook.list.filter((proposal) => String(proposal.lead_id) === props.leadId)
   : [])
+const unlistedProposals = computed(() => leadProposals.value.filter((proposal) =>
+  !orders.value.some((order) => order.source === 'proposal' && order.id === proposal.id)))
 
 async function loadOrders() {
   if (props.liveId === null) {
@@ -29,8 +32,15 @@ async function loadOrders() {
   loading.value = true
   error.value = ''
   try {
-    const { data } = await api.get<Order[]>('/api/manager-orders', { params: { lead_id: props.liveId } })
-    orders.value = data.filter((order) => String(order.lead_id) === props.leadId)
+    const [orderResult, proposalResult] = await Promise.allSettled([
+      api.get<Order[]>('/api/manager-orders', { params: { lead_id: props.liveId } }),
+      proposalsApi.byLead(props.liveId),
+    ])
+    if (proposalResult.status === 'fulfilled' && Array.isArray(proposalResult.value.data)) {
+      leadProposals.value = proposalResult.value.data
+    }
+    if (orderResult.status === 'rejected') throw orderResult.reason
+    orders.value = orderResult.value.data.filter((order) => String(order.lead_id) === props.leadId)
   } catch {
     error.value = 'Не удалось загрузить реализации.'
   } finally {
@@ -101,7 +111,7 @@ onMounted(loadOrders)
       <button type="button" class="btn-ghost" @click="loadOrders">Обновить список</button>
     </div>
     <p v-else-if="loading" class="note" role="status">Загружаем реализации…</p>
-    <p v-else-if="!orders.length && !demoProposals.length" class="note">Реализаций пока нет</p>
+    <p v-else-if="!orders.length && !demoProposals.length && !unlistedProposals.length" class="note">Реализаций пока нет</p>
 
     <details v-for="row in orders" :key="`${row.source ?? 'order'}-${row.id}`" class="order">
       <summary>
@@ -130,11 +140,23 @@ onMounted(loadOrders)
       <summary>
         <strong>{{ proposal.title }}</strong>
         <span>{{ dateLabel(proposal.created_at) }}</span>
-        <span>Отправлен в демо</span>
+        <span>{{ proposal.email_sent ? 'Отправлен в демо' : 'Черновик' }}</span>
         <strong>{{ formatRub(proposal.total_amount) }}</strong>
       </summary>
       <div class="order-body actions">
         <button v-for="kind in documents(proposal.doc_type)" :key="kind" type="button" class="btn-ghost" @click="openProposal(proposal, kind)">Открыть {{ documentTitle(kind) }}</button>
+        <button type="button" class="btn-ghost" @click="builder = { draftId: proposal.id }">В бланк</button>
+      </div>
+    </details>
+
+    <details v-for="proposal in unlistedProposals" :key="`saved-proposal-${proposal.id}`" class="order">
+      <summary>
+        <strong>{{ proposal.doc_type === 'invoice' ? 'Счёт' : proposal.doc_type === 'both' ? 'Счёт + КП' : 'КП' }} №{{ proposal.seq_num || proposal.id }}</strong>
+        <span>{{ dateLabel(proposal.created_at) }}</span>
+        <span>{{ proposal.email_sent ? 'Отправлен' : 'Черновик' }}</span>
+        <strong>{{ formatRub(proposal.total_amount) }}</strong>
+      </summary>
+      <div class="order-body actions">
         <button type="button" class="btn-ghost" @click="builder = { draftId: proposal.id }">В бланк</button>
       </div>
     </details>

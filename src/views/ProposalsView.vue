@@ -3,8 +3,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useOverlay } from '../composables/overlay'
 import { useRoute } from 'vue-router'
 import { motion } from 'motion-v'
-import { documentDesk, showDocument } from '../data/documents'
-import { presentProposal, proposalItemArticle, proposalItemTitle, rememberProposalArticle, rememberProposalOrder } from '../data/proposalPresentation'
+import { showDocument } from '../data/documents'
+import { presentProposal, proposalItemArticle, proposalItemTitle, rememberProposalArticle, rememberProposalDelivery, rememberProposalOrder } from '../data/proposalPresentation'
 import { crm } from '../data/store'
 import {
   catalog,
@@ -28,7 +28,7 @@ import {
 import { proposalsApi, type DocType, type NomenclatureItem, type Proposal, type ProposalItem, type ProposalItemInput } from '../port/proposals'
 import { isMockMode } from '../port/mode'
 import { priceQuote } from '../utils/kpPricing'
-import { proposalClientUrl, type ClientDocKind } from '../utils/proposalLinks'
+import type { ClientDocKind } from '../utils/proposalLinks'
 import { includedVat, VAT_PERCENT } from '../utils/vat'
 
 const props = defineProps<{ leadContext?: { id: string; name: string }; draftId?: number }>()
@@ -57,6 +57,10 @@ useOverlay(() => shipOpen.value)
 const sellerKind = ref<'ooo' | 'ip'>('ooo')
 const shipMethod = ref<'' | 'самовывоз' | 'служба доставки'>('')
 const deliveryTerm = ref('3–5 рабочих дней')
+const deliveryAddress = ref('')
+const warrantyTerm = ref('')
+const deliveryNotes = ref('')
+const openAfterTerms = ref(false)
 const paymentTerms = ref<'' | 'prepay' | 'postpay'>('')
 const busy = ref(false)
 
@@ -333,10 +337,6 @@ function dropLine(id: number, event: DragEvent) {
   endLineDrag()
 }
 
-function previewClient(kind: ClientDocKind) {
-  if (current.value) showDocument(current.value, kind, `preview-${kind}`, false, true)
-}
-
 async function addManual() {
   const name = manualItem.value.name.trim()
   if (!name) {
@@ -402,8 +402,13 @@ async function applyDelivery() {
   await refresh()
 }
 
-function openShip() {
+function openShip(openDocument = false) {
   const proposal = current.value
+  error.value = ''
+  openAfterTerms.value = openDocument
+  deliveryAddress.value = proposal?.delivery_address || ''
+  warrantyTerm.value = proposal?.warranty_term || ''
+  deliveryNotes.value = proposal?.delivery_notes || ''
   sellerKind.value = proposal?.seller_kind === 'ip' ? 'ip' : 'ooo'
   shipMethod.value = proposal?.delivery_method === 'самовывоз' ? 'самовывоз' : proposal?.delivery_method ? 'служба доставки' : ''
   deliveryTerm.value = proposal?.delivery_term || '3–5 рабочих дней'
@@ -412,7 +417,8 @@ function openShip() {
 }
 
 async function confirmShip() {
-  if (!currentId.value) return
+  const id = currentId.value
+  if (!id || busy.value) return
   if (!shipMethod.value || !paymentTerms.value) {
     error.value = 'Выберите доставку и оплату'
     return
@@ -420,14 +426,34 @@ async function confirmShip() {
   const data = {
     seller_kind: sellerKind.value,
     delivery_method: shipMethod.value,
-    transport_company: '',
+    transport_company: current.value?.transport_company || '',
     delivery_term: deliveryTerm.value.trim(),
     payment_terms: paymentTerms.value,
   }
-  if (mock) mockSetShip(currentId.value, data)
-  else await proposalsApi.setShipmentChoice(currentId.value, data)
-  shipOpen.value = false
-  await refresh()
+  const details = {
+    delivery_address: deliveryAddress.value.trim(),
+    warranty_term: warrantyTerm.value.trim(),
+    delivery_notes: deliveryNotes.value.trim(),
+  }
+  busy.value = true
+  error.value = ''
+  try {
+    if (mock) mockSetShip(id, { ...data, ...details })
+    else {
+      await proposalsApi.setShipmentChoice(id, data)
+      if (!rememberProposalDelivery(id, details)) {
+        error.value = 'Не удалось сохранить дополнительные условия в браузере'
+        return
+      }
+    }
+    shipOpen.value = false
+    await refresh()
+    if (openAfterTerms.value) openCurrentBlank()
+  } catch {
+    error.value = 'Не удалось сохранить условия поставки'
+  } finally {
+    busy.value = false
+  }
 }
 
 async function rememberDoc() {
@@ -478,38 +504,24 @@ async function shipDocument() {
   await refresh()
 }
 
-function openClient(kind: ClientDocKind) {
-  if (!currentId.value || !current.value) return
-  if (!current.value.seller_kind || !current.value.delivery_method) {
-    openShip()
-    error.value = 'Сначала выберите юрлицо и доставку'
+function openCurrentBlank() {
+  const proposal = current.value
+  if (!proposal) return
+  if (!proposal.seller_kind || !proposal.delivery_method) {
+    openShip(true)
     return
   }
-  if (!mock) {
-    window.open(proposalClientUrl(currentId.value, kind, current.value.public_token), '_blank', 'noopener')
-    return
-  }
-  showDocument(current.value, kind, `client-${kind}`, true)
+  const kind = docType.value === 'kp' ? 'kp' : 'invoice'
+  const variants: ClientDocKind[] = docType.value === 'both' ? ['invoice', 'kp'] : []
+  showDocument(proposal, kind, `order-blank-${proposal.id}`, mock, !mock, variants)
 }
 
 async function openHistory(id: number, kind: ClientDocKind) {
-  if (!mock) {
-    const { data } = await proposalsApi.get(id)
-    window.open(proposalClientUrl(id, kind, data.public_token), '_blank', 'noopener')
-    return
-  }
-  const proposal = mockGet(id)
-  if (proposal) showDocument(proposal, kind, `hist-${id}-${kind}`, true)
-}
-
-async function copyClient(kind: ClientDocKind) {
-  if (!currentId.value || !current.value) return
-  const url = proposalClientUrl(currentId.value, kind, current.value.public_token)
   try {
-    await navigator.clipboard.writeText(url)
-    notice.value = kind === 'invoice' ? 'Ссылка на счёт скопирована' : 'Ссылка на КП скопирована'
+    const proposal = mock ? mockGet(id) : presentProposal((await proposalsApi.get(id)).data)
+    if (proposal) showDocument(proposal, kind, `hist-${id}-${kind}`, mock, !mock)
   } catch {
-    error.value = 'Не удалось скопировать ссылку'
+    error.value = 'Не удалось открыть бланк'
   }
 }
 
@@ -584,7 +596,7 @@ watch(
     <header class="page-head">
       <div>
         <h1>{{ heading }}</h1>
-        <p class="note">{{ current ? docNumber(current) : 'Новый документ' }} · нумерация KP и СЧ, как в бланке</p>
+        <p class="note">{{ current ? docNumber(current) : 'Новый документ' }}</p>
       </div>
       <div class="tools">
         <button v-if="leadContext" type="button" class="btn-ghost" @click="emit('close')">К реализациям</button>
@@ -593,8 +605,9 @@ watch(
           <option value="kp">КП</option>
           <option value="both">Счёт + КП</option>
         </select>
-        <button type="button" class="btn-ghost" @click="reset">Новый</button>
-        <button type="button" class="btn-primary" :disabled="!currentId || busy" @click="sendEmail">Отправить</button>
+        <button v-if="currentId" type="button" class="btn-ghost" @click="reset">Новый</button>
+        <button type="button" class="btn-ghost" :disabled="!currentId || busy" @click="sendEmail">Отправить</button>
+        <button type="button" class="btn-primary" :disabled="!currentId || busy" @click="openCurrentBlank">Открыть бланк</button>
       </div>
     </header>
 
@@ -602,7 +615,7 @@ watch(
     <p v-if="error" class="banner bad">{{ error }}</p>
 
     <section class="form-panel panel">
-      <h2>Получатель</h2>
+      <h2>Данные документа</h2>
       <div class="row">
         <div v-if="!leadContext" class="seg">
           <button type="button" :class="{ on: !useManual }" @click="useManual = false">Из лидов</button>
@@ -637,10 +650,7 @@ watch(
           </label>
         </template>
       </div>
-    </section>
-    <section class="form-panel panel">
-      <h2>Условия и доставка</h2>
-      <div class="grid">
+      <div class="grid document-terms">
         <label>
           <span>Глобальная скидка, %</span>
           <span class="split">
@@ -656,27 +666,11 @@ watch(
           </span>
         </label>
         <label>
-          <span>Юрлицо и доставка</span>
-          <button type="button" class="field choice" @click="openShip">{{ shipSummary || 'Выбрать…' }}</button>
+          <span>Условия поставки</span>
+          <button type="button" class="field choice" :disabled="!currentId || busy" @click="openShip()">{{ shipSummary || 'Указать условия' }}</button>
         </label>
       </div>
     </section>
-    <section class="form-panel panel">
-      <h2>Документы и действия</h2>
-      <div class="row">
-        <motion.button type="button" class="btn-ghost" :disabled="!currentId" :layout-id="documentDesk.open && documentDesk.layoutId === 'client-invoice' ? undefined : 'client-invoice'" @click="openClient('invoice')">Открыть счёт</motion.button>
-        <button type="button" class="btn-ghost" :disabled="!currentId" @click="copyClient('invoice')">Ссылка счёта</button>
-        <motion.button type="button" class="btn-ghost" :disabled="!currentId" :layout-id="documentDesk.open && documentDesk.layoutId === 'client-kp' ? undefined : 'client-kp'" @click="openClient('kp')">Открыть КП</motion.button>
-        <button type="button" class="btn-ghost" :disabled="!currentId" @click="copyClient('kp')">Ссылка КП</button>
-        <template v-if="!mock && currentId">
-          <button v-if="docType !== 'kp'" type="button" class="btn-ghost" @click="previewClient('invoice')">Локальный предпросмотр счёта</button>
-          <button v-if="docType !== 'invoice'" type="button" class="btn-ghost" @click="previewClient('kp')">Локальный предпросмотр КП</button>
-        </template>
-        <button v-if="docType !== 'kp'" type="button" class="btn-primary" :disabled="!currentId || current?.posted" @click="postInvoice">{{ current?.posted ? 'Проведён' : 'Провести' }}</button>
-        <button v-if="current?.email_sent && current?.lead_id && current?.status !== 'shipped'" type="button" class="btn-ghost" @click="shipDocument">Отгрузить</button>
-      </div>
-    </section>
-
     <section class="form-panel panel">
       <h2>Позиции документа</h2>
       <div class="item-source">
@@ -761,18 +755,21 @@ watch(
         </table>
         </div>
       </div>
-    </section>
-
-    <section class="form-panel panel">
-      <h2>Итоги документа</h2>
-      <dl class="totals">
+      <footer class="order-totals">
+        <h3>Итоги документа</h3>
+        <dl class="totals">
           <div><dt>Сумма без скидки</dt><dd>{{ Math.round(subtotal).toLocaleString('ru-RU') }} ₽</dd></div>
           <div><dt>Глобальная скидка</dt><dd>{{ current?.discount_global || 0 }}%</dd></div>
           <div v-if="(current?.delivery_sum || 0) > 0"><dt>Доставка в ценах</dt><dd>{{ money(current?.delivery_sum || 0) }} ₽</dd></div>
           <div class="grand"><dt>Итого</dt><dd>{{ money(priced.clientTotal) }} ₽</dd></div>
           <div v-if="showVat"><dt>В том числе НДС {{ VAT_PERCENT }}%</dt><dd>{{ money(vat) }} ₽</dd></div>
           <div><dt>Маржа без доставки</dt><dd>{{ priced.margin == null ? '—' : `${money(priced.margin)} ₽` }}</dd></div>
-      </dl>
+        </dl>
+        <div v-if="currentId && (docType !== 'kp' || current?.email_sent)" class="row operations">
+          <button v-if="docType !== 'kp'" type="button" class="btn-ghost" :disabled="current?.posted" @click="postInvoice">{{ current?.posted ? 'Проведён' : 'Провести' }}</button>
+          <button v-if="current?.email_sent && current?.lead_id && current?.status !== 'shipped'" type="button" class="btn-ghost" @click="shipDocument">Отгрузить</button>
+        </div>
+      </footer>
     </section>
 
     <section v-if="!leadContext" class="glass panel">
@@ -800,8 +797,8 @@ watch(
 
     <Teleport to="body">
     <div v-if="shipOpen" class="modal" @click.self="shipOpen = false">
-      <div class="dialog" role="dialog" aria-label="Юрлицо и доставка">
-        <h2>Кто выставляет и как везём</h2>
+      <div class="dialog" role="dialog" aria-label="Условия поставки">
+        <h2>Условия поставки</h2>
         <div class="seg">
           <button type="button" :class="{ on: sellerKind === 'ooo' }" @click="sellerKind = 'ooo'">ООО</button>
           <button type="button" :class="{ on: sellerKind === 'ip' }" @click="sellerKind = 'ip'">ИП</button>
@@ -818,9 +815,14 @@ watch(
           <button type="button" :class="{ on: paymentTerms === 'prepay' }" @click="paymentTerms = 'prepay'">Предоплата</button>
           <button type="button" :class="{ on: paymentTerms === 'postpay' }" @click="paymentTerms = 'postpay'">Постоплата</button>
         </div>
+        <label>Адрес доставки<input v-model="deliveryAddress" class="field" maxlength="300" /></label>
+        <label>Гарантийный срок<input v-model="warrantyTerm" class="field" maxlength="100" /></label>
+        <label>Примечания<textarea v-model="deliveryNotes" class="field" rows="3" maxlength="2000" /></label>
+        <p v-if="!mock" class="note">Адрес, гарантия и примечания сохраняются в этом браузере и видны в локальном бланке.</p>
+        <p v-if="error" class="banner bad" role="alert">{{ error }}</p>
         <div class="row">
-          <button type="button" class="btn-ghost" @click="shipOpen = false">Отмена</button>
-          <button type="button" class="btn-primary" @click="confirmShip">В бланк</button>
+          <button type="button" class="btn-ghost" :disabled="busy" @click="shipOpen = false">Отмена</button>
+          <button type="button" class="btn-primary" :disabled="busy" @click="confirmShip">{{ openAfterTerms ? 'Сохранить и открыть бланк' : 'Сохранить условия' }}</button>
         </div>
       </div>
     </div>
@@ -831,7 +833,7 @@ watch(
 <style scoped>
 .embedded { min-width: 0; }
 .embedded .page-head { flex-wrap: wrap; }
-.view { display: flex; flex-direction: column; gap: 14px; }
+.view { display: flex; flex-direction: column; gap: 10px; }
 .page-head, .row, .split, .tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .page-head { justify-content: space-between; }
 .tools { margin-left: auto; }
@@ -839,7 +841,12 @@ watch(
 .slim { width: auto; }
 .form-panel { min-width: 0; border: 1px solid var(--lead-line); border-radius: 16px; background: var(--lead-bg); }
 .form-panel h2, .item-source h3 { margin: 0; }
-.item-source { min-width: 0; display: grid; gap: 8px; padding: 12px; border: 1px solid var(--lead-line); border-radius: 12px; background: var(--lead-side); }
+.item-source { min-width: 0; display: grid; gap: 6px; padding: 9px 0 0; border-top: 1px solid var(--lead-line); }
+.document-terms, .order-totals { border-top: 1px solid var(--lead-line); padding-top: 9px; }
+.order-totals h3 { margin: 0 0 5px; font-size: 14px; }
+.operations { margin-top: 6px; }
+.choice { overflow-wrap: anywhere; }
+.dialog textarea { resize: vertical; }
 .item-source h3 { font-size: 14px; }
 .item-source .note { margin: 0; }
 .nomen-list { list-style: none; padding: 0; margin: 0; }
@@ -855,7 +862,7 @@ watch(
 .line-order button:disabled, .nomen-list button:disabled { opacity: 0.45; cursor: default; }
 .drop-before td { box-shadow: inset 0 2px var(--accent); }
 .drop-after td { box-shadow: inset 0 -2px var(--accent); }
-.panel { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.panel { padding: 12px; display: flex; flex-direction: column; gap: 9px; }
 .grid { display: grid; gap: 12px; }
 .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
@@ -882,7 +889,9 @@ td small { display: block; color: var(--muted); }
 .acts { display: flex; gap: 6px; flex-wrap: wrap; }
 .modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: transparent; padding: 16px; }
 .dialog {
-  width: min(420px, 100%);
+  width: min(460px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
   background: var(--lead-bg);
   color: var(--ink);
   border: 1px solid var(--lead-line);

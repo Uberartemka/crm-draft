@@ -19,7 +19,13 @@ export interface ProposalItem {
   manual_name?: string
 }
 
-export interface Proposal {
+export interface ProposalDeliveryDetails {
+  delivery_address?: string
+  warranty_term?: string
+  delivery_notes?: string
+}
+
+export interface Proposal extends ProposalDeliveryDetails {
   id: number
   client_id: number | null
   client_name?: string

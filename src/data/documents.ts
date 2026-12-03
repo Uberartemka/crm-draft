@@ -13,6 +13,7 @@ export const documentDesk = reactive({
   layoutId: '',
   persist: false,
   previewOnly: false,
+  variants: [] as ClientDocKind[],
   proposal: null as Proposal | null,
 })
 
@@ -22,13 +23,44 @@ export function closeDocument(): void {
   documentDesk.open = false
 }
 
-export function showDocument(proposal: Proposal, kind: ClientDocKind, layoutId = '', persist = false, previewOnly = false): void {
+export function showDocument(proposal: Proposal, kind: ClientDocKind, layoutId = '', persist = false, previewOnly = false, variants: ClientDocKind[] = []): void {
   documentDesk.proposal = proposal
   documentDesk.kind = kind
   documentDesk.layoutId = layoutId
   documentDesk.persist = persist
   documentDesk.previewOnly = previewOnly
+  documentDesk.variants = variants
   documentDesk.open = true
+}
+
+export async function copyDocumentLink(proposal: Proposal, kind: ClientDocKind): Promise<void> {
+  if (!isMockMode()) {
+    if (!proposal.public_token) throw new Error('Document link is unavailable')
+    await navigator.clipboard.writeText(proposalClientUrl(proposal.id, kind, proposal.public_token))
+    return
+  }
+
+  const key = crypto.randomUUID()
+  const url = new URL(`/documents/${proposal.id}`, window.location.origin)
+  url.searchParams.set('doc', kind)
+  url.searchParams.set('demoPreview', key)
+  localStorage.setItem(`crm-demo-document:${key}`, JSON.stringify(proposal))
+  try {
+    await navigator.clipboard.writeText(url.href)
+  } catch (error) {
+    localStorage.removeItem(`crm-demo-document:${key}`)
+    throw error
+  }
+}
+
+export function readDemoDocument(id: number, key: string): Proposal | null {
+  if (!/^[0-9a-f-]{36}$/i.test(key)) return null
+  try {
+    const proposal = JSON.parse(localStorage.getItem(`crm-demo-document:${key}`) ?? 'null') as Proposal | null
+    return proposal?.id === id ? proposal : null
+  } catch {
+    return null
+  }
 }
 
 /** Демо открывает бланк здесь. Живой режим — публичный URL с уже выданным токеном. */
