@@ -13,4 +13,5 @@ import { initTheme } from './theme'
 import './styles/global.css'
 
 initTheme()
-createApp(App).use(router).mount('#app')
+const app = createApp(App).use(router)
+void router.isReady().then(() => app.mount('#app'))

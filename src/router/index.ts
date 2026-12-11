@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { isMockMode } from '../port/mode'
-import { fetchMe, hasDemoSession, isSignedIn, session } from '../port/session'
+import { demoLogin, fetchMe, hasDemoSession, isSignedIn, session } from '../port/session'
 import AccountView from '../views/AccountView.vue'
 import AnalysisView from '../views/AnalysisView.vue'
 import CalendarView from '../views/CalendarView.vue'
@@ -47,9 +47,16 @@ declare module 'vue-router' {
 }
 
 router.beforeEach(async (to) => {
-  const entered = hasDemoSession() || isSignedIn()
-  if (to.meta.public) return entered ? '/' : true
-  if (hasDemoSession() || isMockMode()) return hasDemoSession() ? true : { path: '/login', query: { next: to.fullPath } }
+  if (to.meta.public) return hasDemoSession() || isSignedIn() ? '/' : true
+  if (hasDemoSession()) return true
+
+  // Landing links point straight to the requested screen on the public demo.
+  if (!session.token && window.location.hostname === 'crm-draft-ten.vercel.app') {
+    demoLogin('')
+    return true
+  }
+
+  if (isMockMode()) return { path: '/login', query: { next: to.fullPath } }
   if (!session.ready) await fetchMe()
   if (!isSignedIn()) return { path: '/login', query: { next: to.fullPath } }
   return true
