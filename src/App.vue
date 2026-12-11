@@ -92,6 +92,7 @@ const nav = [
   { to: '/warehouse', name: 'Склад', icon: 'warehouse' as const },
   { to: '/chat', name: 'Чат', icon: 'chat' as const },
   { to: '/calendar', name: 'Календарь', icon: 'cal' as const },
+  { to: '/reports/managers', name: 'Менеджеры', icon: 'users' as const },
   { to: '/analysis', name: 'Анализ', icon: 'chart' as const },
   { to: '/account', name: 'Кабинет', icon: 'user' as const },
 ]
@@ -507,6 +508,10 @@ async function openNote(notice: Notice) {
   margin-left: 0;
 }
 .stage { position: relative; z-index: 1; padding: 96px 28px 28px 92px; }
+@media (max-height: 570px) {
+  .rail { max-height: calc(100dvh - 16px); overflow-y: auto; }
+  .rail-btn { flex-shrink: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   .rail, .rail-btn .name { transition: none; }
 }

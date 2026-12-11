@@ -67,7 +67,7 @@ export interface Deal {
 }
 
 export const deals: Deal[] = [
-  { id: 'L-2401', company: 'ООО «Мок-Подшипник Север»', managerId: 'kol', coExecutorIds: ['cha', 'dun'], sum: 842000, stage: 'call', shipmentsPlus: 1, product: 'DEMO-6204 2RS, 40 шт', contact: 'Иван Моков', phone: '+7 900 000-10-21', next: 'Выставить учебный счёт сегодня', note: 'Действующий клиент, срок — среда.', createdAt: '2026-11-16', lastActivityAt: '2026-11-28T11:16', firstShipmentAt: '2026-11-20' },
+  { id: 'L-2401', company: 'ООО «Линия света»', managerId: 'kol', coExecutorIds: ['cha', 'dun'], sum: 842000, stage: 'call', shipmentsPlus: 1, product: 'DEMO-6204 2RS, 40 шт', contact: 'Иван Моков', phone: '+7 900 000-10-21', next: 'Выставить учебный счёт сегодня', note: 'Действующий клиент, срок — среда.', createdAt: '2026-11-16', lastActivityAt: '2026-11-28T11:16', firstShipmentAt: '2026-11-20' },
   { id: 'L-2402', company: 'АО «Выдуманный Вал»', managerId: 'dun', coExecutorIds: ['kol'], sum: 1260000, stage: 'call', shipmentsPlus: 0, product: 'Ролик мок-NU209, 12 шт', contact: 'Ольга Демова', phone: '+7 900 000-11-03', next: 'Сверить ячейку B-14 и перезвонить', note: 'Ждут дату склада, цифры вымышлены.', createdAt: '2026-11-18', lastActivityAt: '2026-11-28T09:20' },
   { id: 'L-2403', company: 'ООО «Демо-Привод 17»', managerId: 'par', coExecutorIds: ['cha'], sum: 356000, stage: 'call', shipmentsPlus: 0, product: 'Сальник учебный 45×62, 100 шт', contact: 'Пётр Выдумкин', phone: '+7 900 000-12-18', next: 'Подготовить КП до понедельника', note: 'Новый завод, в базе его не было.', createdAt: '2026-11-21', lastActivityAt: '2026-11-28T10:05' },
   { id: 'L-2413', company: 'ООО «Тихий Редуктор»', managerId: 'kol', coExecutorIds: ['par'], sum: 640000, stage: 'call', shipmentsPlus: 0, product: 'DEMO-6205 2RS, 18 шт', contact: 'Кирилл Тихий', phone: '+7 900 000-23-14', next: 'Первый звонок в понедельник', note: 'Заявка с сайта, цифры учебные.', createdAt: '2026-11-26', lastActivityAt: '2026-11-28T09:40', firstShipmentAt: '2026-11-22' },
@@ -75,7 +75,7 @@ export const deals: Deal[] = [
   { id: 'L-2408', company: 'АО «Пример-Механика»', managerId: 'cha', coExecutorIds: ['par'], sum: 920000, stage: 'meet', shipmentsPlus: 0, product: 'Сальник учебный 45×62, 60 шт', contact: 'Никита Черновиков', phone: '+7 900 000-17-30', next: 'Встреча на следующей неделе', note: 'Холодный контакт, интерес есть.', createdAt: '2026-11-22', lastActivityAt: '2026-11-27T15:00' },
   { id: 'L-2415', company: 'ООО «Полевой Подшипник»', managerId: 'dun', coExecutorIds: ['kol'], sum: 410000, stage: 'meet', shipmentsPlus: 0, product: 'Сальник учебный 50×70, 40 шт', contact: 'Роман Полевой', phone: '+7 900 000-25-19', next: 'Выезд на следующей неделе', note: 'Хозяйство под Воронежем, всё вымышлено.', createdAt: '2026-11-20', lastActivityAt: '2026-11-27T13:05' },
   { id: 'L-2425', company: 'ООО «Тестовая Опора»', managerId: 'dun', coExecutorIds: ['cha'], sum: 890000, stage: 'quote', shipmentsPlus: 1, product: 'Втулка «Облако-30», 12 шт', contact: 'Алина Фиктивная', phone: '+7 900 000-14-02', next: 'Согласовать КП внутри их снабжения', note: 'Бюджет называют ориентиром.', createdAt: '2026-11-14', lastActivityAt: '2026-11-26T12:20', firstShipmentAt: '2026-09-02' },
-  { id: 'L-2426', company: 'ИП «Фиктивные Шарики»', managerId: 'kol', coExecutorIds: ['par'], sum: 1340000, stage: 'quote', shipmentsPlus: 0, product: 'DEMO-6204 2RS, 50 шт', contact: 'Глеб Тестов', phone: '+7 900 000-15-77', next: 'Отложить счёт до 4 декабря', note: 'КП уже согласовано устно.', createdAt: '2026-11-08', lastActivityAt: '2026-11-26T16:30', firstShipmentAt: '2026-11-16' },
+  { id: 'L-2426', company: 'ИП «Студия Простор»', managerId: 'kol', coExecutorIds: ['par'], sum: 1340000, stage: 'quote', shipmentsPlus: 0, product: 'DEMO-6204 2RS, 50 шт', contact: 'Глеб Тестов', phone: '+7 900 000-15-77', next: 'Отложить счёт до 4 декабря', note: 'КП уже согласовано устно.', createdAt: '2026-11-08', lastActivityAt: '2026-11-26T16:30', firstShipmentAt: '2026-11-16' },
   { id: 'L-2414', company: 'АО «Северный Шкив»', managerId: 'cha', coExecutorIds: ['dun'], sum: 980000, stage: 'quote', shipmentsPlus: 0, product: 'Ролик мок-NU210, 8 шт', contact: 'Елена Северная', phone: '+7 900 000-24-55', next: 'Ждут правки в КП', note: 'Сравнивают с учебным аналогом.', createdAt: '2026-11-12', lastActivityAt: '2026-11-25T16:10' },
   { id: 'L-2409', company: 'ООО «Учебный Склад-9»', managerId: 'kol', coExecutorIds: ['dun', 'cha'], sum: 3100000, stage: 'invoice', shipmentsPlus: 2, product: 'Втулка «Облако-30», 20 шт', contact: 'Мария Условная', phone: '+7 900 000-18-11', next: 'Дождаться подписи на договоре Д-2026-2409', note: 'Договор на согласовании.', createdAt: '2026-11-05', lastActivityAt: '2026-11-27T18:00', firstShipmentAt: '2026-11-04' },
   { id: 'L-2410', company: 'ООО «Сказка о Подшипнике»', managerId: 'dun', coExecutorIds: ['kol'], sum: 470000, stage: 'invoice', shipmentsPlus: 1, product: 'DEMO-6204 2RS, 16 шт', contact: 'Иван Моков', phone: '+7 900 000-19-04', next: 'Отправить счёт повторно', note: 'Первое письмо ушло в учебный ящик.', createdAt: '2026-11-19', lastActivityAt: '2026-11-25T11:00', firstShipmentAt: '2026-11-11' },
@@ -328,7 +328,10 @@ export interface AnalyzedCall {
 }
 
 export const calls: AnalyzedCall[] = [
-  { id: 'C-881', leadId: 'L-2401', at: '09:12', day: '28.11', company: 'ООО «Мок-Подшипник Север»', managerId: 'kol', phone: '+7 900 000-10-21', duration: '06:40', direction: 'out', kind: 'existing', score: 8.4, sentiment: 'good', summary: 'Уточнили остаток DEMO-6204. Клиент действующий, просит 40 штук к среде.', next: 'Выставить счёт сегодня' },
+  { id: 'C-881', leadId: 'L-2401', at: '09:12', day: '28.11', company: 'ООО «Линия света»', managerId: 'kol', phone: '+7 900 000-10-21', duration: '06:40', direction: 'out', kind: 'existing', score: 8.4, sentiment: 'good', summary: 'Уточнили количество и срок. Клиент просит 40 штук к среде, согласился получить счёт сегодня.', next: 'Выставить счёт сегодня' },
+  { id: 'C-888', leadId: 'L-2426', at: '14:30', day: '26.11', company: 'ИП «Студия Простор»', managerId: 'kol', phone: '+7 900 000-15-77', duration: '04:12', direction: 'out', kind: 'existing', score: 6.2, sentiment: 'neutral', summary: 'Клиент подтвердил интерес к потолочным панелям. Менеджер предложил прислать подборку, но время следующего звонка не согласовали.', next: 'Уточнить количество панелей и назначить время звонка после отправки подборки' },
+  { id: 'C-889', leadId: 'L-2436', at: '11:20', day: '25.11', company: 'АО «Полевой Шкив»', managerId: 'dun', phone: '', duration: '05:18', direction: 'out', kind: 'existing', score: 7.6, sentiment: 'neutral', summary: 'Клиент попросил скидку на инструмент. Менеджер уточнил объём, но не выяснил, с каким предложением сравнивают цену.', next: 'Спросить об условиях второго предложения перед обсуждением скидки' },
+  { id: 'C-890', leadId: 'L-2432', at: '12:15', day: '27.11', company: 'АО «Серый Подшипник»', managerId: 'cha', phone: '', duration: '06:20', direction: 'in', kind: 'existing', score: 8.1, sentiment: 'good', summary: 'Менеджер сверила количество и доставку, договорилась о дате ответа. Бюджет на следующую закупку остался открытым.', next: 'Уточнить диапазон бюджета перед подготовкой предложения' },
   { id: 'C-882', leadId: 'L-2402', at: '09:41', day: '28.11', company: 'АО «Выдуманный Вал»', managerId: 'dun', phone: '+7 900 000-11-03', duration: '03:12', direction: 'in', kind: 'existing', score: 7.2, sentiment: 'neutral', summary: 'Сверяют срок по роликам мок-NU209. Точную дату склада не назвали.', next: 'Перезвонить после ячейки B-14' },
   { id: 'C-883', leadId: 'L-2403', at: '10:05', day: '28.11', company: 'ООО «Демо-Привод 17»', managerId: 'par', phone: '+7 900 000-12-18', duration: '11:02', direction: 'out', kind: 'new', score: 8.8, sentiment: 'good', summary: 'Первый контакт. Нужны учебные сальники, около 100 штук. Запрос целевой.', next: 'КП до понедельника' },
   { id: 'C-884', at: '10:28', day: '28.11', company: 'ЗАО «Облачный Сепаратор»', managerId: 'cha', phone: '+7 900 000-13-44', duration: '02:05', direction: 'in', kind: 'existing', score: 6.4, sentiment: 'neutral', summary: 'Спросили статус втулок «Облако-30». Новую сумму не называли.', next: 'Написать, когда поставщик подтвердит' },
@@ -378,8 +381,8 @@ export interface CalEvent {
 
 export const calendarEvents: CalEvent[] = [
   { id: 'e1', date: '2026-11-24', time: '11:00', title: 'Встреча · АО «Пример-Механика»', kind: 'meet', managerId: 'cha' },
-  { id: 'e2', date: '2026-11-26', time: '16:30', title: 'Звонок · ИП «Фиктивные Шарики»', kind: 'call', managerId: 'kol' },
-  { id: 'e3', date: '2026-11-28', time: '15:40', endTime: '16:10', title: 'Звонок · ООО «Мок-Подшипник Север»', kind: 'call', managerId: 'kol', location: 'Телефон +7 900 000-10-21', description: 'Уточнить учебный счёт на DEMO-6204, 40 штук.', participants: ['Соколов', 'Иван Моков'], leadId: 'L-2401' },
+  { id: 'e2', date: '2026-11-26', time: '16:30', title: 'Звонок · ИП «Студия Простор»', kind: 'call', managerId: 'kol' },
+  { id: 'e3', date: '2026-11-28', time: '15:40', endTime: '16:10', title: 'Звонок · ООО «Линия света»', kind: 'call', managerId: 'kol', location: 'Телефон +7 900 000-10-21', description: 'Уточнить учебный счёт на DEMO-6204, 40 штук.', participants: ['Соколов', 'Иван Моков'], leadId: 'L-2401' },
   { id: 'e4', date: '2026-11-28', time: '17:10', endTime: '18:00', title: 'Встреча · ООО «Демо-Привод 17»', kind: 'meet', managerId: 'par', location: 'Переговорная, учебный офис', description: 'Показать КП на сальники. Цифры вымышлены.', participants: ['Никитин', 'Пётр Выдумкин'], leadId: 'L-2403' },
   { id: 'e5', date: '2026-12-02', time: '10:00', title: 'Встреча · АО «Пример-Механика»', kind: 'meet', managerId: 'cha' },
   { id: 'e6', date: '2026-12-04', time: '12:20', title: 'Повторный звонок · ООО «Тестовая Опора»', kind: 'call', managerId: 'kol' },
@@ -387,13 +390,13 @@ export const calendarEvents: CalEvent[] = [
 ]
 
 export const nextCall = {
-  company: 'ООО «Мок-Подшипник Север»',
+  company: 'ООО «Линия света»',
   when: 'сегодня, 15:40',
   note: 'Уточнить счёт на DEMO-6204, 40 штук.',
 }
 
 export const teamFocus: Array<{ id: ManagerId; deal: string; status: string; tone: 'blue' | 'orange' | 'teal' | 'pink' }> = [
-  { id: 'kol', deal: 'Мок-Подшипник Север', status: 'В работе', tone: 'blue' },
+  { id: 'kol', deal: 'Линия света', status: 'В работе', tone: 'blue' },
   { id: 'dun', deal: 'Выдуманный Вал', status: 'Ждёт клиента', tone: 'orange' },
   { id: 'par', deal: 'Демо-Привод 17', status: 'Новый', tone: 'teal' },
   { id: 'cha', deal: 'Облачный Сепаратор', status: 'Риск', tone: 'pink' },
@@ -439,6 +442,6 @@ export function attentionItems(openCallDeals: Array<{ id: string; company: strin
   for (const deal of openCallDeals) {
     items.push({ title: deal.company, meta: 'нужен звонок', to: `/leads?deal=${deal.id}` })
   }
-  items.push({ title: 'Звонок в 15:40 · Мок-Подшипник Север', meta: 'календарь', to: '/calendar' })
+  items.push({ title: 'Звонок в 15:40 · Линия света', meta: 'календарь', to: '/calendar' })
   return items
 }

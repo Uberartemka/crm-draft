@@ -37,6 +37,7 @@ function tone(sentiment: 'good' | 'neutral' | 'risk'): string {
         <h1>Анализ звонков</h1>
         <p class="note">Журнал Tele2 и демо-разбор: оценка, новый или действующий клиент, короткий итог.</p>
       </div>
+      <RouterLink class="btn-ghost" to="/reports/managers">Отчёт по менеджеру</RouterLink>
     </header>
     <div class="grid">
       <section class="glass panel">

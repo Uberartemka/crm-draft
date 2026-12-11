@@ -254,10 +254,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
               <tbody>
                 <tr v-for="person in people" :key="person.id">
                   <td>
-                    <span class="who">
+                    <RouterLink class="who" :to="{path:'/reports/managers',query:{manager:person.id}}" @click="closeSales()">
                       <i :style="{ background: managerTone[person.id].bg, color: managerTone[person.id].fg }">{{ managerById(person.id).initials }}</i>
                       {{ managerById(person.id).name }}
-                    </span>
+                    </RouterLink>
                   </td>
                   <td>{{ formatRub(person.fact) }}</td>
                   <td>{{ formatRub(person.plan) }}</td>

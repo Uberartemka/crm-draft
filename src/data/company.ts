@@ -31,11 +31,16 @@ export const companyFactor = computed(() => factors[companyId.value])
 const sourceDeals = structuredClone(deals)
 const sourceTasks = structuredClone(boardTasks)
 
+export function companyDeals(id: CompanyId) {
+  const index = companies.findIndex((item) => item.id === id)
+  return sourceDeals.filter((_, item) => item % companies.length === index)
+}
+
 export function applyCompany(id: CompanyId): void {
   companyId.value = id
   localStorage.setItem(KEY, id)
   const index = companies.findIndex((item) => item.id === id)
-  const chosen = sourceDeals.filter((_, item) => item % companies.length === index)
+  const chosen = companyDeals(id)
   const ids = new Set(chosen.map((deal) => deal.id))
   crm.deals.splice(0, crm.deals.length, ...chosen)
   const tasks = sourceTasks.filter((task) => ids.has(task.dealId))

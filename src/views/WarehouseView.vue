@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import StockReveal from '../components/StockReveal.vue'
 import CountUp from '../components/CountUp.vue'
 import { companyFactor } from '../data/company'
@@ -7,6 +8,8 @@ import { bases, companyStock, dayLabel, inventory, snapshotDate, stockRow, stock
 
 const asOf = new Date(snapshotDate+'T00:00:00Z').toLocaleDateString('ru-RU',{day:'numeric', month:'long',year:'numeric',timeZone:'UTC'})
 const warehouse = ref(''), group = ref<string[]>([]), brand = ref(''), search = ref('')
+const route = useRoute()
+watch(() => route.query.sku, sku => { search.value = typeof sku === 'string' ? sku : '' }, {immediate:true})
 const basis = ref<Basis>('available'), threshold = ref(180)
 const tab = ref<'balance'|'aging'|'movement'>('balance')
 const page = ref(1), opened = ref(''), groupsOpen = ref(false)

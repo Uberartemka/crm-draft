@@ -78,7 +78,7 @@ function seed(): Persisted {
     { id: 'warehouse', kind: 'channel', title: 'Склад/Реализация', memberIds: all, roles: { dun: 'admin' }, pinned: false, archived: false, muted: false, lastRead: { kol: '2026-11-28T08:40:00' } },
     { id: 'dm-cha', kind: 'dm', title: 'Ольга Морозова', memberIds: ['kol', 'cha'], roles: {}, pinned: false, archived: false, muted: false, lastRead: { kol: '2026-11-28T09:00:00' } },
     { id: 'dm-dun', kind: 'dm', title: 'Дмитрий Лебедев', memberIds: ['kol', 'dun'], roles: {}, pinned: true, pinnedAt: '2026-11-27T09:00:00', archived: false, muted: false, lastRead: { kol: '2026-11-28T11:00:00' } },
-    { id: 'lead-L-2401', kind: 'lead', title: 'Чат · Мок-Подшипник Север', leadId: 'L-2401', memberIds: all, roles: { kol: 'admin' }, pinned: false, archived: false, muted: false, lastRead: { kol: '2026-11-28T09:20:00' } },
+    { id: 'lead-L-2401', kind: 'lead', title: 'Чат · Линия света', leadId: 'L-2401', memberIds: all, roles: { kol: 'admin' }, pinned: false, archived: false, muted: false, lastRead: { kol: '2026-11-28T09:20:00' } },
     { id: 'group-supply', kind: 'group', title: 'Снабжение учебное', memberIds: ['kol', 'cha', 'par'], roles: { kol: 'owner', cha: 'admin', par: 'member' }, pinned: false, archived: false, muted: false, lastRead: {} },
   ]
   const messages: ChatMessage[] = [

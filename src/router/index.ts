@@ -12,6 +12,7 @@ import ProposalsView from '../views/ProposalsView.vue'
 import RealizationView from '../views/RealizationView.vue'
 import TaskBoardView from '../views/TaskBoardView.vue'
 import TasksView from '../views/TasksView.vue'
+import ManagerReportView from '../views/ManagerReportView.vue'
 import WarehouseView from '../views/WarehouseView.vue'
 
 export const router = createRouter({
@@ -31,6 +32,7 @@ export const router = createRouter({
     { path: '/calendar', component: CalendarView, meta: { title: 'Календарь' } },
     { path: '/chat', component: ChatView, meta: { title: 'Чат' } },
     { path: '/chat/:id', component: ChatView, meta: { title: 'Чат' } },
+    { path: '/reports/managers', component: ManagerReportView, meta: { title: 'Отчёт по менеджеру' } },
     { path: '/analysis', component: AnalysisView, meta: { title: 'Анализ' } },
     { path: '/account', component: AccountView, meta: { title: 'Кабинет' } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
