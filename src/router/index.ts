@@ -12,6 +12,7 @@ import ProposalsView from '../views/ProposalsView.vue'
 import RealizationView from '../views/RealizationView.vue'
 import TaskBoardView from '../views/TaskBoardView.vue'
 import TasksView from '../views/TasksView.vue'
+import WarehouseView from '../views/WarehouseView.vue'
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -26,6 +27,7 @@ export const router = createRouter({
     { path: '/proposals', component: ProposalsView, meta: { title: 'КП и счета' } },
     { path: '/documents/:id', component: DocumentView, meta: { title: 'Документ' } },
     { path: '/realization', component: RealizationView, meta: { title: 'Реализация' } },
+    { path: '/warehouse', component: WarehouseView, meta: { title: 'Склад' } },
     { path: '/calendar', component: CalendarView, meta: { title: 'Календарь' } },
     { path: '/chat', component: ChatView, meta: { title: 'Чат' } },
     { path: '/chat/:id', component: ChatView, meta: { title: 'Чат' } },

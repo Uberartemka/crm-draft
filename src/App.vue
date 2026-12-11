@@ -89,6 +89,7 @@ const nav = [
   { to: '/tasks', name: 'Задачи', icon: 'tasks' as const },
   { to: '/proposals', name: 'КП', icon: 'bill' as const },
   { to: '/realization', name: 'Реализация', icon: 'file' as const },
+  { to: '/warehouse', name: 'Склад', icon: 'warehouse' as const },
   { to: '/chat', name: 'Чат', icon: 'chat' as const },
   { to: '/calendar', name: 'Календарь', icon: 'cal' as const },
   { to: '/analysis', name: 'Анализ', icon: 'chart' as const },
@@ -212,7 +213,7 @@ async function openNote(notice: Notice) {
             <span class="mark">CRM</span>
             <span class="brand-text">
               <strong>{{ currentCompany.name }}</strong>
-              <small>внутренний CRM</small>
+              <small>CRM Dot</small>
             </span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
           </button>

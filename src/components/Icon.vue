@@ -1,6 +1,7 @@
 <script setup lang="ts">
 defineProps<{
   name:
+    | 'warehouse'
     | 'home'
     | 'tasks'
     | 'cal'
@@ -32,6 +33,9 @@ defineProps<{
       <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
       <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
       <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
+    </template>
+    <template v-else-if="name === 'warehouse'">
+      <path d="M3 9 12 4l9 5v11H3zM7 20V11h10v9M7 14h10M7 17h10" />
     </template>
     <template v-else-if="name === 'tasks'">
       <rect x="5" y="4" width="14" height="16" rx="2" />

@@ -15,7 +15,9 @@ function render(value: number) {
   }).format(value)
 }
 
-useMotionValueEvent(spring, 'change', (latest) => render(Number(latest)))
+useMotionValueEvent(spring, 'change', (latest) => {
+  if (!reduce.value) render(Number(latest))
+})
 
 watch(
   () => props.value,

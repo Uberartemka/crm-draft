@@ -3,7 +3,7 @@ import { boardTasks, deals } from './mock'
 import { crm } from './store'
 
 export const companies = [
-  { id: 'sever', name: 'Пример: Север-Подшипник' },
+  { id: 'sever', name: 'Пример: Север-Трейд' },
   { id: 'val', name: 'Пример: Выдуманный Вал' },
   { id: 'privod', name: 'Пример: Демо-Привод' },
   { id: 'opora', name: 'Пример: Тестовая Опора' },
